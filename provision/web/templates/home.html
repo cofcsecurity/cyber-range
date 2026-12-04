@@ -3,8 +3,8 @@
 {% block body %}
 <section class="hero desert">
   <div class="copy"><span class="tag">Fall catalog 2026</span>
-  <h1>If it goes boom, we sell it.</h1>
-  <p>Anvils, rocket skates and everything else a serious outdoorsman needs. Next-day delivery to most canyons.</p>
+  <h1>Hardware for the great outdoors.</h1>
+  <p>Anvils, rocket skates, magnets and outdoor equipment. Next-day delivery to most canyons.</p>
   <a class="btn" href="/products">Shop the catalog</a> <a class="btn ghost" href="/feedback">Read the reviews</a></div>
   <img class="art" src="{{ url_for('static', filename='hero.svg') }}" alt="" width="420" height="300">
 </section>
@@ -21,7 +21,7 @@
   <div class="card"><h3>Latest from our customers</h3>
   {% for r in latest %}<p class="mini"><span class="stars" aria-label="{{ r.rating }} of 5">{{ stars(r.rating) }}</span> <b>{{ r.title }}</b><br><small class="muted">{{ r.name }} on {{ r.product }}</small></p>{% endfor %}
   <a href="/feedback">All reviews &rarr;</a></div>
-  <div class="card"><h3>We are hiring</h3><p>The returns desk is growing fast. So is Legal. <a href="/careers">See openings</a>.</p>
-  <h3>Shipping notice</h3><p>A courier on the canyon road is faster than our trucks. We are working on it.</p></div>
+  <div class="card"><h3>We are hiring</h3><p>Returns clerks (3 openings) and a litigation paralegal. <a href="/careers">See openings</a>.</p>
+  <h3>Shipping notice</h3><p>Canyon Road deliveries may arrive a day late while routes are reviewed.</p></div>
 </div>
 {% endblock %}

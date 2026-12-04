@@ -2,9 +2,9 @@
 {% block title %}Customer reviews | {{ brand }}{% endblock %}
 {% block body %}
 <section class="hero sub wanted"><div class="copy"><h1>Customer reviews</h1>
-<p>Honest feedback from people who use our products. Most of it comes from one very dedicated customer.</p>
+<p>Reviews from verified buyers.</p>
 {% if summary and summary.n %}<p class="score"><span class="stars big">{{ stars((summary.avg or 0) | round) }}</span> {{ '%.1f' % summary.avg }} average from {{ summary.n }} reviews</p>{% endif %}</div>
-<figure class="poster"><img src="{{ url_for('static', filename='mascot.svg') }}" alt="Portrait of a scowling coyote with a bandage on his head" width="180" height="180"><figcaption>Customer of the year<br><small>every year</small></figcaption></figure></section>
+<figure class="poster"><img src="{{ url_for('static', filename='mascot.svg') }}" alt="Portrait of a scowling coyote with a bandage on his head" width="180" height="180"><figcaption>Customer spotlight<br><small>W. E. Cayote, 212 orders since 2015</small></figcaption></figure></section>
 {% if sent %}<div class="flash">Thanks. Your review is posted below.</div>{% endif %}
 <div class="split wide-left">
 <div>
