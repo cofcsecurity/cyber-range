@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% set section='support' %}
+{% block title %}Case status | {{ brand }}{% endblock %}
+{% block body %}
+<h2>Support case status</h2>
+<div class="split wide-left">
+<form class="box" method="get" action="/support/case">
+  <label for="c-ref">Case number</label><input id="c-ref" name="ref" value="{{ ref }}" placeholder="ACM-26-0000" required maxlength="40">
+  <label for="c-email">Email on the case</label><input id="c-email" name="email" type="email" value="{{ email }}" required maxlength="120">
+  <button>Look up</button>
+</form>
+<div class="card"><h3>About case numbers</h3><p>Your case number is in the first reply from our returns desk. It starts with ACM. If you lost it, write to us through the <a href="/contact">contact form</a>.</p></div>
+</div>
+{% if err %}<div class="flash err">Lookup failed: {{ err }}</div>{% endif %}
+{% if rows is not none and not err %}
+{% if rows %}<div class="tablewrap"><table><tr><th>Case</th><th>Customer</th><th>Product</th><th>Opened</th><th>Status</th><th>Latest note</th></tr>
+{% for c in rows %}<tr><td>{{ c.ref }}</td><td>{{ c.customer }}</td><td>{{ c.product }}</td><td>{{ c.opened }}</td><td><span class="badge">{{ c.status }}</span></td><td>{{ c.last_note }}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">No case matches that number and email.</p>{% endif %}{% endif %}
+{% endblock %}

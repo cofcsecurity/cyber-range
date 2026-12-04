@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% set section='products' %}
+{% block title %}Products | {{ brand }}{% endblock %}
+{% block body %}
+<h2>Product catalog</h2><p class="muted">Every product ships next day. Read the manual first.</p>
+<form class="search" method="get" action="/products">
+  <input name="q" value="{{ q }}" placeholder="Search products" aria-label="Search products">
+  <select name="cat" aria-label="Category"><option value="">All categories</option>{% for c in cats %}<option {{ 'selected' if c==cat }}>{{ c }}</option>{% endfor %}</select>
+  <button>Search</button>
+</form>
+{% if err %}<div class="flash err">Search failed: {{ err }}</div>{% endif %}
+<div class="grid">
+{% for p in rows %}<a class="card product" href="/products/{{ p.id }}"><img src="{{ url_for('static', filename='products/' ~ p.icon ~ '.svg') }}" alt="" width="240" height="180"><h3>{{ p.name }}</h3><p>{{ p.blurb }}</p><span class="price">${{ '%.2f' % p.price }}</span> <span class="badge">{{ p.category }}</span></a>
+{% else %}{% if not err %}<p class="muted">No products match.</p>{% endif %}{% endfor %}
+</div>
+<p><a href="/downloads">Download the product brochures</a></p>
+{% endblock %}

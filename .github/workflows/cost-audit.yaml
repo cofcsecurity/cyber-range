@@ -1,0 +1,28 @@
+name: Cost-Audit
+
+# Weekly read-only check for leaked AWS resources and runaway spend.
+# A failed run emails repo watchers, which is the alert.
+on:
+  schedule:
+    - cron: "0 13 * * 1" # Mondays 13:00 UTC
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_SECRET_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+      - name: Check for leaked resources
+        run: ./scripts/check-leaks.sh
+      - name: Check spend against budget
+        if: always()
+        env:
+          MONTHLY_BUDGET: ${{ vars.MONTHLY_BUDGET || '200' }}
+        run: ./scripts/cost-check.sh

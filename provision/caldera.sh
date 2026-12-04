@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Caldera box (10.0.30.20, Ubuntu 22.04): MITRE Caldera in Docker + a systemd
+# timer that launches automated attack operations against the sandcat agents
+# on the blue boxes. Idempotent. Logins land in /opt/caldera/credentials.txt.
+set -euo pipefail
+. /tmp/range.env
+: "${CALDERA_VERSION:?}" "${CALDERA_IP:?}"
+export DEBIAN_FRONTEND=noninteractive
+
+# user_data tries to install these at first boot, but it can lose a race with the
+# range DNS box coming up (the VPC resolver points at it), so install here too.
+for _ in $(seq 1 20); do
+  command -v docker >/dev/null && command -v git >/dev/null && break
+  apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq docker.io git python3 >/dev/null 2>&1 || sleep 10
+done
+command -v docker >/dev/null || { echo "caldera: could not install docker" >&2; exit 1; }
+systemctl enable --now docker >/dev/null 2>&1
+
+mkdir -p /opt/caldera && cd /opt/caldera
+if [ ! -d src/.git ] || [ "$(cat src.version 2>/dev/null)" != "$CALDERA_VERSION" ]; then
+  rm -rf src
+  git clone --quiet --depth 1 --branch "$CALDERA_VERSION" --recursive https://github.com/mitre/caldera.git src
+  echo "$CALDERA_VERSION" > src.version
+fi
+
+# Credentials + keys: generated once, kept across re-runs.
+if [ ! -f credentials.txt ]; then
+  rnd() { head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20; }
+  umask 077
+  { echo "RED_USER=red";   echo "RED_PASSWORD=$(rnd)";  echo "BLUE_USER=blue"; echo "BLUE_PASSWORD=$(rnd)"
+    echo "API_KEY_RED=$(rnd)"; echo "API_KEY_BLUE=$(rnd)"; echo "CRYPT_SALT=$(rnd)"; echo "ENCRYPTION_KEY=$(rnd)"
+    echo "UI=http://${CALDERA_IP}:8888"; } > credentials.txt
+  umask 022
+fi
+set -a; . ./credentials.txt; set +a
+
+# local.yml = upstream default.yml with our secrets and contact address.
+cp src/conf/default.yml local.yml
+sed -i -E \
+  -e "s|^(api_key_red:).*|\1 ${API_KEY_RED}|" \
+  -e "s|^(api_key_blue:).*|\1 ${API_KEY_BLUE}|" \
+  -e "s|^(crypt_salt:).*|\1 ${CRYPT_SALT}|" \
+  -e "s|^(encryption_key:).*|\1 ${ENCRYPTION_KEY}|" \
+  -e "s|^(app.contact.http:).*|\1 http://${CALDERA_IP}:8888|" \
+  -e "s|^([[:space:]]+)red: admin[[:space:]]*$|\1red: ${RED_PASSWORD}|" \
+  -e "s|^([[:space:]]+)admin: admin[[:space:]]*$|\1admin: ${RED_PASSWORD}|" \
+  -e "s|^([[:space:]]+)blue: admin[[:space:]]*$|\1blue: ${BLUE_PASSWORD}|" local.yml
+grep -q "${API_KEY_RED}" local.yml && grep -q "${RED_PASSWORD}" local.yml || { echo "caldera: local.yml rewrite failed" >&2; exit 1; }
+chmod 600 local.yml
+
+# Build once per version (UI build + plugin fetch takes several minutes).
+if ! docker image inspect "caldera:${CALDERA_VERSION}" >/dev/null 2>&1; then
+  docker build --quiet --build-arg TZ=UTC -t "caldera:${CALDERA_VERSION}" src >/dev/null
+fi
+docker rm -f caldera >/dev/null 2>&1 || true
+docker run -d --name caldera --restart unless-stopped -p 8888:8888 \
+  -v /opt/caldera/local.yml:/usr/src/app/conf/local.yml:ro \
+  "caldera:${CALDERA_VERSION}" >/dev/null   # no --insecure: that flag would load default.yml instead of local.yml
+
+for _ in $(seq 1 120); do
+  curl -s -o /dev/null -H "KEY: ${API_KEY_RED}" http://127.0.0.1:8888/api/v2/health && break; sleep 5
+done
+curl -sf -H "KEY: ${API_KEY_RED}" http://127.0.0.1:8888/api/v2/health >/dev/null \
+  || { echo "caldera: server did not become healthy (docker logs caldera)" >&2; exit 1; }
+
+# Attack scheduler.
+install -m 755 /tmp/provision/caldera-attack.py /opt/caldera/attack.py
+cat > /etc/caldera-attack.env <<ENV
+CALDERA_URL=http://127.0.0.1:8888
+CALDERA_API_KEY=${API_KEY_RED}
+CALDERA_AGENT_GROUP=${CALDERA_AGENT_GROUP}
+CALDERA_ADVERSARIES=${CALDERA_ADVERSARIES}
+ENV
+chmod 600 /etc/caldera-attack.env
+cat > /etc/systemd/system/caldera-attack.service <<'UNIT'
+[Unit]
+Description=Launch the next Caldera attack operation
+After=docker.service
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/caldera-attack.env
+ExecStart=/usr/bin/python3 /opt/caldera/attack.py --next
+UNIT
+[ "${ENABLE_ATTACKS:-1}" = 0 ] && CALDERA_ATTACK_INTERVAL_MIN=0
+[ -n "${GRACE_MIN:-}" ] && CALDERA_ATTACK_DELAY_MIN="$GRACE_MIN"   # grace period before the first scheduled attack
+if [ "${CALDERA_ATTACK_INTERVAL_MIN:-0}" -gt 0 ]; then
+  cat > /etc/systemd/system/caldera-attack.timer <<TIMER
+[Unit]
+Description=Scheduled Caldera attacks
+[Timer]
+OnActiveSec=${CALDERA_ATTACK_DELAY_MIN:-10}min
+OnUnitActiveSec=${CALDERA_ATTACK_INTERVAL_MIN}min
+[Install]
+WantedBy=timers.target
+TIMER
+  systemctl daemon-reload
+  systemctl enable caldera-attack.timer >/dev/null 2>&1
+  systemctl restart caldera-attack.timer
+  SCHED="attacks every ${CALDERA_ATTACK_INTERVAL_MIN} min (first in ${CALDERA_ATTACK_DELAY_MIN})"
+else
+  systemctl daemon-reload
+  systemctl disable --now caldera-attack.timer >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/caldera-attack.timer
+  SCHED="scheduled attacks disabled (run scripts/caldera-attack.sh by hand)"
+fi
+echo "caldera: server healthy at http://${CALDERA_IP}:8888; ${SCHED}"

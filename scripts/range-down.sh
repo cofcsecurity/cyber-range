@@ -2,10 +2,14 @@
 # Tear down the cyber-range: terraform destroy -auto-approve
 set -euo pipefail
 
-# Set AWS_PROFILE to your own AWS CLI profile for the club account before
-# running this (see README.md), or export it in the environment that invokes
-# this script (e.g. inside the macOS Shortcut).
-AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE to your AWS CLI profile for the range account (see README.md)}"
+# Shortcuts run with a minimal PATH; make sure aws/terraform are found.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+# AWS_PROFILE comes from the environment, or from scripts/range.env (untracked,
+# local to your machine: `AWS_PROFILE=<your-profile-name>`). See README.md.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+[ -f "$SCRIPT_DIR/range.env" ] && source "$SCRIPT_DIR/range.env"
+AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"
 export AWS_PROFILE
 EXPECTED_ACCOUNT="126301120351"
 
@@ -27,7 +31,17 @@ if [ "$ACTUAL_ACCOUNT" != "$EXPECTED_ACCOUNT" ]; then
   exit 1
 fi
 
-osascript -e "display notification \"Destroying range under $AWS_PROFILE (account $ACTUAL_ACCOUNT) — this takes a few minutes, watch for the completion notification.\" with title \"Cyber Range\" subtitle \"Destroy started\""
+osascript -e "display notification \"Destroying range under $AWS_PROFILE (account $ACTUAL_ACCOUNT) - this takes a few minutes, watch for the completion notification.\" with title \"Cyber Range\" subtitle \"Destroy started\""
+
+# Durable inject-board export: pull the ScoringEngine inject board off the
+# range BEFORE destroy so the competition-level artifact survives the ephemeral
+# teardown. Live-gated + non-fatal: the hook always exits 0, so it never blocks
+# the destroy (see scoring/injects/README.md).
+if [ -x "$REPO_DIR/scoring/injects/export-preserve.sh" ]; then
+  echo "Preserving inject board before destroy..." | tee -a "$LOG_FILE"
+  "$REPO_DIR/scoring/injects/export-preserve.sh" 2>&1 | tee -a "$LOG_FILE" || \
+    echo "WARN: inject export-preserve failed/skipped (live-gated); continuing destroy" | tee -a "$LOG_FILE"
+fi
 
 STATUS=0
 {
@@ -35,12 +49,19 @@ STATUS=0
   echo "AWS profile: $AWS_PROFILE (account $ACTUAL_ACCOUNT)"
   terraform destroy -input=false -auto-approve
   echo "=== Range destroy finished: $(date) ==="
-} 2>&1 | tee "$LOG_FILE" || STATUS=$?
+} 2>&1 | tee -a "$LOG_FILE" || STATUS=$?
 
 if [ "$STATUS" -eq 0 ]; then
-  osascript -e 'display notification "Range destroyed" with title "Cyber Range" sound name "Glass"'
+  find "$REPO_DIR/vpn-configs" -name "*.conf" -delete 2>/dev/null || true   # keys for a range that no longer exists
+  # Destroy can succeed while billable leftovers remain (e.g. volumes kept on termination)
+  if "$REPO_DIR/scripts/check-leaks.sh" --expect-down 2>&1 | tee -a "$LOG_FILE"; then
+    osascript -e 'display notification "Range destroyed, no leftovers found" with title "Cyber Range" sound name "Glass"'
+  else
+    osascript -e "display notification \"Range destroyed BUT leftover billable resources remain - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
+    STATUS=2
+  fi
 else
-  osascript -e "display notification \"Range destroy FAILED — see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
+  osascript -e "display notification \"Range destroy FAILED - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
 fi
 
 exit "$STATUS"

@@ -1,0 +1,187 @@
+---
+# Competition definition loaded by the ScoringEngine bootstrap container on the
+# FIRST start against an empty DB (mounted over the image's default
+# /app/bin/competition.yaml, which ships Team1-5 + testbed example services).
+#
+# scoring/deploy.sh renders competition.yaml from this template, replacing the
+# __*_PASSWORD__ tokens with random values generated on the scoring box.
+#
+# DNS, web, MySQL, mail (SMTP + IMAP) and Samba use FUNCTIONAL checks against the
+# services provision/*.sh builds (the page must come from the DB, the share must
+# hold the file, ...). AD, Mongo and the Windows boxes use TCP checks.
+# Also substituted by deploy.sh from provision/range.env: __RANGE_USER__,
+# __RANGE_DB_PASSWORD__, __RANGE_SMB_PASSWORD__, __RANGE_MAIL_PASSWORD__, __RANGE_DOMAIN__, __RANGE_DB__, __RANGE_MAILBOX__.
+teams:
+- name: WhiteTeam
+  color: White
+  users:
+  - username: whiteteamuser
+    password: __WHITE_PASSWORD__
+- name: RedTeam
+  color: Red
+  users:
+  - username: redteamuser
+    password: __RED_PASSWORD__
+- name: Blue
+  color: Blue
+  users:
+  - username: blueuser1
+    password: __BLUE_PASSWORD__
+  services:
+  - name: range-dns
+    check_name: DNSCheck
+    host: 10.0.10.5
+    port: 53
+    points: 100
+    environments:
+    - matching_content: 'status: NOERROR'
+      properties:
+      - name: qtype
+        value: A
+      - name: domain
+        value: web.__RANGE_DOMAIN__
+  - name: range-web
+    check_name: HTTPCheck
+    host: 10.0.10.10
+    port: 80
+    points: 150
+    environments:
+    - matching_content: ACMEE Corporation
+      properties:
+      - name: useragent
+        value: Mozilla/5.0 (compatible; ScoringEngine)
+      - name: vhost
+        value: web.__RANGE_DOMAIN__
+      - name: uri
+        value: "/"
+  - name: range-webmail
+    check_name: HTTPCheck
+    host: 10.0.10.40
+    port: 80
+    points: 100
+    environments:
+    - matching_content: Roundcube
+      properties:
+      - name: useragent
+        value: Mozilla/5.0 (compatible; ScoringEngine)
+      - name: vhost
+        value: mail.__RANGE_DOMAIN__
+      - name: uri
+        value: "/roundcube/"
+  - name: range-mysql
+    check_name: MYSQLCheck
+    host: 10.0.10.20
+    port: 3306
+    points: 150
+    accounts:
+    - username: __RANGE_USER__
+      password: __RANGE_DB_PASSWORD__
+    environments:
+    - matching_content: alovelace
+      properties:
+      - name: database
+        value: __RANGE_DB__
+      - name: command
+        value: "SELECT name FROM users;"
+  - name: range-samba
+    check_name: SMBCheck
+    host: 10.0.10.30
+    port: 445
+    points: 100
+    accounts:
+    - username: sambauser
+      password: __RANGE_SMB_PASSWORD__
+    environments:
+    - matching_content: "^SUCCESS"
+      properties:
+      - name: remote_name
+        value: IP-10-0-10-30
+      - name: share
+        value: shared_folder
+      - name: file
+        value: flag.txt
+      - name: hash
+        value: 93cf2f4b0593168cc18f519de81088c47cf16aee9afc9ba8ddef1155a34c5dcb
+  - name: range-mail-smtp
+    check_name: SMTPCheck
+    host: 10.0.10.40
+    port: 25
+    points: 100
+    accounts:
+    - username: __RANGE_MAILBOX__
+      password: __RANGE_MAIL_PASSWORD__
+    environments:
+    - matching_content: Successfully sent email
+      properties:
+      - name: touser
+        value: __RANGE_MAILBOX__
+      - name: subject
+        value: Scoring engine check
+      - name: body
+        value: Range mail check
+  - name: range-mail-imap
+    check_name: IMAPCheck
+    host: 10.0.10.40
+    port: 143
+    points: 100
+    accounts:
+    - username: __RANGE_MAILBOX_USER__
+      password: __RANGE_MAIL_PASSWORD__
+    environments:
+    - matching_content: ACCOUNT FOUND
+      properties:
+      - name: domain
+        value: __RANGE_DOMAIN__
+  - name: range-fileserver
+    check_name: TCPCheck
+    host: 10.0.10.50
+    port: 445
+    points: 100
+    environments:
+    - matching_content: succeeded
+      properties:
+      - name: timeout
+        value: "5"
+  - name: range-ad
+    check_name: TCPCheck
+    host: 10.0.10.60
+    port: 389
+    points: 150
+    environments:
+    - matching_content: succeeded
+      properties:
+      - name: timeout
+        value: "5"
+  - name: range-ws-1
+    check_name: TCPCheck
+    host: 10.0.10.15
+    port: 3389
+    points: 50
+    environments:
+    - matching_content: succeeded
+      properties:
+      - name: timeout
+        value: "5"
+  - name: range-ws-2
+    check_name: TCPCheck
+    host: 10.0.10.25
+    port: 3389
+    points: 50
+    environments:
+    - matching_content: succeeded
+      properties:
+      - name: timeout
+        value: "5"
+  - name: range-mongo
+    check_name: TCPCheck
+    host: 10.0.10.80
+    port: 27017
+    points: 100
+    environments:
+    - matching_content: succeeded
+      properties:
+      - name: timeout
+        value: "5"
+
+# No red-team flags yet (flag/BTA capture is a later phase); the key must exist.
+flags: []

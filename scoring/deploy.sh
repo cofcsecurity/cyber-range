@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# scoring/deploy.sh -- one-shot ScoringEngine bring-up on the scoring box.
+# Run by scripts/range-up.sh after `terraform apply`; safe to re-run by hand.
+#
+#   1. wait for the scoring box (SSH via the bastion + cloud-init/docker ready)
+#   2. copy scoring/ to /opt/scoring (an existing .env and TLS cert are kept)
+#   3. first run only: generate random secrets into .env and a self-signed cert
+#   4. docker compose up, wait until the web container is healthy
+#   5. seed the injects portal (non-fatal)
+#
+# The range is ephemeral, so secrets are generated on the box and live only
+# there; a rebuild gets fresh ones. Override: SSH_KEY, BASTION_USER, SCORING_USER.
+#
+#   scoring/deploy.sh             normal run
+#   scoring/deploy.sh --reset-db  also wipe + rebuild the scoreboard DB from
+#                                 competition.yaml.tmpl (new teams/services/logins;
+#                                 the injects are re-seeded). Use after editing it.
+set -euo pipefail
+RESET_DB=0; [ "${1:-}" = "--reset-db" ] && RESET_DB=1
+export AWS_PAGER=""
+
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$REPO_DIR"
+
+BASTION_HOST="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
+SCORING_HOST="${SCORING_HOST:-$(terraform output -raw scoring_private_ip)}"
+SCORING_EIP="$(terraform output -raw scoring_public_ip 2>/dev/null || true)"
+BASTION_USER="${BASTION_USER:-ubuntu}"
+SCORING_USER="${SCORING_USER:-ubuntu}"
+SSH_KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
+[ -f "$SSH_KEY" ] || { echo "[scoring] SSH key not found: $SSH_KEY (set SSH_KEY)" >&2; exit 1; }
+
+JUMP="${BASTION_USER}@${BASTION_HOST}"
+BASE=(-i "$SSH_KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR)
+PROXY="ssh -i $SSH_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR -W %h:%p $JUMP"
+box() { ssh "${BASE[@]}" -o "ProxyCommand=$PROXY" "${SCORING_USER}@${SCORING_HOST}" "$@"; }
+
+log() { echo "[scoring] $*"; }
+
+log "waiting for the scoring box ($SCORING_HOST via $JUMP)..."
+for _ in $(seq 1 60); do box true 2>/dev/null && break; sleep 5; done
+box true 2>/dev/null || { echo "[scoring] box unreachable after 5 min" >&2; exit 1; }
+box 'cloud-init status --wait >/dev/null 2>&1 || true; command -v docker >/dev/null' \
+  || { echo "[scoring] docker is not installed on the box (cloud-init failed?)" >&2; exit 1; }
+
+log "copying scoring/ to /opt/scoring..."
+box 'sudo mkdir -p /opt/scoring && sudo chown -R '"$SCORING_USER"' /opt/scoring'
+COPYFILE_DISABLE=1 tar --no-xattrs -C scoring --exclude=./.env -cf - . | box 'tar -xf - -C /opt/scoring'
+
+log "configuring (secrets + cert on first run only)..."
+[ -f "$REPO_DIR/provision/range.env" ] || { echo "[scoring] missing $REPO_DIR/provision/range.env (demo creds); refusing to deploy" >&2; exit 1; }
+# shellcheck disable=SC1091
+. "$REPO_DIR/provision/range.env"
+box "RESET_DB=$RESET_DB RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+set -euo pipefail
+cd /opt/scoring
+if [ ! -f .env ]; then
+  cp .env.example .env
+  sed -i "s/^SCORINGENGINE_SECRET_KEY=.*/SCORINGENGINE_SECRET_KEY=$(openssl rand -hex 64)/" .env
+  sed -i "s/^MYSQL_ROOT_PASSWORD=.*/MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)/" .env
+  sed -i "s/^MYSQL_PASSWORD=.*/MYSQL_PASSWORD=$(openssl rand -hex 16)/" .env
+  chmod 600 .env
+  echo "[scoring] generated new secrets in /opt/scoring/.env"
+fi
+mkdir -p docker/nginx/files
+if [ ! -f docker/nginx/files/scoring.crt ]; then
+  openssl req -x509 -nodes -newkey rsa:2048 -days 30 -subj "/CN=scoring" \
+    -keyout docker/nginx/files/scoring.key -out docker/nginx/files/scoring.crt 2>/dev/null
+fi
+# Scoreboard logins + competition definition (first run, or on --reset-db).
+if [ ! -f credentials.txt ] || [ "$RESET_DB" = 1 ]; then
+  W=$(openssl rand -hex 6); R=$(openssl rand -hex 6); B=$(openssl rand -hex 6)
+  printf 'whiteteamuser:%s\nredteamuser:%s\nblueuser1:%s\n' "$W" "$R" "$B" > credentials.txt
+  chmod 600 credentials.txt
+  sed -e "s/__WHITE_PASSWORD__/$W/" -e "s/__RED_PASSWORD__/$R/" -e "s/__BLUE_PASSWORD__/$B/" \
+    -e "s/__RANGE_USER__/$RANGE_USER/g" -e "s/__RANGE_DB_PASSWORD__/$RANGE_DB_PASSWORD/g" -e "s/__RANGE_SMB_PASSWORD__/$RANGE_SMB_PASSWORD/g" -e "s/__RANGE_MAIL_PASSWORD__/$RANGE_MAIL_PASSWORD/g" -e "s/__RANGE_DOMAIN__/$RANGE_DOMAIN/g" \
+    -e "s/__RANGE_DB__/$RANGE_DB/g" -e "s/__RANGE_MAILBOX_USER__/$RANGE_MAILBOX_USER/g" -e "s/__RANGE_MAILBOX__/$RANGE_MAILBOX/g" \
+    competition.yaml.tmpl > competition.yaml
+fi
+# Help Desk (Gold team side): Flask app on :8080 that applies approved
+# password changes to the scoring DB through `docker exec` into the web container.
+sudo apt-get install -y -qq python3-flask gunicorn >/dev/null 2>&1 || sudo apt-get install -y python3-flask gunicorn
+id helpdesk >/dev/null 2>&1 || sudo useradd -r -m -s /usr/sbin/nologin helpdesk
+# The helpdesk user may run exactly one root-owned wrapper, with no arguments: it
+# feeds the fixed apply.py (root-owned copy) into the scoring web container.
+sudo install -d -o root -g root -m 755 /usr/local/lib/helpdesk
+sudo install -o root -g root -m 644 /opt/scoring/helpdesk/apply.py /usr/local/lib/helpdesk/apply.py
+sudo tee /usr/local/sbin/helpdesk-apply >/dev/null <<'WRAP'
+#!/bin/sh
+# stdin: JSON {service, username, password}
+exec /usr/bin/docker exec -i scoring-web-1 python -c "$(cat /usr/local/lib/helpdesk/apply.py)"
+WRAP
+sudo chown root:root /usr/local/sbin/helpdesk-apply && sudo chmod 755 /usr/local/sbin/helpdesk-apply
+echo 'helpdesk ALL=(root) NOPASSWD: /usr/local/sbin/helpdesk-apply ""' | sudo tee /etc/sudoers.d/helpdesk >/dev/null
+sudo chmod 440 /etc/sudoers.d/helpdesk && sudo visudo -cf /etc/sudoers.d/helpdesk >/dev/null
+sudo mkdir -p /var/lib/helpdesk && sudo chown helpdesk /var/lib/helpdesk
+if [ ! -f /etc/helpdesk.env ] || [ "$RESET_DB" = 1 ]; then
+  HB=$(openssl rand -hex 5); HG=$(openssl rand -hex 5)
+  sudo sh -c "cat > /etc/helpdesk.env" <<ENVF
+HELPDESK_DB=/var/lib/helpdesk/helpdesk.db
+HELPDESK_SECRET=$(openssl rand -hex 32)
+SCORING_WEB_CONTAINER=scoring-web-1
+RANGE_DOMAIN=$RANGE_DOMAIN
+RANGE_USER=$RANGE_USER
+RANGE_MAILBOX=$RANGE_MAILBOX
+RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER
+HD_BLUE_PASSWORD=$HB
+HD_GOLD_PASSWORD=$HG
+ENVF
+  sudo chmod 640 /etc/helpdesk.env && sudo chgrp helpdesk /etc/helpdesk.env
+  sudo rm -f /var/lib/helpdesk/helpdesk.db
+  sed -i '/^helpdesk-/d' credentials.txt
+  printf 'helpdesk-blue(user blueteam):%s\nhelpdesk-gold(user goldteam):%s\n' "$HB" "$HG" >> credentials.txt
+fi
+sudo tee /etc/systemd/system/helpdesk.service >/dev/null <<UNIT
+[Unit]
+Description=Range help desk
+After=network-online.target docker.service
+
+[Service]
+User=helpdesk
+EnvironmentFile=/etc/helpdesk.env
+WorkingDirectory=/opt/scoring/helpdesk
+ExecStart=/usr/bin/gunicorn -w 2 -b 0.0.0.0:8080 app:app
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo systemctl daemon-reload
+sudo systemctl enable helpdesk >/dev/null 2>&1
+sudo systemctl restart helpdesk
+export COMPOSE_PROFILES=db
+DC="sudo -E docker compose -f docker-compose.yml --env-file .env"
+if [ "$RESET_DB" = 1 ]; then
+  # bootstrap's own --overwrite-db deadlocks on its metadata locks, so drop the
+  # database instead and let a normal bootstrap load competition.yaml.
+  $DC stop web engine nginx >/dev/null 2>&1 || true
+  sudo docker rm -f $(sudo docker ps -aq -f name=bootstrap) >/dev/null 2>&1 || true
+  sudo docker exec scoring-mysql-1 sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "DROP DATABASE scoring_engine; CREATE DATABASE scoring_engine; GRANT ALL ON scoring_engine.* TO '"'"'se_user'"'"'@'"'"'%'"'"';"'
+fi
+$DC up -d 2>&1 | tail -3
+# Re-extract over /opt/scoring keeps the old inode for the single-file
+# inject bind mounts (injects/*.py, templates.json), so always restart web
+# to load the current files; engine only needs restarting on --reset-db.
+$DC restart web >/dev/null 2>&1 || true
+[ "$RESET_DB" = 1 ] && $DC restart engine >/dev/null 2>&1 || true
+REMOTE
+
+log "waiting for the web container to become healthy (first start pulls images)..."
+box 'for i in $(seq 1 90); do
+  s=$(sudo docker inspect -f "{{.State.Health.Status}}" scoring-web-1 2>/dev/null || true)
+  [ "$s" = healthy ] && exit 0; sleep 5; done; exit 1' \
+  || { echo "[scoring] web did not become healthy; check: docker compose logs web" >&2; exit 1; }
+
+log "seeding the injects portal..."
+BASTION_HOST="$BASTION_HOST" SCORING_HOST="$SCORING_HOST" SSH_KEY="$SSH_KEY" \
+  "$REPO_DIR/scoring/injects/seed-injects.sh" || log "WARN: inject seeding failed/skipped (non-fatal)"
+
+log "READY: https://${SCORING_EIP:-<scoring EIP>}  (self-signed cert). Logins:"
+box 'cat /opt/scoring/credentials.txt'
+log "Note: the login page's built-in 'about' text lists stale example logins; use the ones above."

@@ -1,0 +1,24 @@
+box,user,password,admin,note
+bastion,player,Player-Entry-26,no,jump box login handed to every player
+dns,netadmin,Resolver-07,yes,
+dns,intern1,Welcome-dns1,no,
+web,webdev,Spring2026!,yes,FOOTHOLD: the one box players get credentials for
+web,rmendez,Anvil-Drop-9,no,returns clerk
+mysql,dbadmin,Mysql-Prod1,yes,
+mysql,reports,Report-Run-3,no,
+samba,fsops,Share4All-1,yes,
+samba,hr-clerk,Payroll-22,no,
+mail,mailadmin,Postfix-2026,yes,
+mail,helpdesk1,Reset-Me-5,no,
+mongo,mongoadmin,Nodb-Open-4,yes,
+fs,Administrator,FsAdmin-2026,yes,local administrator on the Windows file server
+fs,fsbackup,Backup-Svc-8,yes,
+ws1,Administrator,Ws1Admin-2026,yes,local administrator on workstation 1
+ws1,kiosk1,Kiosk-One-1,no,
+ws2,Administrator,Ws2Admin-2026,yes,local administrator on workstation 2
+ws2,kiosk2,Kiosk-Two-2,no,
+dc,Administrator,DomAdmin-2026,yes,domain administrator
+domain:dc,alovelace,Ada123,yes,AD user; Domain Admins; signs in on the DC only
+domain:ws1,aturing,Enigma-1912,no,AD user; Finance; RDP on ws1 only
+domain:ws2,ghopper,Cobol-1952,no,AD user; HR; RDP on ws2 only
+domain:fs,dprice,Rocket-Skates-7,no,AD user; Engineering; RDP on fs only

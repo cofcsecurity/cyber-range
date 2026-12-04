@@ -39,10 +39,11 @@ AWS_PROFILE=<your-profile-name> aws sts get-caller-identity
 
 ### 2. Point the scripts at your profile
 
-The scripts require `AWS_PROFILE` to be set — they will refuse to run
+The scripts require `AWS_PROFILE` to be set - they will refuse to run
 otherwise, and they abort if the resolved account doesn't match
-`126301120351`. Either export it in your shell profile, or set it directly
-inside each Shortcut (see below), e.g. `AWS_PROFILE=<your-profile-name>`.
+`126301120351`. You can set it in your shell profile, export it directly
+in each Shortcut, or create an untracked `scripts/range.env` (the scripts
+source it automatically). The SSH key is `~/Documents/range.pem`.
 
 ### 3. Create the Shortcuts
 
@@ -55,7 +56,7 @@ In the Shortcuts app:
 3. Repeat for "Destroy Cyber Range", pointing at `scripts/range-down.sh`.
 4. For the destroy shortcut, add a **Show Alert** action *before* the Run
    Shell Script action, with "Show Cancel Button" enabled. This makes it
-   confirm before tearing anything down — canceling stops the shortcut
+   confirm before tearing anything down - canceling stops the shortcut
    before the script runs.
 
 Once created, either shortcut can be run from Spotlight, the menu bar, or by
@@ -63,10 +64,146 @@ voice ("Hey Siri, Build Cyber Range").
 
 ### What the scripts do
 
-- **range-up.sh**: `terraform init` → `plan` → `apply -auto-approve`, then
-  reads the `bastion_public_ip` output, copies it to the clipboard, and
-  shows a notification with the jumpbox IP.
-- **range-down.sh**: `terraform destroy -auto-approve`.
+- **range-up.sh**: asks what to build (or reuses the last choice), runs
+  `terraform init`, `plan` and `apply`, provisions the Linux boxes over SSH
+  (`scripts/provision-range.sh`), fetches VPN configs if the VPN is on, deploys
+  the scoring box (`scoring/deploy.sh`), then copies a summary with the logins
+  to the clipboard. The Windows boxes set themselves up from EC2 user data.
+- **range-down.sh**: exports the inject board and scoreboard, runs
+  `terraform destroy`, then `scripts/check-leaks.sh --expect-down` to catch
+  anything still billing.
 
 Both log full output to `~/Library/Logs/cyber-range/` and post a start and a
 completion notification, so a run in progress doesn't look stalled.
+
+## Choosing what to build
+
+Pick a setup (the network), a scenario (what is planted on it) and options
+(VPN, Caldera, scheduled attacks, Security Onion, grace period). Details and
+how to add your own: [docs/selector.md](docs/selector.md).
+
+| Shortcut script | What it does |
+|---|---|
+| `scripts/range-up-pick.sh` | macOS dialogs: setup, scenario, then the options list |
+| `scripts/range-up-last.sh` | rebuild with the previous choice, no questions |
+| `scripts/range-up-ssh.sh` | quick practice: SSH only (no VPN) |
+| `scripts/range-up-vpn.sh` | VPN on |
+
+From a terminal: `scripts/range-up.sh --pick` (numbered toggles),
+`--grace 30` for a 30 minute grace period before scheduled attacks,
+`--preset full-training`, or `scripts/range-select.sh --list`.
+
+## Reaching the boxes
+
+Without the VPN, every box is reached through the bastion:
+
+```
+scripts/range-ssh.sh                             # list boxes
+scripts/range-ssh.sh web                         # shell on a box
+scripts/range-ssh.sh web -L 8080:10.0.10.10:80   # web service at http://localhost:8080
+```
+
+With the VPN (`scripts/range-up.sh --vpn`), import `vpn-configs/clientN.conf`
+(N = 1..10) into the WireGuard app. The tunnel carries the range VPC
+(`10.0.0.0/16`) only, with DNS at `10.0.10.5` for `range.internal` names such as
+`web.range.internal`. Turn it on or off on a running range with
+`ENABLE_VPN=1 scripts/provision-range.sh vpn && scripts/vpn-configs.sh` (or
+`ENABLE_VPN=0 scripts/provision-range.sh vpn`). Teammate guide:
+[docs/vpn.md](docs/vpn.md).
+
+## Caldera, help desk and webmail
+
+- **Caldera** (`caldera.tf`, `provision/caldera*.sh`): a MITRE Caldera server at
+  `10.0.30.20:8888` on the red subnet. Sandcat agents run as an unprivileged
+  user on web, mail and mongo, under ordinary-looking names (listed in
+  `docs/organizers/answer-keys.md`). A systemd timer runs a stock
+  adversary (`Discovery`, `Collection`, `Thief`, in turn) every 20 minutes,
+  starting after the grace period (10 minutes by default); settings are in
+  `provision/range.env`. Control it with
+  `scripts/caldera-attack.sh creds|list|run <name>|next|pause|resume|status`.
+  UI without the VPN: `scripts/range-ssh.sh caldera -L 8888:localhost:8888`.
+- **Help desk** (`scoring/helpdesk/`, `http://10.0.20.10:8080/`, white subnet):
+  Blue files a ticket when they change a password the scoring engine uses, and
+  the new password is applied to the scoring DB right away (`HD_AUTO_APPLY=0` in
+  `/etc/helpdesk.env` makes Gold approve each one). Not scored.
+- **Webmail**: Roundcube at `http://10.0.10.40/roundcube/`, scored as
+  `range-webmail`.
+
+## Scoring
+
+ScoringEngine runs on the scoring box (`scoring.tf`, white subnet, public EIP,
+`https://<scoring EIP>`). One Blue team owns 12 checks: DNS, web, webmail,
+MySQL, Samba, SMTP, IMAP, the Windows file server, AD, both workstations and
+Mongo. Most are functional (the web page must come from the database, the share
+must hold the right file); AD, Mongo and the Windows boxes are TCP checks.
+Runbook: [scoring/README.md](scoring/README.md).
+
+| Script | What it does |
+|---|---|
+| `scripts/baseline-probe.sh` | Read-only snapshot of every box: service ports, name resolution through `10.0.10.5`, optional firewall posture. Run it on the bastion or the scoring box. |
+| `scripts/check-connectivity.sh` | Read-only check of the intended paths between boxes. Exits 1 if any fails. Run it after changing user data, images or security groups. |
+| `scripts/check-leaks.sh` | Read-only check for billable leftovers (volumes, addresses, NAT gateways, old instances). |
+
+## Security Onion (on-prem)
+
+Security Onion runs on our own hardware and is provided at competition time.
+The range only sets up the clients (the blue Linux boxes) and an optional
+site-to-site link (`onprem.tf`), and does nothing unless `SO_MANAGER_IP` /
+`onprem_public_ip` are set. Plan and runbook:
+[docs/security-onion.md](docs/security-onion.md).
+
+## Handing the range to players
+
+`scripts/range-discord.sh` prints (and copies) an announcement from
+`docs/organizers/discord-message.md`: the jump box address, one foothold account
+on the web server, and the other boxes named but not numbered, so players map
+them with nmap. Attach the company brief, [docs/acmee-brief.md](docs/acmee-brief.md):
+the staff roster, what each system is for, and what normal looks like.
+
+## Organizer docs
+
+[docs/organizers/](docs/organizers/) holds the account map, the web
+vulnerability tiers, the scenario ideas and plans, the answer keys, the incident
+report template graders score against, and the announcement template. Injects
+and their schedule: [scoring/injects/README.md](scoring/injects/README.md). What runs on the blue network: [docs/bluenet-services.md](docs/bluenet-services.md).
+Network layout and build flow: [docs/architecture.md](docs/architecture.md).
+Flowcharts for the shortcuts, VPN, Security Onion, Caldera and the help desk:
+[docs/setup-guides.md](docs/setup-guides.md). Every tool on the range, what it
+is and how professionals use it: [docs/tools.md](docs/tools.md).
+
+## Screenshots
+
+From a live build. Every service starts green.
+
+| Service | Screenshot |
+|---|---|
+| Scoreboard (12 checks) | ![Scoreboard](docs/screenshots/scoreboard-services.png) |
+| ACMEE company site | ![Site](docs/screenshots/acmee-home.png) |
+| ACMEE product catalog | ![Products](docs/screenshots/acmee-products.png) |
+| ACMEE product page | ![Product](docs/screenshots/acmee-product.png) |
+| ACMEE customer reviews | ![Reviews](docs/screenshots/acmee-feedback.png) |
+| ACMEE support and returns FAQ | ![Support](docs/screenshots/acmee-support.png) |
+| ACMEE support case lookup | ![Case](docs/screenshots/acmee-case.png) |
+| ACMEE staff intranet | ![Intranet](docs/screenshots/acmee-intranet.png) |
+| ACMEE company news | ![News](docs/screenshots/acmee-news.png) |
+| Startup options | ![Menu](docs/screenshots/startup-menu.png) |
+| Startup options, toggled | ![Toggled](docs/screenshots/startup-toggled.png) |
+| Help Desk home | ![Help Desk](docs/screenshots/helpdesk-home.png) |
+| Help Desk: Blue files a ticket | ![New ticket](docs/screenshots/helpdesk-new.png) |
+| Help Desk: Blue's ticket list | ![Tickets](docs/screenshots/helpdesk-tickets.png) |
+| Help Desk: ticket applied to scoring automatically | ![Ticket](docs/screenshots/helpdesk-ticket.png) |
+| Help Desk: Gold admin | ![Admin](docs/screenshots/helpdesk-admin.png) |
+| Webmail login | ![Webmail login](docs/screenshots/webmail-login.png) |
+| Webmail inbox | ![Inbox](docs/screenshots/webmail-inbox.png) |
+| Injects portal | ![Injects](docs/screenshots/scoreboard-injects.png) |
+| Caldera | ![Caldera](docs/screenshots/caldera-home.png) |
+| Caldera agents | ![Agents](docs/screenshots/caldera-agents.png) |
+| DNS | ![DNS](docs/screenshots/service-dns.png) |
+| MySQL | ![MySQL](docs/screenshots/service-mysql.png) |
+| Samba | ![Samba](docs/screenshots/service-samba.png) |
+| MongoDB | ![Mongo](docs/screenshots/service-mongo.png) |
+| Windows servers and AD | ![Windows](docs/screenshots/service-windows.png) |
+| Bastion | ![Bastion](docs/screenshots/service-bastion.png) |
+
+DNS, MySQL, Samba, Mongo, Windows and the bastion have no web page, so those
+images are the output of commands run against the live boxes.

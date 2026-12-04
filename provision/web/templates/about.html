@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% set section='about' %}
+{% block title %}About | {{ brand }}{% endblock %}
+{% block body %}
+<section class="hero sub"><div class="copy"><h1>About {{ brand }}</h1><p>Founded in 1949 in a canyon outside Tucson. We have shipped slightly dangerous hardware to the Southwest ever since, and most of it arrived.</p></div>
+<img class="art small" src="{{ url_for('static', filename='logo-mark.svg') }}" alt="" width="160" height="160"></section>
+<div class="grid">
+  <div class="card"><h3>What we make</h3><p>Anvils, rockets, magnets and the occasional portable hole. Every product ships with instructions, and every instruction ships with a disclaimer.</p></div>
+  <div class="card"><h3>Who buys it</h3><p>Ranchers, builders, hobbyists, and one customer in the canyon who orders more than everyone else combined and complains about all of it.</p></div>
+  <div class="card"><h3>How we ship</h3><p>Next-day delivery by truck, by rocket, or by parachute if the road is out. One local courier is still faster. We have never caught up with them.</p></div>
+</div>
+<h2>Leadership</h2>
+<div class="grid people">
+  <div class="card"><h3>Ada Lovelace</h3><p class="muted">Chief Information Officer</p></div>
+  <div class="card"><h3>Grace Hopper</h3><p class="muted">Head of People</p></div>
+  <div class="card"><h3>Alan Turing</h3><p class="muted">Finance Director</p></div>
+  <div class="card"><h3>Dana Price</h3><p class="muted">VP Engineering</p></div>
+</div>
+{% endblock %}

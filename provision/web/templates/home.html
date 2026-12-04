@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% set section='home' %}
+{% block title %}{{ brand }} | Anvils, rockets and next-day delivery{% endblock %}
+{% block body %}
+<section class="hero desert">
+  <div class="copy"><span class="tag">Fall catalog 2026</span>
+  <h1>If it goes boom, we sell it.</h1>
+  <p>Anvils, rocket skates and everything else a serious outdoorsman needs. Next-day delivery to most canyons.</p>
+  <a class="btn" href="/products">Shop the catalog</a> <a class="btn ghost" href="/feedback">Read the reviews</a></div>
+  <img class="art" src="{{ url_for('static', filename='hero.svg') }}" alt="" width="420" height="300">
+</section>
+<div class="strip">
+  <div><b>Next-day delivery</b><span>To most canyons, mesas and buttes</span></div>
+  <div><b>77 years in business</b><span>Same anvil design since 1949</span></div>
+  <div><b>30-day returns</b><span>On unused items. <a href="/support#returns">Details</a></span></div>
+</div>
+<h2>Customer favorites</h2>
+<div class="grid">
+{% for p in featured %}<a class="card product" href="/products/{{ p.id }}"><img src="{{ url_for('static', filename='products/' ~ p.icon ~ '.svg') }}" alt="" width="240" height="180"><h3>{{ p.name }}</h3><p>{{ p.blurb }}</p><span class="price">${{ '%.2f' % p.price }}</span></a>{% endfor %}
+</div>
+<div class="split">
+  <div class="card"><h3>Latest from our customers</h3>
+  {% for r in latest %}<p class="mini"><span class="stars" aria-label="{{ r.rating }} of 5">{{ stars(r.rating) }}</span> <b>{{ r.title }}</b><br><small class="muted">{{ r.name }} on {{ r.product }}</small></p>{% endfor %}
+  <a href="/feedback">All reviews &rarr;</a></div>
+  <div class="card"><h3>We are hiring</h3><p>The returns desk is growing fast. So is Legal. <a href="/careers">See openings</a>.</p>
+  <h3>Shipping notice</h3><p>A courier on the canyon road is faster than our trucks. We are working on it.</p></div>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{{ brand }}{% endblock %}</title>
+<link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body class="{{ 'staff' if section == 'intranet' }}">
+{% if section == 'intranet' %}<div class="intra"><div class="bar">Staff only &middot; {{ brand }} intranet &middot; <a href="/">Back to the public site</a></div></div>{% endif %}
+<header class="top"><div class="bar">
+  <a class="logo" href="/"><img src="{{ url_for('static', filename='logo.svg') }}" alt="ACMEE Corporation" width="200" height="52"></a>
+  <nav>
+    <a href="/products" class="{{ 'on' if section=='products' }}">Catalog</a>
+    <a href="/feedback" class="{{ 'on' if section=='feedback' }}">Reviews</a>
+    <a href="/support" class="{{ 'on' if section=='support' }}">Support</a>
+    <a href="/about" class="{{ 'on' if section=='about' }}">About</a>
+    <a href="/careers" class="{{ 'on' if section=='careers' }}">Careers</a>
+    <a href="/contact" class="{{ 'on' if section=='contact' }}">Contact</a>
+    <a href="/intranet" class="staff {{ 'on' if section=='intranet' }}">Staff intranet</a>
+  </nav>
+</div></header>
+<main>
+{% block body %}{% endblock %}
+</main>
+<footer><div class="foot">
+  <div><img src="{{ url_for('static', filename='logo-light.svg') }}" alt="" width="150" height="39"><p>Anvils, rockets and next-day delivery to most canyons since 1949.</p></div>
+  <div><b>Shop</b><a href="/products">Catalog</a><a href="/downloads">Brochures</a><a href="/feedback">Customer reviews</a></div>
+  <div><b>Help</b><a href="/support">Support and returns</a><a href="/support/case">Case status</a><a href="/support#disclaimer">Product disclaimer</a></div>
+  <div><b>Company</b><a href="/about">About</a><a href="/careers">Careers</a><a href="/contact">Contact</a></div>
+</div><p class="legal">&copy; 1949&ndash;2026 {{ brand }}. Results may vary. Not responsible for cliffs, rocks, trains or birds.</p></footer>
+</body></html>
