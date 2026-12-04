@@ -7,8 +7,14 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 # Re-pick the range DNS box (resolved sticks to whichever server answered first).
 systemctl restart systemd-resolved 2>/dev/null || true
-apt-get update -qq
-apt-get install -y -qq dovecot-imapd
+# the blue-ubuntu-email image ships the mail and webmail packages; older images need them installed
+PKGS="dovecot-imapd apache2 roundcube roundcube-sqlite3 sqlite3 libapache2-mod-php"
+if ! dpkg -s $PKGS >/dev/null 2>&1; then
+  echo "roundcube-core roundcube/dbconfig-install boolean true" | debconf-set-selections
+  echo "roundcube-core roundcube/database-type select sqlite3" | debconf-set-selections
+  apt-get update -qq
+  apt-get install -y -qq $PKGS
+fi
 
 id "$RANGE_MAILBOX_USER" >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin "$RANGE_MAILBOX_USER"
 echo "${RANGE_MAILBOX_USER}:${RANGE_MAIL_PASSWORD}" | chpasswd
@@ -39,9 +45,6 @@ systemctl restart postfix dovecot
 sleep 1
 
 # --- Roundcube webmail (sqlite, talks to the local dovecot/postfix) ---
-echo "roundcube-core roundcube/dbconfig-install boolean true" | debconf-set-selections
-echo "roundcube-core roundcube/database-type select sqlite3" | debconf-set-selections
-apt-get install -y -qq apache2 roundcube roundcube-sqlite3 sqlite3 libapache2-mod-php
 grep -q 'ACMEE Webmail' /etc/roundcube/config.inc.php || cat >> /etc/roundcube/config.inc.php <<'RC'
 $config['default_host'] = 'localhost:143';
 $config['smtp_server'] = 'localhost';

@@ -15,10 +15,12 @@ if ! swapon --show | grep -q .; then
 fi
 # Re-pick the range DNS box (resolved sticks to whichever server answered first).
 systemctl restart systemd-resolved 2>/dev/null || true
-# first boot can lose a DNS race, so retry the package step
-for _ in 1 2 3 4 5 6; do
+# the blue-ubuntu-django image ships these; older images need them installed.
+# First boot can lose a DNS race, so retry the package step.
+PKGS="nginx gunicorn python3-flask python3-pymysql python3-pymongo python3-venv"
+dpkg -s $PKGS >/dev/null 2>&1 || for _ in 1 2 3 4 5 6; do
   systemctl restart systemd-resolved 2>/dev/null || true
-  apt-get update -qq && apt-get install -y -qq nginx gunicorn python3-flask python3-pymysql python3-pymongo python3-venv && break
+  apt-get update -qq && apt-get install -y -qq $PKGS && break
   sleep 10
 done
 
