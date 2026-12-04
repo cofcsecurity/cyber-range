@@ -1,13 +1,3 @@
-data "aws_ami" "ubuntu" {
-  most_recent = true
-  owners      = ["self"]
-
-  filter {
-    name   = "name"
-    values = ["blue-ubuntu-workstation"]
-  }
-}
-
 data "aws_ami" "kali" {
   most_recent = true
   owners      = ["self"]
@@ -38,26 +28,6 @@ data "aws_ami" "mongo" {
   }
 }
 
-data "aws_ami" "jenkins" {
-  most_recent = true
-  owners      = ["self"]
-
-  filter {
-    name   = "name"
-    values = ["blue-ubuntu-jenkins"]
-  }
-}
-
-
-data "aws_ami" "windows" {
-  most_recent = true
-  owners      = ["self"]
-
-  filter {
-    name   = "name"
-    values = ["blue-windows2022"]
-  }
-}
 
 data "aws_ami" "windows-ad" {
   most_recent = true

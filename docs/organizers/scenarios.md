@@ -168,7 +168,7 @@ red team or Caldera from inside the range; nothing needs internet.
 | Old SMB behaviour | misconfigured Samba (`wide links`, writable share) | samba |
 | Old mail components | open relay, VRFY/EXPN enabled | mail |
 | Unauthenticated data store | Mongo without auth (already there), Redis without auth | mongo |
-| Weak admin services | Jenkins/Tomcat manager with default creds (the repo already has a Jenkins AMI) | extra box |
+| Weak admin services | Jenkins/Tomcat manager with default creds (range-images has an old Jenkins template) | extra box |
 
 Versions must be chosen deliberately and pinned so a rebuild gives the same
 range every time.
@@ -260,7 +260,7 @@ switch) and a build plan for each scenario, with difficulty ratings, are in
 ## Decisions
 
 1. The first event uses Easy and Medium plants only; Hard plants come later.
-2. The Jenkins image in `images.tf` is not used. Ten blue boxes is enough for
+2. No Jenkins box (the old image is in range-images `old-build-files`). Ten blue boxes is enough for
    one team.
 3. Windows plants ship in the Windows user data, chosen by scenario name.
 4. Blue boxes keep internet access; implants carry their own containment.

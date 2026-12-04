@@ -5,7 +5,7 @@
 # listed for this box in setups/acme/users.csv. Rows arrive in USERS_B64
 # (base64 of "box,user,password,admin,note" lines for this box).
 set -uo pipefail
-LEGACY="alovelace aturing gold sysproc fbrooks rrivest ghopper ltorvalds irhodes"
+LEGACY="alovelace aturing gold sysproc fbrooks rrivest ghopper ltorvalds irhodes gold-team black-team"
 for u in $LEGACY; do
   id "$u" >/dev/null 2>&1 && { pkill -KILL -u "$u" 2>/dev/null; userdel -rf "$u" 2>/dev/null; echo "users: removed $u"; }
 done
