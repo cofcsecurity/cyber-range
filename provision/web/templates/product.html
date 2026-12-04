@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% set section='products' %}
+{% block title %}{{ p.name }} | {{ brand }}{% endblock %}
+{% block body %}
+<p class="crumbs"><a href="/products">Catalog</a> / {{ p.category }}</p>
+<div class="split">
+  <div class="card product big"><img src="{{ url_for('static', filename='products/' ~ p.icon ~ '.svg') }}" alt="" width="240" height="180"></div>
+  <div><h1 class="ptitle">{{ p.name }}</h1><p class="muted">SKU {{ p.sku }} &middot; <span class="badge">{{ p.category }}</span></p>
+  <p>{{ p.blurb }}</p><p class="price big">${{ '%.2f' % p.price }}</p>
+  <a class="btn" href="/contact">Ask about this item</a> <a class="btn ghost" href="/downloads">Manuals</a>
+  <p class="fine">Sold subject to the <a href="/support#disclaimer">product disclaimer</a>.</p></div>
+</div>
+<h2>Reviews</h2>
+{% for r in revs %}<article class="review"><header><span class="stars" aria-label="{{ r.rating }} of 5">{{ stars(r.rating) }}</span> <h3>{{ r.title }}</h3></header>
+<div class="body">{{ hooks.review_html(r.body) }}</div><small class="muted">{{ r.name }} &middot; {{ r.created }}</small></article>
+{% else %}<p class="muted">No reviews yet.</p>{% endfor %}
+<p><a href="/feedback?product={{ p.id }}">All reviews for this product</a> &middot; <a href="/feedback">Write a review</a></p>
+{% endblock %}

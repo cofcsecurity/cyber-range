@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% set section='contact' %}
+{% block title %}Contact | {{ brand }}{% endblock %}
+{% block body %}
+<h2>Contact us</h2>
+{% if sent %}<div class="flash">Thanks, we got your message. The returns desk answers within five working days.</div>{% endif %}
+<div class="split wide-left">
+<form class="box" method="post" action="/contact">
+  <label for="m-name">Your name</label><input id="m-name" name="name" required maxlength="80">
+  <label for="m-email">Email</label><input id="m-email" name="email" type="email" maxlength="120">
+  <label for="m-body">Message</label><textarea id="m-body" name="body" required maxlength="2000"></textarea>
+  <button>Send</button>
+</form>
+<div class="card"><h3>Other ways to reach us</h3>
+<p>Sales: <code>sales@{{ domain }}</code></p><p>Returns: <code>returns@{{ domain }}</code></p><p>Post: {{ brand }}, 1 Canyon Road, Tucson. Letters over four pages may be forwarded to Legal.</p>
+<p>Want to tell everyone what you think? <a href="/feedback">Post a review</a>.</p></div>
+</div>
+{% endblock %}
