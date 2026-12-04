@@ -53,7 +53,7 @@ resource "aws_network_acl" "blue_subnet_acl" {
 resource "aws_network_interface" "blue_dns_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
   private_ips     = ["10.0.10.5"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  security_groups = [aws_security_group.sg_blue_dns.id]
 
   tags = {
     Name = "range_blue_dns"
@@ -80,7 +80,7 @@ resource "aws_instance" "blue_dns" {
 resource "aws_network_interface" "blue_web_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
   private_ips     = ["10.0.10.10"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  security_groups = [aws_security_group.sg_blue_web.id]
 
   tags = {
     Name = "range_blue_web"
@@ -107,7 +107,7 @@ resource "aws_instance" "blue_web" {
 resource "aws_network_interface" "blue_CODB_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
   private_ips     = ["10.0.10.20"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  security_groups = [aws_security_group.sg_blue_codb.id]
 
   tags = {
     Name = "range_blue_codb"
@@ -134,7 +134,7 @@ resource "aws_instance" "blue_CODB" {
 resource "aws_network_interface" "blue_COS_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
   private_ips     = ["10.0.10.30"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  security_groups = [aws_security_group.sg_blue_samba.id]
 
   tags = {
     Name = "range_blue_cos"
@@ -176,10 +176,21 @@ resource "aws_instance" "blue_windows_ad" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  # Imported AMI maps its root volume with DeleteOnTermination=false, which
+  # leaves a billed orphan volume behind on every destroy.
+  root_block_device {
+    delete_on_termination = true
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_win_ad_nic.id
     device_index         = 0
   }
+
+  # Domain controller (the AMI already is one): resets the admin password and adds the company users.
+  user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
+    hostname = "AD-Server", role = "dc", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["dc"]
+  })}\n</powershell>"
 
   tags = {
     "Name" = "Blue Windows AD"
@@ -203,10 +214,21 @@ resource "aws_instance" "blue_windows_db" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  # Imported AMI maps its root volume with DeleteOnTermination=false, which
+  # leaves a billed orphan volume behind on every destroy.
+  root_block_device {
+    delete_on_termination = true
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_win_db_nic.id
     device_index         = 0
   }
+
+  # File server: SMB shares (Public, Finance, HR, Engineering). Log on the box: C:\range-setup.log.
+  user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
+    hostname = "ACMEE-FS1", role = "fileserver", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["fs"]
+  })}\n</powershell>"
 
   tags = {
     "Name" = "Blue Windows DB"
@@ -217,7 +239,7 @@ resource "aws_instance" "blue_windows_db" {
 resource "aws_network_interface" "blue_mail_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
   private_ips     = ["10.0.10.40"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  security_groups = [aws_security_group.sg_blue_mail.id]
 
   tags = {
     Name = "range_blue_mail"
@@ -244,7 +266,7 @@ resource "aws_instance" "blue_ubuntu_mail" {
 resource "aws_network_interface" "blue_ubuntu_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
   private_ips     = ["10.0.10.80"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  security_groups = [aws_security_group.sg_blue_mongo.id]
 
   tags = {
     Name = "range_blue_ubuntu"
@@ -287,10 +309,22 @@ resource "aws_instance" "windows-server-1" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  # Imported AMI maps its root volume with DeleteOnTermination=false, which
+  # leaves a billed orphan volume behind on every destroy.
+  root_block_device {
+    delete_on_termination = true
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.ws1.id
     device_index         = 0
   }
+
+  # Employee workstation: local accounts, RDP, share mapping, domain join and a task
+  # that simulates daily use. Setup log on the box: C:\range-setup.log.
+  user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
+    hostname = "ACMEE-WS1", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws1"]
+  })}\n</powershell>"
 
   tags = {
     "Name" = "Blue Windows 1"
@@ -316,10 +350,22 @@ resource "aws_instance" "windows-server-2" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  # Imported AMI maps its root volume with DeleteOnTermination=false, which
+  # leaves a billed orphan volume behind on every destroy.
+  root_block_device {
+    delete_on_termination = true
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.ws2.id
     device_index         = 0
   }
+
+  # Employee workstation: local accounts, RDP, share mapping, domain join and a task
+  # that simulates daily use. Setup log on the box: C:\range-setup.log.
+  user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
+    hostname = "ACMEE-WS2", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws2"]
+  })}\n</powershell>"
 
   tags = {
     "Name" = "Blue Windows 2"
