@@ -83,7 +83,7 @@ These come with the base build, whatever scenario is chosen.
 ### Published passwords on every account
 
 - **What:** players get every login and password (`player-credentials.txt`),
-  and so should assume Red has them too. About 115 logins, no box names.
+  and so should assume Red has them too. About 120 logins, no box names.
 - **Find:** which box each login is on: `/etc/passwd` on each Linux box,
   `Get-LocalUser` on each Windows box, `Get-ADUser -Filter *` on the DC.
 - **Neutralize:** rotate everything in bulk (see
@@ -96,7 +96,9 @@ These come with the base build, whatever scenario is chosen.
 
 - **What:** six people marked "Left" in the HR roster still have enabled
   accounts (3 AD, 3 Linux on web, mail, mongo). A Sales director is in Domain
-  Admins; a returns clerk (web) and a newsletter editor (mail) are in `sudo`.
+  Admins; a returns clerk (web), a newsletter editor (mail) and an engineering intern
+  (mongo) are in `sudo`. The roster's Admin column marks the eight people who
+  should be admins.
   Exact usernames: the `note` column of `setups/acme/users.csv`.
 - **Find:** compare accounts with the roster's Status and Admin columns;
   `getent group sudo wheel`; `Get-ADGroupMember 'Domain Admins'`.
@@ -230,7 +232,7 @@ this.
   source of attacks.
 - **Account review:** every account on every box checked against the HR
   roster (`docs/acmee-staff.md`). Full marks need the six former staff, the
-  three non-IT admins and the role accounts explained. Expected findings depend on the scenario:
+  four non-IT admins and the role accounts explained. Expected findings depend on the scenario:
   the `splunk` agent user always, plus `bwilson`/`admin` staff logins (tier-1 and up),
   `svc-backup` and `gearhart` (tier-4), stale AD accounts (tier-7).
 - **Customer data (PII):** MySQL `support_cases` (names, emails, products),
