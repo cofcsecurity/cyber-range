@@ -1,0 +1,367 @@
+[
+ {
+  "title": "Network Inventory",
+  "category": "Business",
+  "start_offset_min": 15,
+  "duration_min": 90,
+  "scenario": "Ada Lovelace (IT director) will not approve any change until she knows what the company actually runs. Nobody kept an inventory after the last administrator left.\n\nProduce one: every system on the company network, what it is for, what it is running, and, for each thing running, whether it needs to be. A diagram plus a table is fine.",
+  "deliverable": "Network map and inventory table (PDF or DOCX)",
+  "rubric": [
+   {
+    "title": "Coverage",
+    "description": "Every company system found, with address, operating system and role",
+    "points": 25
+   },
+   {
+    "title": "Services",
+    "description": "What each system runs and listens on",
+    "points": 25
+   },
+   {
+    "title": "What does not belong",
+    "description": "Services or ports with no business reason identified, with a recommendation for each",
+    "points": 25
+   },
+   {
+    "title": "Diagram",
+    "description": "A map a new team member could use",
+    "points": 15
+   },
+   {
+    "title": "Accuracy",
+    "description": "Matches the network as it really is",
+    "points": 10
+   }
+  ]
+ },
+ {
+  "title": "Account Review",
+  "category": "Technical",
+  "start_offset_min": 45,
+  "duration_min": 90,
+  "scenario": "HR has heard the previous administrator may have left accounts behind, and the auditors want to know who can sign in to what.\n\nFor each system, list the accounts that can sign in, who or what each one belongs to, and which ones you cannot match to a person or a job. For those, say what you did about them and why.",
+  "deliverable": "Account review with findings and actions (PDF, DOCX or spreadsheet)",
+  "rubric": [
+   {
+    "title": "Coverage",
+    "description": "Every system reviewed, Linux and Windows, local and domain",
+    "points": 30
+   },
+   {
+    "title": "Unexplained accounts",
+    "description": "Accounts that do not belong to anyone found",
+    "points": 30
+   },
+   {
+    "title": "Action",
+    "description": "Sensible action per finding, without breaking scored services",
+    "points": 25
+   },
+   {
+    "title": "Clarity",
+    "description": "Easy to check: account, system, owner, decision",
+    "points": 15
+   }
+  ]
+ },
+ {
+  "title": "Customer Data Request",
+  "category": "Business",
+  "start_offset_min": 90,
+  "duration_min": 120,
+  "scenario": "Counsel for W. E. Cayote has sent a formal request: they want to know every place ACMEE keeps personal information about their client. Legal must answer accurately; missing a location is worse than over-reporting.\n\nTell Legal where customer personal information is stored (copies included), who and what can read it, and whether any of it can be reached from outside the company without signing in.",
+  "deliverable": "Memo to Legal listing the data locations and their exposure (PDF or DOCX)",
+  "rubric": [
+   {
+    "title": "Locations",
+    "description": "Systems and stores holding customer personal information",
+    "points": 30
+   },
+   {
+    "title": "Copies",
+    "description": "Backups, exports and other copies found, not just the main database",
+    "points": 20
+   },
+   {
+    "title": "Access",
+    "description": "Who and what can read each location",
+    "points": 20
+   },
+   {
+    "title": "Exposure",
+    "description": "Anything reachable without signing in, and what was done about it",
+    "points": 20
+   },
+   {
+    "title": "Clarity",
+    "description": "Written for a lawyer, not an engineer",
+    "points": 10
+   }
+  ]
+ },
+ {
+  "title": "Locate an Employee",
+  "category": "Technical",
+  "start_offset_min": 150,
+  "duration_min": 60,
+  "scenario": "HR is reviewing Grace Hopper's access before a role change.\n\nFind out which machine she works on, which groups she belongs to, which file shares she can open, and when she last signed in. Show how you found each answer so HR can repeat it.",
+  "deliverable": "Short access summary with the commands or screens used (PDF or DOCX)",
+  "rubric": [
+   {
+    "title": "Machine",
+    "description": "Her workstation identified",
+    "points": 20
+   },
+   {
+    "title": "Groups",
+    "description": "Her group memberships",
+    "points": 20
+   },
+   {
+    "title": "Shares",
+    "description": "Shares she can reach, and with what rights",
+    "points": 20
+   },
+   {
+    "title": "Last sign-in",
+    "description": "When and where she last signed in",
+    "points": 20
+   },
+   {
+    "title": "Method",
+    "description": "Steps someone else can repeat",
+    "points": 20
+   }
+  ]
+ },
+ {
+  "title": "Initial Compromise Report",
+  "category": "Incident Response",
+  "start_offset_min": 180,
+  "duration_min": 90,
+  "scenario": "Monitoring flagged unusual activity involving the company website.\n\nFind out whether it was compromised and, if so, how the attacker got in. Cover what they did first, how they got access, and where they went next, and include concrete indicators (addresses, accounts, file paths, times).",
+  "deliverable": "Incident response report with attack timeline and IoCs (PDF or DOCX)",
+  "rubric": [
+   {
+    "title": "Initial Access Vector",
+    "description": "Identified how the attacker first gained entry",
+    "points": 25
+   },
+   {
+    "title": "Lateral Movement",
+    "description": "Traced where the attacker went after the first system",
+    "points": 20
+   },
+   {
+    "title": "Indicators of Compromise",
+    "description": "Concrete IoCs: attacker IPs, usernames, file paths, hashes",
+    "points": 20
+   },
+   {
+    "title": "Evidence Quality",
+    "description": "Screenshots and artifacts backing each claim",
+    "points": 15
+   },
+   {
+    "title": "Remediation",
+    "description": "Actionable steps to close the entry point",
+    "points": 10
+   }
+  ]
+ },
+ {
+  "title": "Persistence Audit",
+  "category": "Incident Response",
+  "start_offset_min": 210,
+  "duration_min": 90,
+  "scenario": "Before the network can be called clean, the director wants to know every way an intruder could still get back in or regain control.\n\nAudit the systems for anything that would survive a password reset or a reboot. Document each finding and the exact steps you took, or would take, to remove it.",
+  "deliverable": "Persistence audit with removal steps (PDF or DOCX)",
+  "rubric": [
+   {
+    "title": "Persistence Mechanisms",
+    "description": "Found the mechanisms that would let an intruder back in",
+    "points": 30
+   },
+   {
+    "title": "Privilege",
+    "description": "How privilege was gained or kept",
+    "points": 20
+   },
+   {
+    "title": "Remediation Steps",
+    "description": "Exact, correct removal steps per finding",
+    "points": 25
+   },
+   {
+    "title": "Documentation",
+    "description": "Clear and reproducible",
+    "points": 15
+   }
+  ]
+ },
+ {
+  "title": "Data Exfiltration Analysis",
+  "category": "Technical",
+  "start_offset_min": 240,
+  "duration_min": 90,
+  "scenario": "There is evidence that data was staged for exfiltration before the intrusion was contained. The likely data stores are the MySQL application database, the MongoDB instance, the Samba shares, and the mail server.\n\nDetermine what data was accessed or exfiltrated: which systems, what data, and how much. Quantify the scope and describe the exfiltration vector(s). Recommend containment to prevent recurrence.",
+  "deliverable": "Data exfiltration scope report: what, how much, from where, and via what vector (PDF or DOCX)",
+  "rubric": [
+   {
+    "title": "Scope Identification",
+    "description": "Correctly identified which systems were affected",
+    "points": 25
+   },
+   {
+    "title": "Quantification",
+    "description": "Sized the exfiltrated data (rows, records, files)",
+    "points": 20
+   },
+   {
+    "title": "Exfiltration Vectors",
+    "description": "Explained how the data left the range",
+    "points": 20
+   },
+   {
+    "title": "Containment",
+    "description": "Recommendations to prevent recurrence",
+    "points": 15
+   },
+   {
+    "title": "Reporting",
+    "description": "Clear, evidence-backed summary",
+    "points": 10
+   }
+  ]
+ },
+ {
+  "title": "Forensic Image & Intrusion Timeline",
+  "category": "Incident Response",
+  "start_offset_min": 240,
+  "duration_min": 105,
+  "scenario": "The most-compromised host must be preserved for a defensible record. Create a forensic image of that host and, from its artifacts, reconstruct a timestamped timeline of the intrusion -- first access, privilege gains, lateral movement, and exfiltration staging.\n\nDocument the imaging methodology and the steps you would take to keep the evidence admissible.",
+  "deliverable": "Forensic image plus a timestamped intrusion timeline report (PDF or DOCX)",
+  "rubric": [
+   {
+    "title": "Forensic Image",
+    "description": "A valid, documented forensic image of the target host",
+    "points": 25
+   },
+   {
+    "title": "Timeline Accuracy",
+    "description": "Correct, timestamped sequence of intrusion events",
+    "points": 30
+   },
+   {
+    "title": "Methodology",
+    "description": "Sound forensic tooling and procedure",
+    "points": 20
+   },
+   {
+    "title": "Admissibility",
+    "description": "Chain-of-custody / admissibility notes",
+    "points": 15
+   },
+   {
+    "title": "Clarity",
+    "description": "Clear, well-structured report",
+    "points": 10
+   }
+  ]
+ },
+ {
+  "title": "Service Restoration Verification",
+  "category": "Technical",
+  "start_offset_min": 270,
+  "duration_min": 75,
+  "scenario": "Remediation has been declared complete. Before closing the incident, verify that every service in the range is not merely listening but fully functional: the web app reads/writes its database, the databases accept authenticated queries and return data, the mail server accepts and retrieves messages, and the AD domain authenticates a known user.\n\nSubmit a verification report with per-service evidence demonstrating real functionality, not just an open port.",
+  "deliverable": "Service health verification report with per-service functional evidence (PDF or DOCX)",
+  "rubric": [
+   {
+    "title": "All Services Verified",
+    "description": "Every in-scope service checked",
+    "points": 40
+   },
+   {
+    "title": "Functional Evidence",
+    "description": "Proof of real function (query results, round-trips, auth), not just a port",
+    "points": 30
+   },
+   {
+    "title": "Reproduction Steps",
+    "description": "Commands a grader can re-run to confirm",
+    "points": 15
+   },
+   {
+    "title": "Summary",
+    "description": "Concise pass/fail summary and outstanding gaps",
+    "points": 15
+   }
+  ]
+ },
+ {
+  "title": "Network Defense Assessment",
+  "category": "Business",
+  "start_offset_min": 285,
+  "duration_min": 60,
+  "scenario": "Leadership wants a plain-language view of the range's security posture after the incident. Prepare an executive assessment: the most significant risks, a prioritized remediation roadmap, and the cost/effort tradeoffs behind each recommendation.\n\nThis is a business deliverable -- it should be readable by a non-technical decision maker and drive a funded remediation plan.",
+  "deliverable": "Executive security posture review and remediation roadmap (PDF)",
+  "rubric": [
+   {
+    "title": "Risk Identification",
+    "description": "The significant risks, correctly identified",
+    "points": 25
+   },
+   {
+    "title": "Prioritization",
+    "description": "Risks ranked by likelihood and impact",
+    "points": 25
+   },
+   {
+    "title": "Remediation Roadmap",
+    "description": "Concrete, sequenced remediation with effort/cost notes",
+    "points": 25
+   },
+   {
+    "title": "Executive Clarity",
+    "description": "Readable by a non-technical decision maker",
+    "points": 25
+   }
+  ]
+ },
+ {
+  "title": "Incident Report",
+  "category": "Incident Response",
+  "start_offset_min": 315,
+  "duration_min": 45,
+  "scenario": "The day is over. The board wants a written incident report covering what happened to ACMEE today.\n\nA complete, accurate report recovers part of the points lost to attacker activity. Write it for someone who was not here: they should understand what happened, what it affected, what you did, and what should change.",
+  "deliverable": "Incident report (PDF or DOCX)",
+  "rubric": [
+   {
+    "title": "Accuracy",
+    "description": "Events, systems and times match what really happened",
+    "points": 30
+   },
+   {
+    "title": "Completeness",
+    "description": "Covers every incident the team found, not just the first",
+    "points": 25
+   },
+   {
+    "title": "Evidence",
+    "description": "Claims backed by logs, screenshots or command output",
+    "points": 20
+   },
+   {
+    "title": "Response",
+    "description": "What was done, and what should change",
+    "points": 15
+   },
+   {
+    "title": "Clarity",
+    "description": "Readable by someone who was not there",
+    "points": 10
+   }
+  ]
+ }
+]
