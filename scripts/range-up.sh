@@ -2,10 +2,39 @@
 # Build the cyber-range: terraform init -> plan -> apply -auto-approve
 set -euo pipefail
 
-# Set AWS_PROFILE to your own AWS CLI profile for the club account before
-# running this (see README.md), or export it in the environment that invokes
-# this script (e.g. inside the macOS Shortcut).
-AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE to your AWS CLI profile for the range account (see README.md)}"
+# Shortcuts run with a minimal PATH; make sure aws/terraform are found.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+# --no-vpn (or ENABLE_VPN=0 in env / scripts/range.env): skip the WireGuard VPN.
+# Boxes are then reached over SSH through the bastion (scripts/range-ssh.sh).
+
+# AWS_PROFILE comes from the environment, or from scripts/range.env (untracked,
+# local to your machine: `AWS_PROFILE=<your-profile-name>`). See README.md.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+[ -f "$SCRIPT_DIR/range.env" ] && source "$SCRIPT_DIR/range.env"
+# Selection (setup / scenario / on-off options), written by scripts/range-select.sh:
+#   --select  pick in a macOS dialog   --pick  pick in the terminal   --last  reuse previous
+#   --preset NAME   load presets/NAME.env     --no-vpn / --vpn   quick overrides
+# With no selection flags and no saved selection, the defaults are used.
+SEL_ARGS=(); PASS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --select) SEL_ARGS+=(--gui);; --pick) SEL_ARGS+=(--tui);; --last) SEL_ARGS+=(--last);;
+    --preset) SEL_ARGS+=(--preset "$2"); shift;;
+    --no-vpn) PASS+=(--set vpn=off);; --vpn) PASS+=(--set vpn=on);;
+  esac; shift
+done
+if [ ${#SEL_ARGS[@]} -gt 0 ] || [ ${#PASS[@]} -gt 0 ]; then
+  case " ${SEL_ARGS[*]} " in *" --gui "*|*" --tui "*) ;; *) PASS+=(--yes);; esac
+  "$SCRIPT_DIR/range-select.sh" "${SEL_ARGS[@]}" "${PASS[@]}" || exit 0   # cancelled in the picker: build nothing
+fi
+[ -f "$SCRIPT_DIR/../.range-selection.env" ] && source "$SCRIPT_DIR/../.range-selection.env"
+ENABLE_CALDERA="${ENABLE_CALDERA:-1}"; ENABLE_BEACONS="${ENABLE_BEACONS:-1}"; ENABLE_ATTACKS="${ENABLE_ATTACKS:-1}"; ENABLE_SO="${ENABLE_SO:-0}"
+RANGE_SETUP="${RANGE_SETUP:-acme}"; GRACE_MIN="${GRACE_MIN:-10}"; export GRACE_MIN; RANGE_SCENARIO="${RANGE_SCENARIO:-baseline}"; WEB_VULNS="${WEB_VULNS:-}"
+export WEB_VULNS ENABLE_CALDERA ENABLE_BEACONS ENABLE_ATTACKS ENABLE_SO RANGE_SETUP RANGE_SCENARIO
+export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}"  # Security Onion clients (docs/security-onion.md)
+ENABLE_VPN="${ENABLE_VPN:-1}"; export ENABLE_VPN
+AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"
 export AWS_PROFILE
 EXPECTED_ACCOUNT="126301120351"
 
@@ -27,7 +56,7 @@ if [ "$ACTUAL_ACCOUNT" != "$EXPECTED_ACCOUNT" ]; then
   exit 1
 fi
 
-osascript -e "display notification \"Building range under $AWS_PROFILE (account $ACTUAL_ACCOUNT) — this takes a few minutes, watch for the completion notification.\" with title \"Cyber Range\" subtitle \"Build started\""
+osascript -e "display notification \"Building range under $AWS_PROFILE (account $ACTUAL_ACCOUNT) - this takes a few minutes, watch for the completion notification.\" with title \"Cyber Range\" subtitle \"Build started\""
 
 STATUS=0
 {
@@ -41,16 +70,62 @@ STATUS=0
 } 2>&1 | tee "$LOG_FILE" || STATUS=$?
 
 if [ "$STATUS" -eq 0 ]; then
+  # Configure the blue Linux boxes (DNS, MySQL, web, mail, Samba, Mongo) + the VPN.
+  # Non-fatal: the range itself is already built.
+  if ! "$REPO_DIR/scripts/provision-range.sh" 2>&1 | tee -a "$LOG_FILE"; then
+    echo "WARN: provisioning had failures; re-run scripts/provision-range.sh" | tee -a "$LOG_FILE"
+  fi
+  "$REPO_DIR/scripts/vpn-configs.sh" 2>&1 | tee -a "$LOG_FILE" || true
+  # Bring up the scoring engine (non-fatal: the range itself is already built).
+  if ! "$REPO_DIR/scoring/deploy.sh" 2>&1 | tee -a "$LOG_FILE"; then
+    echo "WARN: scoring deploy failed; re-run scoring/deploy.sh" | tee -a "$LOG_FILE"
+    osascript -e "display notification \"Range built, but scoring deploy failed - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
+  fi
   BASTION_IP="$(terraform output -raw bastion_public_ip 2>/dev/null || true)"
+  SCORING_IP="$(terraform output -raw scoring_public_ip 2>/dev/null || true)"
+  VPN_COUNT="$(find "$REPO_DIR/vpn-configs" -name "*.conf" 2>/dev/null | wc -l | tr -d ' ')"
+  if [ "$ENABLE_VPN" = 0 ]; then find "$REPO_DIR/vpn-configs" -name "*.conf" -delete 2>/dev/null || true; VPN_LINE="VPN:                    off (SSH only: scripts/range-ssh.sh <box> [-L local:remote])"
+  else VPN_LINE="VPN configs (${VPN_COUNT}):      $REPO_DIR/vpn-configs/  (refreshed this build; one per teammate)"; fi
+  CALDERA_LINE="Caldera (red automation): http://10.0.30.20:8888 (VPN, or: scripts/range-ssh.sh caldera -L 8888:localhost:8888); logins: scripts/caldera-attack.sh creds"
+  HELP_LINE="Help desk portal:       http://10.0.20.10:8080/ (white subnet; SSH only: scripts/range-ssh.sh scoring -L 8080:localhost:8080). Logins: the helpdesk-blue and helpdesk-gold lines in /opt/scoring/credentials.txt"
+  if [ "$ENABLE_VPN" = 0 ]; then MODE="SSH only (no VPN)"; else MODE="with VPN"; fi
+  [ "$ENABLE_CALDERA" = 0 ] && CALDERA_LINE="Caldera:                off (not selected)"
+  SEL_LINE="Setup / scenario:      $RANGE_SETUP / $RANGE_SCENARIO"
+  SUMMARY="$(
+    echo "=============== Range is up ($MODE) ==============="
+    echo "Jumpbox (SSH, ubuntu):  ${BASTION_IP:-unavailable}"
+    echo "SSH command:            ssh -i ~/Documents/range.pem ubuntu@${BASTION_IP:-<jumpbox>}"
+    echo "Scoreboard:             ${SCORING_IP:+https://$SCORING_IP}  (IP ${SCORING_IP:-unavailable}, self-signed cert)"
+    echo "Scoreboard logins:      ssh to the scoring box, cat /opt/scoring/credentials.txt"
+    echo "$SEL_LINE"
+    echo "$VPN_LINE"
+    echo "$CALDERA_LINE"
+    echo "$HELP_LINE"
+    echo "============================================"
+  )"
+  echo "$SUMMARY" | tee -a "$LOG_FILE"
+  # Passwords: clipboard only, never written to the log file.
+  RSSH="$REPO_DIR/scripts/range-ssh.sh"; TMO=""; command -v timeout >/dev/null 2>&1 && TMO="timeout 60"
+  SCORE_CREDS="$(${=TMO} "$RSSH" scoring 'sudo cat /opt/scoring/credentials.txt' 2>/dev/null || echo "(unavailable: ssh to the scoring box, cat /opt/scoring/credentials.txt)")"
+  CALDERA_CREDS="$(${=TMO} "$RSSH" caldera "sudo grep -E '^(RED|BLUE)_(USER|PASSWORD)=' /opt/caldera/credentials.txt" 2>/dev/null || echo "(unavailable: scripts/caldera-attack.sh creds)")"
+  rpw() { grep -E "^$1=" "$REPO_DIR/provision/range.env" | cut -d= -f2; }
+  CLIP="$SUMMARY
+--- Passwords ---
+Scoreboard logins:
+$SCORE_CREDS
+Caldera (http://10.0.30.20:8888):
+$CALDERA_CREDS
+Scored service accounts (one password each): range_user $(rpw RANGE_DB_PASSWORD), sambauser $(rpw RANGE_SMB_PASSWORD), mailbox $(rpw RANGE_MAIL_PASSWORD)
+Per-box logins: setups/${RANGE_SETUP:-acme}/users.csv"
   if [ -n "$BASTION_IP" ]; then
-    echo "Jumpbox IP: $BASTION_IP" | tee -a "$LOG_FILE"
-    echo -n "$BASTION_IP" | pbcopy
-    osascript -e "display notification \"Jumpbox IP: $BASTION_IP (copied to clipboard)\" with title \"Cyber Range\" subtitle \"Build complete\" sound name \"Glass\""
+    printf '%s\n' "$CLIP" | pbcopy   # summary + passwords go to the clipboard only
+    VPN_NOTE="${VPN_COUNT} VPN configs"; [ "$ENABLE_VPN" = 0 ] && VPN_NOTE="SSH only"
+    osascript -e "display notification \"Scoreboard: https://${SCORING_IP:-?} | Details copied to clipboard | ${VPN_NOTE}\" with title \"Cyber Range\" subtitle \"Build complete\" sound name \"Glass\""
   else
     osascript -e 'display notification "Range build complete (jumpbox IP unavailable)" with title "Cyber Range" sound name "Glass"'
   fi
 else
-  osascript -e "display notification \"Range build FAILED — see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
+  osascript -e "display notification \"Range build FAILED - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
 fi
 
 exit "$STATUS"
