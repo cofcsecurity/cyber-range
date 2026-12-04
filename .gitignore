@@ -3,3 +3,15 @@
 *.tfstate*
 *.tfvars
 .DS_Store
+scripts/range.env
+
+# nginx TLS material is generated on the scoring box, never committed
+scoring/docker/nginx/files/*.key
+scoring/docker/nginx/files/*.crt
+
+# WireGuard client configs contain private keys
+vpn-configs/
+
+# Python bytecode
+__pycache__/
+.range-selection.env

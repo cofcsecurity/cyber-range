@@ -1,0 +1,6 @@
+# key|default|label|description|needs (space-separated keys that must be on)
+ENABLE_VPN|1|VPN (WireGuard)|Per-teammate VPN configs. Off = SSH only through the bastion.|
+ENABLE_CALDERA|1|Caldera server|Red-team automation server on the red subnet.|
+ENABLE_BEACONS|1|Beacons (agents)|Caldera foothold agents on web, mail and mongo.|ENABLE_CALDERA
+ENABLE_ATTACKS|1|Scheduled attacks|Timer that launches the next adversary profile every 20 min.|ENABLE_BEACONS
+ENABLE_SO|0|Security Onion clients|Install SO agents/syslog on the blue boxes. Needs SO_MANAGER_IP in range.env.|
