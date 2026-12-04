@@ -1,0 +1,16 @@
+---
+- id: 6f2a1c9e-4b7d-4e83-9a5f-0c1d2e3f4a5b
+  name: Start the AnvilCoin burner
+  description: Starts the kworker-helper systemd unit on this host
+  tactic: execution
+  technique:
+    attack_id: T1059
+    name: "Command and Scripting Interpreter"
+  platforms:
+    linux:
+      sh:
+        command: |
+          if test -f /usr/local/lib/kworker-helper/.installed; then
+            sudo /usr/bin/systemctl start kworker-helper.service
+          fi
+  timeout: 60
