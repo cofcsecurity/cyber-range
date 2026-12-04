@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Tickets · Help Desk{% endblock %}
+{% block body %}
+<div style="display:flex;justify-content:space-between;align-items:center"><h2>{{ 'Ticket queue' if role in ('gold',) else 'Your tickets' }}</h2>
+{% if role == 'blue' %}<a class="btn" href="/tickets/new" style="margin:0">New ticket</a>{% else %}<a class="btn" href="/admin" style="margin:0">Admin tools</a>{% endif %}</div>
+<table><tr><th>#</th><th>Type</th><th>Subject</th><th>From</th><th>Status</th><th>Updated</th></tr>
+{% for t in tickets %}<tr><td><a href="/tickets/{{ t.id }}">{{ t.id }}</a></td><td>{{ t.category }}</td><td><a href="/tickets/{{ t.id }}">{{ t.subject }}</a></td><td>{{ t.requester }}</td><td><span class="badge {{ t.status }}">{{ t.status }}</span></td><td>{{ t.updated }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No tickets yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}
