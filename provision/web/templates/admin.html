@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Site admin | {{ brand }}{% endblock %}
+{% block body %}<h2>Site admin</h2>
+{% if not ok %}<form class="box" method="post" action="/admin"><label for="a-u">User</label><input id="a-u" name="u" autocomplete="username"><label for="a-p">Password</label><input id="a-p" type="password" name="p" autocomplete="current-password"><button>Sign in</button>{% if bad %}<p class="muted">Wrong login.</p>{% endif %}</form>
+{% else %}<p class="muted">Signed in as {{ who }}. <a href="/admin/logout">Sign out</a></p>
+
+<h3>Review queue</h3>
+<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>From</th><th>Review</th><th></th></tr>
+{% for r in reviews %}<tr><td>{{ r.created }}</td><td>{{ r.product }}</td><td>{{ r.name }}</td><td><strong>{{ r.title }}</strong> {{ stars(r.rating) }}<br>{{ hooks.review_html(r.body) }}</td>
+<td><form method="post" action="/admin/reviews/{{ r.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Remove</button></form></td></tr>{% endfor %}</table></div>
+
+<h3>Job applications</h3>
+<div class="tablewrap"><table><tr><th>When</th><th>Name</th><th>Email</th><th>Resume</th></tr>
+{% for a in apps %}<tr><td>{{ a.created }}</td><td>{{ a.name }}</td><td>{{ a.email }}</td><td><a class="resume" href="/admin/resume/{{ a.filename }}">{{ a.filename }}</a></td></tr>{% endfor %}</table></div>
+
+<h3>Contact messages</h3>
+<div class="tablewrap"><table><tr><th>When</th><th>Name</th><th>Email</th><th>Message</th></tr>
+{% for m in msgs %}<tr><td>{{ m.created }}</td><td>{{ m.name }}</td><td>{{ m.email }}</td><td>{{ m.body }}</td></tr>{% endfor %}</table></div>
+
+<h3>Staff logins</h3>
+<div class="tablewrap"><table><tr><th>User</th><th>Note</th><th>Added</th><th></th></tr>
+{% for s in staff %}<tr><td>{{ s.username }}</td><td>{{ s.note }}</td><td>{{ s.created }}</td>
+<td>{% if s.username != who %}<form method="post" action="/admin/staff/{{ s.username }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Remove</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+<form class="box" method="post" action="/admin/staff"><h3>Add or reset a login</h3><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="s-u">User</label><input id="s-u" name="username" required maxlength="40">
+<label for="s-p">Password (8 or more characters)</label><input id="s-p" type="password" name="password" required minlength="8">
+<label for="s-n">Note</label><input id="s-n" name="note" maxlength="80"><button>Save</button></form>
+{% endif %}{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Competition Help Desk{% endblock %}
+{% block body %}
+<div class="hero"><h1>Competition Help Desk</h1><p>The channel between the Blue team and the Gold team: questions, service issues and scoring-credential updates.</p></div>
+<div class="grid">
+  <div class="card"><h3>Blue team</h3><p>File a ticket, follow its status, or send the new password after you change an account the scoring engine uses.</p><a class="btn" href="/tickets">Your tickets</a></div>
+  <div class="card"><h3>Gold team</h3><p>Most of this is automated. Gold can still read the queue, step in on a ticket and reset team logins.</p><a class="btn" href="/login">Staff sign in</a></div>
+</div>
+<h2>Changed a password the scoring engine uses?</h2>
+<div class="card"><p>If you change the password of an account the scoreboard logs in with (MySQL, Samba or the mailbox), that service shows as down until the scoring engine has the new one. Open a <b>Scoring credential update</b> ticket. The new password is written into the scoring engine as soon as you submit, and the ticket moves to <span class="badge applied">applied</span> with no waiting for the Gold team. Service issues and questions get an automatic reply.</p></div>
+{% endblock %}

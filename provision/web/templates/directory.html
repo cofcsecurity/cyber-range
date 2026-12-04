@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% set section='intranet' %}
+{% block title %}Directory | {{ brand }}{% endblock %}
+{% block body %}
+<h2>Employee directory</h2>
+<div class="tablewrap"><table><tr><th>Name</th><th>Role</th><th>Email</th></tr>
+{% for u in users %}<tr><td>{{ u.name }}</td><td><span class="badge">{{ u.role }}</span></td><td>{{ u.name }}@{{ domain }}</td></tr>{% endfor %}
+</table></div>
+<p class="muted">Data from the HR database (db.{{ domain }}).</p>
+{% endblock %}

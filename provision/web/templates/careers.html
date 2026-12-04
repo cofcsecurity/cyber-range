@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% set section='careers' %}
+{% block title %}Careers | {{ brand }}{% endblock %}
+{% block body %}
+<h2>Open positions</h2>
+<div class="tablewrap"><table><tr><th>Role</th><th>Team</th><th>Notes</th></tr>
+{% for t, team, note in openings %}<tr><td>{{ t }}</td><td>{{ team }}</td><td>{{ note }}</td></tr>{% endfor %}</table></div>
+<h2>Apply</h2>
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}{% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+<form class="box" method="post" action="/careers" enctype="multipart/form-data">
+  <label>Name</label><input name="name" required maxlength="80">
+  <label>Email</label><input name="email" type="email" required maxlength="120">
+  <label>Resume (PDF, Word or text)</label><input name="resume" type="file" required>
+  <button>Submit application</button>
+</form>
+{% endblock %}

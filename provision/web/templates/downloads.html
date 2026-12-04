@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% set section='products' %}
+{% block title %}Downloads | {{ brand }}{% endblock %}
+{% block body %}
+<h2>Manuals and brochures</h2><p class="muted">Plain text, safe to print. Read before use.</p>
+<div class="tablewrap"><table><tr><th>File</th></tr>
+{% for n in names %}<tr><td><a href="/download?file={{ n | urlencode }}">{{ n }}</a></td></tr>{% endfor %}</table></div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Admin · Help Desk{% endblock %}
+{% block body %}
+<h2>Gold team tools</h2>
+<div class="row">
+{% if role == 'gold' %}
+<form class="box" method="post" action="/admin/reset"><h3>Reset a team login (Gold only)</h3>
+  <label>Team login</label><select name="target"><option>blueteam</option><option>goldteam</option></select><button>Reset to temporary password</button></form>
+{% endif %}
+<div class="card"><h3>Scored accounts</h3><p>Accounts the scoring engine logs in with. A Blue team change must arrive as a ticket.</p>
+<table><tr><th>Service</th><th>Account</th></tr>{% for s, u in accounts.items() %}<tr><td>{{ s }}</td><td><code>{{ u }}</code></td></tr>{% endfor %}</table></div>
+</div>
+<h2>Recent activity</h2>
+<table><tr><th>Time</th><th>Actor</th><th>Target</th><th>Action</th><th>OK</th><th>From</th></tr>
+{% for r in logs %}<tr>{% for x in r %}<td>{{ x }}</td>{% endfor %}</tr>{% endfor %}</table>
+<p><a href="/tickets">&larr; Ticket queue</a></p>
+{% endblock %}

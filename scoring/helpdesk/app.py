@@ -1,0 +1,296 @@
+"""Competition Help Desk (Gold team infrastructure, scoring box 10.0.20.10:8080).
+
+Not part of the Blue network and not a target. Own SQLite database; it never
+touches Blue's boxes.
+
+  * Blue team (login blueteam): files tickets. The key one is a "scoring
+    credential update": after Blue changes the password of an account the
+    scoring engine logs in with, they send the new password here.
+  * Gold (goldteam): can work the queue, but most of it is automated: scoring-credential
+    tickets are applied the moment Blue submits them (HD_AUTO_APPLY=0 switches that off and
+    makes Gold approve each one). Approving a scoring
+    credential ticket writes the new password into the ScoringEngine account
+    right away (docker exec into the scoring web container) and marks the ticket
+    "applied". Gold can also reset team logins.
+
+Config comes from /etc/helpdesk.env (written by scoring/deploy.sh).
+"""
+import functools
+import json
+import os
+import secrets
+import sqlite3
+import subprocess
+import time
+
+from flask import (Flask, abort, flash, g, redirect, render_template, request, session, url_for)
+from werkzeug.security import check_password_hash, generate_password_hash
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("HELPDESK_SECRET") or secrets.token_hex(16)
+app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True)
+DB_PATH = os.environ.get("HELPDESK_DB", "/var/lib/helpdesk/helpdesk.db")
+DOMAIN = os.environ.get("RANGE_DOMAIN", "range.internal")
+# scored services that log in with an account: scoreboard service name -> default account
+SCORING_ACCOUNTS = {
+    "range-mysql": os.environ.get("RANGE_USER", "range_user"),
+    "range-samba": "sambauser",
+    "range-mail-smtp": os.environ.get("RANGE_MAILBOX", "range@" + DOMAIN),
+    "range-mail-imap": os.environ.get("RANGE_MAILBOX_USER", "range"),
+}
+CATEGORIES = [("scoring-credential", "Scoring credential update"), ("service-issue", "Service issue"),
+              ("question", "Question for the Gold team")]
+STAFF = ("gold",)
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS staff (username TEXT PRIMARY KEY, pw_hash TEXT NOT NULL, role TEXT NOT NULL,
+  fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
+  updated TEXT DEFAULT CURRENT_TIMESTAMP, requester TEXT, category TEXT, subject TEXT, body TEXT,
+  status TEXT DEFAULT 'open', service TEXT, acct_user TEXT, new_password TEXT, handler TEXT, resolution TEXT);
+CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT CURRENT_TIMESTAMP,
+  actor TEXT, target TEXT, action TEXT, ok INTEGER, src TEXT);
+"""
+
+
+def db():
+    if "db" not in g:
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+        g.db = sqlite3.connect(DB_PATH)
+        g.db.row_factory = sqlite3.Row
+        g.db.executescript(SCHEMA)
+        for name, role, env in (("blueteam", "blue", "HD_BLUE_PASSWORD"), ("goldteam", "gold", "HD_GOLD_PASSWORD")):
+            if os.environ.get(env):
+                g.db.execute("INSERT OR IGNORE INTO staff (username, pw_hash, role) VALUES (?,?,?)",
+                             (name, generate_password_hash(os.environ[env]), role))
+        g.db.commit()
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_):
+    d = g.pop("db", None)
+    if d is not None:
+        d.close()
+
+
+def log(actor, target, action, ok=True):
+    db().execute("INSERT INTO log (actor, target, action, ok, src) VALUES (?,?,?,?,?)",
+                 (actor, target, action, 1 if ok else 0, request.remote_addr))
+    db().commit()
+
+
+def login_required(*roles):
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(*a, **kw):
+            if not session.get("hd_user"):
+                flash("Please sign in first.", "err")
+                return redirect(url_for("login", next=request.path))
+            if roles and session.get("hd_role") not in roles:
+                abort(403)
+            return fn(*a, **kw)
+        return wrapper
+    return deco
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        name, pw = request.form.get("username", "").strip(), request.form.get("password", "")
+        row = db().execute("SELECT * FROM staff WHERE username=?", (name,)).fetchone()
+        # No lockout: every player reaches this page through the jump box (one source
+        # address), so any lockout would let one team lock the other out. The team
+        # passwords are random 40-bit values; failures are logged for Gold.
+        if row and check_password_hash(row["pw_hash"], pw):
+            session.clear()
+            session["hd_user"], session["hd_role"] = name, row["role"]
+            log(name, name, "login")
+            nxt = request.args.get("next", "")
+            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("tickets"))
+        else:
+            log(name, name, "login", False)
+            flash("Invalid username or password.", "err")
+        return render_template("login.html"), 403
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("index"))
+
+
+def get_ticket(tid):
+    t = db().execute("SELECT * FROM tickets WHERE id=?", (tid,)).fetchone()
+    if not t:
+        abort(404)
+    if session["hd_role"] not in STAFF and t["requester"] != session["hd_user"]:
+        abort(403)
+    return t
+
+
+@app.route("/tickets")
+@login_required()
+def tickets():
+    role = session["hd_role"]
+    if role in STAFF:
+        rows = db().execute("SELECT * FROM tickets ORDER BY id DESC").fetchall()
+    else:
+        rows = db().execute("SELECT * FROM tickets WHERE requester=? ORDER BY id DESC", (session["hd_user"],)).fetchall()
+    return render_template("tickets.html", tickets=rows, role=role)
+
+
+def new_form(code=200):
+    return render_template("new.html", categories=CATEGORIES, accounts=SCORING_ACCOUNTS), code
+
+
+@app.route("/tickets/new", methods=["GET", "POST"])
+@login_required("blue")
+def new_ticket():
+    if request.method == "GET":
+        return new_form()
+    f = request.form
+    cat, subject, body = f.get("category", ""), f.get("subject", "").strip(), f.get("body", "").strip()
+    service = acct = pw = ""
+    if cat not in dict(CATEGORIES):
+        flash("Choose a ticket type.", "err")
+        return new_form(400)
+    if cat == "scoring-credential":
+        service, acct, pw = f.get("service", ""), f.get("acct_user", "").strip(), f.get("new_password", "")
+        if service not in SCORING_ACCOUNTS or not acct or not pw:
+            flash("Pick the scored service, the account name and the new password.", "err")
+            return new_form(400)
+        subject = subject or "Scoring password update for %s" % service
+        body = body or "Blue team changed the password for %s on %s. Please update the scoring engine." % (acct, service)
+    if not subject:
+        flash("Add a subject.", "err")
+        return new_form(400)
+    cur = db().execute("INSERT INTO tickets (requester, category, subject, body, service, acct_user, new_password) "
+                       "VALUES (?,?,?,?,?,?,?)", (session["hd_user"], cat, subject[:120], body, service, acct, pw))
+    db().commit()
+    log(session["hd_user"], "ticket %s" % cur.lastrowid, "ticket-new")
+    tid = cur.lastrowid
+    if cat == "scoring-credential" and AUTO_APPLY:
+        if len(pw) < 8:
+            db().execute("UPDATE tickets SET status='rejected', handler='auto', resolution=?, new_password='' WHERE id=?",
+                         ("[auto] Password rejected: use at least 8 characters.", tid))
+            db().commit()
+            flash("Ticket #%s rejected: the password needs at least 8 characters." % tid, "err")
+        else:
+            ok, msg = apply_ticket(db().execute("SELECT * FROM tickets WHERE id=?", (tid,)).fetchone(), "auto")
+            flash("Ticket #%s applied: the scoring engine now uses the new password." % tid if ok
+                  else "Ticket #%s saved but the scoring engine update failed (%s). Press Retry." % (tid, msg), "" if ok else "err")
+    elif cat in AUTO:
+        status, note = AUTO[cat]
+        db().execute("UPDATE tickets SET status=?, handler='auto', resolution=? WHERE id=?", (status, note, tid))
+        db().commit()
+        flash("Ticket #%s submitted." % tid)
+    else:
+        flash("Ticket #%s submitted. The Gold team will review it." % tid)
+    return redirect(url_for("ticket", tid=tid))
+
+
+@app.route("/tickets/<int:tid>")
+@login_required()
+def ticket(tid):
+    return render_template("ticket.html", t=get_ticket(tid), role=session["hd_role"])
+
+
+def apply_to_scoring(service, username, password):
+    try:
+        r = subprocess.run(["sudo", "-n", "/usr/local/sbin/helpdesk-apply"],
+                           input=json.dumps({"service": service, "username": username, "password": password}),
+                           capture_output=True, text=True, timeout=60)
+    except Exception as e:  # noqa: BLE001
+        return False, type(e).__name__
+    out = (r.stdout + r.stderr).strip().splitlines()
+    return r.returncode == 0, (out[-1] if out else "no output")
+
+
+def apply_ticket(t, who, note=""):
+    """Write the ticket's new password into the scoring engine and record the result."""
+    ok, msg = False, ""
+    for attempt in range(3):
+        ok, msg = apply_to_scoring(t["service"], t["acct_user"], t["new_password"])
+        if ok or "no such" in msg or "no account" in msg:
+            break
+        time.sleep(2)
+    pre = (note + " " if note else "")
+    if ok:
+        db().execute("UPDATE tickets SET status='applied', handler=?, resolution=?, new_password='', "
+                     "updated=CURRENT_TIMESTAMP WHERE id=?", (who, pre + "[applied to the scoring engine: %s]" % msg, t["id"]))
+    else:
+        db().execute("UPDATE tickets SET status='approved', handler=?, resolution=?, updated=CURRENT_TIMESTAMP WHERE id=?",
+                     (who, pre + "[scoring engine update failed: %s]" % msg, t["id"]))
+    db().commit()
+    log(who, "ticket %s" % t["id"], "ticket-apply", ok)
+    return ok, msg
+
+
+AUTO = {
+    "service-issue": ("open", "[auto] Logged. Check the scoreboard for the failing round and your service logs first; "
+                              "the Gold team will look when they can."),
+    "question": ("closed", "[auto] Rules, scoring and the injects are on the scoreboard (Overview and Injects). "
+                           "Anything not covered there: ask your Gold contact in person."),
+}
+AUTO_APPLY = os.environ.get("HD_AUTO_APPLY", "1") != "0"
+
+
+@app.route("/tickets/<int:tid>/action", methods=["POST"])
+@login_required()
+def ticket_action(tid):
+    t = get_ticket(tid)
+    if session["hd_role"] not in STAFF and not (request.form.get("action") == "retry" and t["status"] == "approved"):
+        abort(403)
+    act, note = request.form.get("action", ""), request.form.get("resolution", "").strip()
+    if t["status"] not in ("open", "approved"):
+        flash("This ticket was already handled.", "err")
+        return redirect(url_for("ticket", tid=tid))
+    who = session["hd_user"]
+    if act == "reject" and t["status"] == "open":
+        db().execute("UPDATE tickets SET status='rejected', handler=?, resolution=?, new_password='', "
+                     "updated=CURRENT_TIMESTAMP WHERE id=?", (who, note, tid))
+        db().commit()
+        log(who, "ticket %s" % tid, "ticket-reject")
+        flash("Ticket #%s rejected." % tid)
+    elif act in ("approve", "retry"):
+        if t["category"] != "scoring-credential":
+            db().execute("UPDATE tickets SET status='closed', handler=?, resolution=?, updated=CURRENT_TIMESTAMP WHERE id=?",
+                         (who, note, tid))
+            db().commit()
+            log(who, "ticket %s" % tid, "ticket-resolve")
+            flash("Ticket #%s resolved." % tid)
+        else:
+            ok, msg = apply_ticket(t, who, note)
+            flash("Ticket #%s applied to the scoring engine." % tid if ok
+                  else "Approved, but the scoring engine update failed: %s. Use Retry." % msg, "" if ok else "err")
+    else:
+        abort(400)
+    return redirect(url_for("ticket", tid=tid))
+
+
+@app.route("/admin")
+@login_required(*STAFF)
+def admin():
+    logs = db().execute("SELECT ts, actor, target, action, ok, src FROM log ORDER BY id DESC LIMIT 25").fetchall()
+    return render_template("admin.html", logs=[tuple(r) for r in logs], role=session["hd_role"], accounts=SCORING_ACCOUNTS)
+
+
+@app.route("/admin/reset", methods=["POST"])
+@login_required("gold")
+def admin_reset():
+    target = request.form.get("target", "")
+    if target not in ("blueteam", "goldteam"):
+        abort(400)
+    temp = secrets.token_urlsafe(9) + "7a"
+    db().execute("UPDATE staff SET pw_hash=?, fails=0, locked_until=0 WHERE username=?", (generate_password_hash(temp), target))
+    db().commit()
+    log(session["hd_user"], target, "reset-team")
+    flash("Temporary password for %s: %s (shown once)." % (target, temp))
+    return redirect(url_for("admin"))

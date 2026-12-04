@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Competition Help Desk{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+<header class="top"><div class="bar">
+  <div class="logo">HELP<span>DESK</span></div>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/tickets">Tickets</a>
+    {% if session.get('hd_role') in ('gold',) %}<a href="/admin">Admin</a>{% endif %}
+  </nav>
+  <div class="who">{% if session.get('hd_user') %}{{ session['hd_user'] }} ({{ session['hd_role'] }}) · <a href="/logout">sign out</a>{% else %}<a href="/login">sign in</a>{% endif %}</div>
+</div></header>
+<main>
+{% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ 'err' if cat=='err' }}">{{ m }}</div>{% endfor %}{% endwith %}
+{% block body %}{% endblock %}
+</main>
+<footer>Competition Help Desk · run by the Gold team · not part of the Blue team network</footer>
+</body></html>

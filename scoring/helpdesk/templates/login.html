@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Help Desk{% endblock %}
+{% block body %}
+<h2>Team sign in</h2>
+<form class="box" method="post">
+  <label>Username</label><input name="username" required autofocus>
+  <label>Password</label><input type="password" name="password" required>
+  <button>Sign in</button>
+  <p class="muted">Logins: <code>blueteam</code>, <code>goldteam</code>.</p>
+</form>
+{% endblock %}

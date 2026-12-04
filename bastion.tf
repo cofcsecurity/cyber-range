@@ -55,9 +55,11 @@ resource "aws_instance" "bastion" {
   ami               = "ami-04505e74c0741db8d"
   instance_type     = "t2.medium"
   availability_zone = var.aws_availability_zone
-  security_groups   = [aws_security_group.range_default_sg.id]
-  subnet_id         = aws_subnet.bastion_subnet.id
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  # group IDs in a VPC go in vpc_security_group_ids; security_groups (names)
+  # made every later plan replace the bastion
+  vpc_security_group_ids = [aws_security_group.range_default_sg.id]
+  subnet_id              = aws_subnet.bastion_subnet.id
+  key_name               = aws_key_pair.range_ssh_public_key.key_name
 
   tags = {
     "Name" = "Bastion"

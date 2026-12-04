@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 78" role="img" aria-label="ACMEE Corporation">
+  <g transform="translate(1 1) scale(.76)"><g>
+  <circle cx="50" cy="50" r="47" fill="#c4492a" stroke="#2a211c" stroke-width="5"/>
+  <circle cx="50" cy="50" r="38" fill="none" stroke="#f2a33a" stroke-width="2" stroke-dasharray="3 4"/>
+  <path d="M50 12l3 9h-6zM50 88l3-9h-6zM12 50l9 3v-6zM88 50l-9 3v-6z" fill="#f2a33a"/>
+  <g transform="translate(6 8) scale(.86)"><path d="M34 32H88V44H80L72 58H82L86 68H36L40 58H50L44 44H34C24 44 14 40 8 34C16 33 26 32 34 32Z" fill="#fffaf1" stroke="#2a211c" stroke-width="4" stroke-linejoin="round"/><path d="M36 37H84" stroke="#f2a33a" stroke-width="3" stroke-linecap="round"/></g>
+</g></g>
+  <text x="90" y="46" font-family="Rockwell,'Roboto Slab',Georgia,serif" font-weight="800" font-size="44" letter-spacing="2" fill="#2a211c">ACME<tspan fill="#c4492a">E</tspan></text>
+  <rect x="92" y="54" width="200" height="3" fill="#f2a33a"/>
+  <text x="92" y="70" font-family="Helvetica,Arial,sans-serif" font-weight="700" font-size="11" letter-spacing="2.4" fill="#7a6a5c">CORPORATION &#183; EST. 1949</text>
+</svg>

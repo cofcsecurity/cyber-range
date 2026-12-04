@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="A scowling coyote with a bandage">
+  <circle cx="100" cy="104" r="92" fill="#f2a33a" opacity=".28"/>
+  <path d="M52 200C56 172 76 158 100 158S144 172 148 200Z" fill="#8a5e36"/>
+  <path d="M84 200C84 182 90 170 100 166S116 182 116 200Z" fill="#ecd3ad"/>
+  <path d="M62 80L44 10C60 20 80 38 92 56Z" fill="#9b6a3e" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M138 80L156 10C140 20 120 38 108 56Z" fill="#9b6a3e" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M65 70L53 28C63 36 76 47 84 58Z" fill="#e3a888"/>
+  <path d="M135 70L147 28C137 36 124 47 116 58Z" fill="#e3a888"/>
+  <path d="M100 46C124 46 146 58 150 82L166 94L150 100L158 111L137 113C129 129 117 149 111 165C107 176 93 176 89 165C83 149 71 129 63 113L42 111L50 100L34 94L50 82C54 58 76 46 100 46Z" fill="#b98a5a" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M100 48C93 60 93 76 100 92C107 76 107 60 100 48Z" fill="#8a5e36"/>
+  <path d="M74 110C86 104 114 104 126 110C119 128 113 148 109 162C105 171 95 171 91 162C87 148 81 128 74 110Z" fill="#ecd3ad"/>
+  <path d="M63 113L44 110L58 104ZM137 113L156 110L142 104Z" fill="#ecd3ad"/>
+  <path d="M69 92C76 83 88 83 95 92C88 99 76 99 69 92ZM131 92C124 83 112 83 105 92C112 99 124 99 131 92Z" fill="#f5d34a" stroke="#2a211c" stroke-width="2.5"/>
+  <circle cx="85" cy="93" r="4.5" fill="#2a211c"/><circle cx="115" cy="93" r="4.5" fill="#2a211c"/>
+  <path d="M66 89C76 84 88 85 96 92L96 86C88 80 74 79 66 84Z" fill="#b98a5a"/>
+  <path d="M134 89C124 84 112 85 104 92L104 86C112 80 126 79 134 84Z" fill="#b98a5a"/>
+  <path d="M64 80L96 90M136 80L104 90" stroke="#2a211c" stroke-width="6" stroke-linecap="round"/>
+  <path d="M88 132C91 142 93 150 95 156M112 132C109 142 107 150 105 156" stroke="#8a5e36" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <ellipse cx="100" cy="163" rx="11" ry="7.5" fill="#2a211c"/><ellipse cx="96" cy="160" rx="3" ry="1.8" fill="#fff" opacity=".6"/>
+  <g transform="rotate(28 132 60)"><rect x="112" y="54" width="42" height="12" rx="4" fill="#f4ead8" stroke="#bfae8e" stroke-width="2"/></g>
+  <g transform="rotate(-28 132 60)"><rect x="112" y="54" width="42" height="12" rx="4" fill="#f4ead8" stroke="#bfae8e" stroke-width="2"/><circle cx="126" cy="60" r="1.3" fill="#bfae8e"/><circle cx="138" cy="60" r="1.3" fill="#bfae8e"/></g>
+  <path d="M40 140c-6-4-6-12 0-14 2-6 10-6 12-1 6-2 10 4 7 9 3 5-3 10-8 7-3 4-9 3-11-1z" fill="#6b625a" opacity=".5"/>
+</svg>

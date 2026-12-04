@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Per-box accounts for the Linux boxes (and the jump box). Removes the accounts
+# baked into the AMIs (the same set existed on every box) and creates the ones
+# listed for this box in setups/acme/users.csv. Rows arrive in USERS_B64
+# (base64 of "box,user,password,admin,note" lines for this box).
+set -uo pipefail
+LEGACY="alovelace aturing fbrooks rrivest ghopper ltorvalds irhodes"
+for u in $LEGACY; do
+  id "$u" >/dev/null 2>&1 && { pkill -KILL -u "$u" 2>/dev/null; userdel -rf "$u" 2>/dev/null; echo "users: removed $u"; }
+done
+ADMINGRP=sudo; getent group sudo >/dev/null || ADMINGRP=wheel
+echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pass admin note; do
+  [ -z "${user:-}" ] && continue
+  id "$user" >/dev/null 2>&1 || useradd -m -s /bin/bash "$user"
+  echo "$user:$pass" | chpasswd
+  [ "$admin" = yes ] && usermod -aG "$ADMINGRP" "$user"
+  echo "users: $user ($([ "$admin" = yes ] && echo admin || echo standard))"
+done
+if [ "${USERS_BOX:-}" = bastion ]; then
+  command -v nmap >/dev/null || { apt-get update -qq; apt-get install -y -qq nmap; }
+  rm -f /etc/ssh/sshd_config.d/10-player.conf
+  # a Match block must come last in the main file to apply to the rest correctly
+  grep -q '^Match User player' /etc/ssh/sshd_config || cat >> /etc/ssh/sshd_config <<'SSHD'
+
+Match User player
+    PasswordAuthentication yes
+    AllowTcpForwarding local
+    GatewayPorts no
+    PermitTunnel no
+    X11Forwarding no
+    AllowAgentForwarding no
+SSHD
+  # the organizer account's files (VPN configs, keys) stay out of the player's reach
+  chmod 700 /home/ubuntu 2>/dev/null || true
+  if sshd -t; then systemctl reload ssh 2>/dev/null || systemctl reload sshd; else echo "users: sshd config test failed, not reloaded" >&2; fi
+  echo "users: player login enabled, nmap $(command -v nmap)"
+fi
