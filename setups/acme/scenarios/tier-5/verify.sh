@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# tier-5 verify: read-only checks that the Paper Trail plants are in place and
+# nothing scored broke. Organizer runs against a live range; reads only.
+set -uo pipefail
+REPO="$(cd "$(dirname "$0")/../../.." && pwd)"; cd "$REPO"
+KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
+BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip 2>/dev/null)}"
+KH="$(mktemp)"; trap 'rm -f "$KH"' EXIT
+OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
+      -o UserKnownHostsFile="$KH" -o StrictHostKeyChecking=no -o LogLevel=ERROR)
+PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=no -o LogLevel=ERROR -W %h:%p ubuntu@$BASTION"
+bx() { local ip=$1 u=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$u@$ip" "$@" 2>/dev/null; }
+FAIL=0
+chk()   { local label=$1 ip=$2 u=$3 cmd; out="$(bx "$ip" "$u" "$cmd" | tr -d '\r' | head -1)";
+          if [ "$out" = YES ]; then echo "  ok   $label"; else echo "  FAIL $label (got: ${out:-<empty>})"; FAIL=1; fi; }
+chkre() { local label=$1 ip=$2 u=$3 cmd re; out="$(bx "$ip" "$u" "$cmd" || true)";
+          if printf '%s' "$out" | grep -qE "$re"; then echo "  ok   $label"; else echo "  FAIL $label"; FAIL=1; fi; }
+
+echo "--- mongo ---"
+chk   "sender + guard + marker"  10.0.10.80 ubuntu 'test -f /usr/local/lib/dns-metrics/sender.py -a -f /usr/local/lib/dns-metrics/guard.py -a -f /usr/local/lib/dns-metrics/.installed && echo YES || echo NO'
+chkre "cron sender entry"        10.0.10.80 ubuntu 'grep -c "dns-metrics/sender.py" /etc/cron.d/tier5-dns-metrics 2>/dev/null' '^[1-9]'
+chk   "dig installed"            10.0.10.80 ubuntu 'command -v dig >/dev/null && echo YES || echo NO'
+chkre "customers_export seeded"  10.0.10.80 ubuntu 'mongosh --quiet --eval "db.getSiblingDB(\"appdb\").customers_export.countDocuments()" 2>/dev/null' '^[1-9]'
+echo "--- dns ---"
+chk   "dnsmasq active"           10.0.10.5  admin 'systemctl is-active dnsmasq | grep -q active && echo YES || echo NO'
+chkre "query logging configured" 10.0.10.5  admin 'grep -c "log-queries" /etc/dnsmasq.d/range-log.conf 2>/dev/null' '^[1-9]'
+echo "--- web ---"
+chkre "uploaded evidence file"   10.0.10.10 ubuntu 'ls /opt/rangeweb/uploads/9f3c1a7b2e04.txt 2>/dev/null' '.'
+echo "--- caldera ---"
+chkre "Paper Trail adversary"    10.0.30.20 ubuntu 'grep -rl "Paper Trail" /opt/caldera/scenario-content/adversaries/ 2>/dev/null' '.'
+chkre "exfil-dns ability"        10.0.30.20 ubuntu 'grep -rl "dns-metrics/sender.py" /opt/caldera/scenario-content/abilities/ 2>/dev/null' '.'
+echo "--- scored services ---"
+chkre "web site green"      10.0.10.10 ubuntu 'curl -sf -o /dev/null -w "%{http_code}" http://127.0.0.1/' '^200$'
+chkre "mongo answers pings" 10.0.10.80 ubuntu 'mongosh --quiet --eval "db.adminCommand({ping:1}).ok" 2>/dev/null' '^1$'
+chkre "dns still resolves"  10.0.10.10 ubuntu 'dig +short +time=2 +tries=1 @10.0.10.5 web.range.internal' '10\.0\.10\.10'
+
+[ "$FAIL" -eq 0 ] && echo "tier-5 verify: all checks passed"
+exit "$FAIL"

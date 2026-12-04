@@ -1,0 +1,30 @@
+{
+  "title": "The Settlement Phish",
+  "category": "Technical",
+  "start_offset_min": 45,
+  "duration_min": 60,
+  "scenario": "Someone in Accounts received a mail titled \"URGENT: Cayote settlement, sign today\" with a PowerShell attachment. Within minutes a new process appeared on a workstation talking to an unfamiliar internal address.\n\nWork out where the mail came from, how the attachment reached the workstation, what the attachment actually ran, and whether any other workstation or mailbox is exposed the same way. Say how you would close the hole without breaking normal mail.",
+  "deliverable": "Incident note: mail origin, delivery path, payload behaviour, exposure scope, fix",
+  "rubric": [
+    {
+      "title": "Mail origin",
+      "description": "Identified the open relay on the mail box and the spoofed Legal sender (headers)",
+      "points": 30
+    },
+    {
+      "title": "Delivery path",
+      "description": "Traced the attachment from the web download page to the workstation task",
+      "points": 25
+    },
+    {
+      "title": "Payload behaviour",
+      "description": "Recognised the script fetching and running a remote agent, and found the resulting process/connection",
+      "points": 25
+    },
+    {
+      "title": "Safe fix",
+      "description": "Closed the relay or removed the task without breaking SMTP/IMAP for the scored checks",
+      "points": 20
+    }
+  ]
+}

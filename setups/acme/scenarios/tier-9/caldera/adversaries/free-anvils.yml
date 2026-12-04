@@ -1,0 +1,6 @@
+---
+id: b41c7e2d-9a6f-4c0b-8d3e-5f6a7b8c9d0e
+name: Free Anvils
+description: Someone is mining AnvilCoin on company servers
+atomic_ordering:
+    - 6f2a1c9e-4b7d-4e83-9a5f-0c1d2e3f4a5b # Start the AnvilCoin burner

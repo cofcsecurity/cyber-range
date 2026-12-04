@@ -286,7 +286,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
 
 ### tier-9: CPU burner (`kworker-helper`)
 
-- [ ] Build it.
+- [x] Built (branch `feature/planted-malware`): exact paths, times and names in the scenario's `ANSWERS.md`.
 - **What:** holds one CPU core near a set percentage in a compute loop. No
   network code at all.
 - **Where:** `web` and `mongo`, as a systemd unit; a user crontab entry
@@ -309,7 +309,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
   two minutes.
 - **Caldera:** nothing needed; it is time-driven. The answer key gives the
   deadline so organizers can demo it.
-- [ ] Build it.
+- [x] Built (branch `feature/planted-malware`): exact paths, times and names in the scenario's `ANSWERS.md`.
 
 ### tier-5: DNS exfiltration sender
 
@@ -320,7 +320,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
   hard-coded and the guard rejects anything else.
 - **Caldera:** ability `exfil-dns` under the `Paper Trail` profile, run after the
   collection step.
-- [ ] Build it.
+- [x] Built (branch `feature/planted-malware`): exact paths, times and names in the scenario's `ANSWERS.md`.
 
 ### tier-5: beacon (`mongod-metrics`) - decided: NOT built, stock sandcat covers it
 
@@ -345,7 +345,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
 - **Where:** `web`.
 - **How:** a static page dropped by `apply.sh` with a realistic upload timestamp.
 - **Caldera:** none.
-- [ ] Build it.
+- [x] Built (branch `feature/planted-malware`): exact paths, times and names in the scenario's `ANSWERS.md`.
 
 ### tier-6: encryptor and decryptor
 
