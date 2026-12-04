@@ -17,7 +17,7 @@ is sure what was changed in the last few months. You are the new IT team.
 
 ## People
 
-About ninety people work, or worked, at ACMEE, in nine departments: IT, Finance,
+About a hundred people work, or worked, at ACMEE, in nine departments: IT, Finance,
 Sales, HR, Legal, Marketing, Engineering, Customer Returns and Customer Support.
 HR keeps the staff roster ([acmee-staff.md](acmee-staff.md)): name, department,
 title, username, whether the person still works here, and whether IT approved

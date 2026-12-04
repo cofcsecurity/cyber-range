@@ -127,6 +127,7 @@ for box in ("fs", "ws1", "ws2"):
 employee("domain:dc", "IT", "IT Director", admin=True, name="Ada Lovelace", user="alovelace")
 employee("domain:dc", "IT", "Systems Administrator", admin=True)
 employee("domain:dc", "IT", "Help Desk Technician")
+employee("domain:dc", "IT", "Security Engineer", admin=True)
 employee("domain:ws1", "Finance", "Controller", name="Alan Turing", user="aturing")
 employee("domain:ws2", "HR", "HR Manager", name="Grace Hopper", user="ghopper")
 employee("domain:fs", "Engineering", "Lead Engineer", name="D. Price", user="dprice")
@@ -168,8 +169,13 @@ for box, dept, titles in [
 ]:
     for i, t in enumerate(titles):
         employee(box, dept, t, admin=(dept == "IT" and i == 0))
+# approved IT admins on the servers they look after
+employee("samba", "IT", "Systems Administrator", admin=True)
+employee("mail", "IT", "Mail Administrator", admin=True)
+employee("mongo", "IT", "Database Administrator", admin=True)
 employee("web", "Customer Returns", "Returns Clerk", admin=True)   # planted: sudo for a clerk
 employee("mail", "Marketing", "Newsletter Editor", admin=True)      # planted: sudo, wrong department
+employee("mongo", "Engineering", "Engineering Intern", admin=True)  # planted: sudo for an intern
 employee("web", "Customer Returns", "Returns Clerk", status="left 2026-10")
 employee("mail", "Customer Support", "Help Desk Agent", status="left 2026-07")
 employee("mongo", "Engineering", "Contractor", status="left 2026-11")

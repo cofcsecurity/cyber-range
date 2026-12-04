@@ -1,6 +1,6 @@
 # Accounts (organizer-only)
 
-ACMEE has about 115 logins for 93 people, roles and services. No login or
+ACMEE has about 120 logins for 98 people, roles and services. No login or
 password opens more than one box. That is too many to change by hand, so teams
 should rotate them in bulk, which is the point.
 
@@ -68,7 +68,7 @@ something. All are in the `note` column of `users.csv`.
 | Problem | Accounts |
 |---|---|
 | Left the company, still enabled | 3 in AD, 3 on Linux (web, mail, mongo) |
-| Admin rights outside IT | 1 Sales user in Domain Admins, 2 Linux staff in `sudo`/`wheel` (web, mail) |
+| Admin rights outside IT | 1 Sales user in Domain Admins, 3 Linux staff in `sudo`/`wheel` (web, mail, mongo) |
 
 ## Changing passwords in bulk (what good teams do)
 
