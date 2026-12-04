@@ -25,6 +25,7 @@ needs (`NEEDS=` in its `scenario.env`) and they are switched on for you.
 scripts/range-up.sh --select          # macOS dialogs (the Shortcut uses this)
 scripts/range-up.sh --pick            # numbered toggles in the terminal
 scripts/range-up.sh --last            # previous choice, no questions
+scripts/range-up.sh --preset event            # tier-3, VPN, Caldera, 15 min grace
 scripts/range-up.sh --preset quick-practice
 scripts/range-select.sh --list        # what exists
 scripts/range-select.sh --setup acme --scenario baseline --set vpn=off --yes   # save only

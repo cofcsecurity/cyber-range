@@ -17,40 +17,39 @@ is sure what was changed in the last few months. You are the new IT team.
 
 ## People
 
-| Name | Role | Account | Where they work |
-|---|---|---|---|
-| Ada Lovelace | IT director | `alovelace` (domain admin) | domain controller |
-| Alan Turing | Finance | `aturing` (domain) | workstation 1 |
-| Grace Hopper | HR | `ghopper` (domain) | workstation 2 |
-| D. Price | Engineering | `dprice` (domain) | Windows file server |
-| R. Mendez | Customer returns clerk | `rmendez` | web server |
-| Returns desk (shared role) | moderates reviews and job applications | `returns.desk` (site admin login) | the website's admin panel |
-| Front desk kiosks | shared kiosk logins | `kiosk1`, `kiosk2` | workstations 1 and 2 |
-| HR clerk | HR file handling | `hr-clerk` | file server (Samba) |
-| Help desk | answers staff email | `helpdesk1` | mail server |
-| Reporting | reads the database for monthly reports | `reports` | database server |
-| Intern | network team intern | `intern1` | DNS server |
+About ninety people work, or worked, at ACMEE, in nine departments: IT, Finance,
+Sales, HR, Legal, Marketing, Engineering, Customer Returns and Customer Support.
+HR keeps the staff roster ([acmee-staff.md](acmee-staff.md)): name, department,
+title, username and whether the person still works here. HR does not know which
+systems anyone signs in to.
 
-## IT and service accounts
+Company policy, as written:
 
-| Account | Box | What it is for |
-|---|---|---|
-| `netadmin` | DNS | administrator |
-| `webdev` | web | administrator (your foothold) |
-| `dbadmin` | database | administrator |
-| `fsops` | file server (Samba) | administrator |
-| `mailadmin` | mail | administrator |
-| `mongoadmin` | document database | administrator |
-| `Administrator` | each Windows box | local administrator |
-| `fsbackup` | Windows file server | backup operator |
-| `rdesk` | web | system user that runs the returns desk's review job |
-| `range_user` | database | the website's database login |
-| `sambauser` | file server (Samba) | the shared folder's login (no shell) |
-| `range` mailbox | mail | the company mailbox (no shell) |
+- Only IT staff have administrator rights, on any system.
+- Staff who leave lose their access on their last day.
+- Each person signs in to the systems their job needs, and nothing else.
+- Windows staff sign in only on their own department's machine: Finance and Sales
+  on workstation 1, HR, Legal and Marketing on workstation 2, Engineering on the
+  Windows file server, IT on the domain controller.
+
+## Accounts that are not people
+
+| Account | What it is for |
+|---|---|
+| `netadmin`, `webdev`, `dbadmin`, `fsops`, `mailadmin`, `mongoadmin` | IT administrator accounts, one per Linux server |
+| `Administrator` | built-in administrator on each Windows machine and the domain |
+| `fsbackup` | backup operator on the Windows file server |
+| `kiosk1`, `kiosk2` | front desk kiosks |
+| `scanner1`, `scanner2`, `scanfs` | scan-to-folder logins for the copiers |
+| `support1`, `support2`, `supportfs` | local IT support logins on the Windows machines |
+| `returns.desk` | the returns desk's login to the website's admin panel |
+| `rdesk` | runs the returns desk's review job on the web server (no password) |
+| `range_user` | the website's database login |
+| `sambauser` | the shared folder's login (no shell) |
+| `range` | the company mailbox (no shell) |
 
 Accounts that come with the operating system (`root`, `www-data`, `mysql`,
-`nobody` and so on) are expected. Anything else is not on this list for a
-reason, or nobody wrote it down. Find out which.
+`nobody` and so on) are expected.
 
 ## Systems
 
@@ -64,7 +63,7 @@ reason, or nobody wrote it down. Find out which.
 | Mail server | company email and webmail | staff |
 | Domain controller | the `CyberSecurity.Club` Windows domain | Windows logins |
 | Windows file server | Public, Finance, HR and Engineering shares | staff by department |
-| Workstations 1 and 2 | staff desktops | Finance and HR |
+| Workstations 1 and 2 | staff desktops | Finance and Sales (1); HR, Legal and Marketing (2) |
 
 ## What normal looks like
 
@@ -74,8 +73,7 @@ reason, or nobody wrote it down. Find out which.
 - The workstations open the shared folder every few minutes.
 - The scoreboard logs in to every scored service on a schedule from its own
   address. Do not block it.
-- Staff sign in to their own box only. Ada signs in to the domain controller,
-  not to the workstations.
+- Staff sign in where their job needs them (see the policy above).
 
 ## The rules that matter
 
