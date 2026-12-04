@@ -32,6 +32,9 @@ fi
 ENABLE_CALDERA="${ENABLE_CALDERA:-1}"; ENABLE_BEACONS="${ENABLE_BEACONS:-1}"; ENABLE_ATTACKS="${ENABLE_ATTACKS:-1}"; ENABLE_SO="${ENABLE_SO:-0}"
 RANGE_SETUP="${RANGE_SETUP:-acme}"; GRACE_MIN="${GRACE_MIN:-10}"; export GRACE_MIN; RANGE_SCENARIO="${RANGE_SCENARIO:-baseline}"; WEB_VULNS="${WEB_VULNS:-}"
 export WEB_VULNS ENABLE_CALDERA ENABLE_BEACONS ENABLE_ATTACKS ENABLE_SO RANGE_SETUP RANGE_SCENARIO
+# The Windows user data embeds the scenario's windows/*.ps1 plants (see
+# windows-accounts.tf); terraform picks this up as variable "scenario_name".
+export TF_VAR_scenario_name="$RANGE_SCENARIO"
 export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}"  # Security Onion clients (docs/security-onion.md)
 ENABLE_VPN="${ENABLE_VPN:-1}"; export ENABLE_VPN
 AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"

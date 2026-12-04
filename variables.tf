@@ -25,3 +25,9 @@ variable "samba_password" {
   type        = string
   default     = ""
 }
+
+variable "scenario_name" {
+  description = "Selected scenario: setups/acme/scenarios/<name>/windows/<box>.ps1 ships in the Windows user data (run at the end of setup, then deleted). Empty string when the file does not exist."
+  type        = string
+  default     = "baseline"
+}

@@ -170,6 +170,18 @@ Restart-Computer -Force
   Set-Content C:\ProgramData\acmee\join-domain.ps1 $j.Replace('ADDOMAIN', $adDomain).Replace('JOINOTP', $cfg.join_otp).Replace('RDPUSERS', ($cfg.rdp_users -join ',')).Replace('DENYUSERS', ($cfg.deny_users -join ','))
   schtasks /create /tn 'ACMEE join domain' /sc minute /mo 5 /ru SYSTEM /f /tr 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\acmee\join-domain.ps1' | Out-Null
 }
+%{ if scenario_script != "" ~}
+# Scenario plants: the selected scenario's setup script (setups/acme/scenarios/
+# <name>/windows/<box>.ps1, gzip+base64). Runs once at the end of setup as
+# SYSTEM, then deletes itself; its own log: C:\ProgramData\acmee\scenario-setup.log.
+Step 'scenario setup' {
+  $sc = New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String('${scenario_script}'))), [IO.Compression.CompressionMode]::Decompress)
+  $text = (New-Object IO.StreamReader($sc)).ReadToEnd()
+  Set-Content C:\ProgramData\acmee\scenario-setup.ps1 $text
+  powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\acmee\scenario-setup.ps1 *>> C:\ProgramData\acmee\scenario-setup.log
+  Remove-Item C:\ProgramData\acmee\scenario-setup.ps1 -Force
+}
+%{ endif ~}
 Step 'rename and restart' {
   if ($env:COMPUTERNAME -ne $ws) { Rename-Computer -NewName $ws -Force; Restart-Computer -Force }
 }

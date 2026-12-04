@@ -20,6 +20,19 @@ locals {
   # Samba share login the workstations' activity task uses (scored account)
   smb_password = var.samba_password != "" ? var.samba_password : regex("(?m)^RANGE_SMB_PASSWORD=(.*)$", file("${path.module}/provision/range.env"))[0]
 
+  # Scenario Windows plants: setups/acme/scenarios/<scenario>/windows/<box>.ps1
+  # (box = dc, fs, ws1, ws2), gzip+base64 like the account config so the 16 KB
+  # user data limit holds. The template runs the script at the end of setup and
+  # deletes it afterwards; no scenario script (or the baseline) means "".
+  # NOTE: user data only runs at instance launch - the scenario is baked in at
+  # build time, so changing it needs a rebuild, not a re-apply.
+  scen_ps1 = {
+    for box in ["dc", "fs", "ws1", "ws2"] :
+    box => fileexists("${path.module}/setups/acme/scenarios/${var.scenario_name}/windows/${box}.ps1")
+      ? base64gzip(file("${path.module}/setups/acme/scenarios/${var.scenario_name}/windows/${box}.ps1"))
+      : ""
+  }
+
   # gzip + base64 keeps the DC's user list well under the 16 KB user data limit
   windows_cfg = merge(
     { for box, host in local.members : box => base64gzip(jsonencode({
