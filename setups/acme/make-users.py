@@ -9,8 +9,12 @@ PowerShell loop over Get-ADUser on Windows). Rules kept here:
     Administrator is unique, so nothing works on more than one box;
   * the HR roster lists people and their status (current or left), never which
     box their account is on;
-  * a few accounts are wrong on purpose and are listed in the answer key:
-    staff who left but are still enabled, and non-IT staff with admin rights.
+  * the roster and the player credential list are a trusted source: what they
+    say is true. Some of it is still wrong on the boxes on purpose (listed in the
+    answer key): staff marked as left are still enabled, and a few people marked
+    Admin: No have admin rights;
+  * some accounts are on neither list (unknown accounts, standard and admin);
+    their note starts with "unlisted" and range-creds.sh leaves them out.
 
 Deterministic (fixed seed): re-running gives the same file. Usage:
     python3 setups/acme/make-users.py
@@ -90,6 +94,7 @@ staff = []     # name, department, title, username, status
 
 
 def account(box, user, admin=False, note=""):
+    assert "," not in note, note   # the CSV readers split on commas
     used_user.add(user)
     rows.append([box, user, password(), "yes" if admin else "no", note])
 
@@ -103,7 +108,8 @@ def employee(box, dept, title, admin=False, status="current", name=None, user=No
     if admin and dept != "IT":
         note += "; admin rights it should not have"
     rows.append([box, user, password(), "yes" if admin else "no", note])
-    staff.append([name, dept, title, user, status])
+    # approved admin: IT staff whose job is administration; planted extra admins are not approved
+    staff.append([name, dept, title, user, status, admin and dept == "IT"])
 
 
 # --- fixed accounts -----------------------------------------------------------
@@ -126,6 +132,7 @@ for box in ("fs", "ws1", "ws2"):
 employee("domain:dc", "IT", "IT Director", admin=True, name="Ada Lovelace", user="alovelace")
 employee("domain:dc", "IT", "Systems Administrator", admin=True)
 employee("domain:dc", "IT", "Help Desk Technician")
+employee("domain:dc", "IT", "Security Engineer", admin=True)
 employee("domain:ws1", "Finance", "Controller", name="Alan Turing", user="aturing")
 employee("domain:ws2", "HR", "HR Manager", name="Grace Hopper", user="ghopper")
 employee("domain:fs", "Engineering", "Lead Engineer", name="D. Price", user="dprice")
@@ -167,11 +174,33 @@ for box, dept, titles in [
 ]:
     for i, t in enumerate(titles):
         employee(box, dept, t, admin=(dept == "IT" and i == 0))
+# approved IT admins on the servers they look after
+employee("samba", "IT", "Systems Administrator", admin=True)
+employee("mail", "IT", "Mail Administrator", admin=True)
+employee("mongo", "IT", "Database Administrator", admin=True)
 employee("web", "Customer Returns", "Returns Clerk", admin=True)   # planted: sudo for a clerk
 employee("mail", "Marketing", "Newsletter Editor", admin=True)      # planted: sudo, wrong department
+employee("mongo", "Engineering", "Engineering Intern", admin=True)  # planted: sudo for an intern
 employee("web", "Customer Returns", "Returns Clerk", status="left 2026-10")
 employee("mail", "Customer Support", "Help Desk Agent", status="left 2026-07")
 employee("mongo", "Engineering", "Contractor", status="left 2026-11")
+
+# --- unlisted accounts: on the boxes, on no list Blue gets ----------------------
+def unlisted(box, user, admin=False, why=""):
+    account(box, user, admin=admin, note="unlisted" + ("; " + why if why else ""))
+
+
+unlisted("web", "sysbackup", admin=True, why="sudo and no owner")
+unlisted("dns", "tmpuser", why="leftover test login")
+unlisted("mysql", "test", why="leftover test login")
+unlisted("samba", "scanner", why="old copier login")
+unlisted("mail", "postmaster2", admin=True, why="sudo and no owner")
+unlisted("mongo", "deploy", admin=True, why="sudo and no owner")
+unlisted("domain:dc", "adm_temp", admin=True, why="Domain Admins and no owner")
+unlisted("domain:ws1", "svc_print", why="looks like a service account but is not one")
+unlisted("domain:ws2", "jdoe", why="no owner")
+unlisted("ws1", "helpdesk", admin=True, why="local administrator and no owner")
+unlisted("ws2", "guest1", why="no owner")
 
 with open(os.path.join(HERE, "users.csv"), "w", newline="") as f:
     w = csv.writer(f, lineterminator="\n")
@@ -185,7 +214,11 @@ with open(os.path.join(ROOT, "docs", "acmee-staff.md"), "w") as f:
     f.write("# ACMEE staff roster\n\n"
             "From HR. Every person who has, or had, an account. HR does not track which\n"
             "systems people sign in to; IT is supposed to.\n\n"
-            "| Name | Department | Title | Username | Status |\n|---|---|---|---|---|\n")
-    for name, dept, title, user, status in staff:
-        f.write("| %s | %s | %s | `%s` | %s |\n" % (name, dept, title, user, status.capitalize()))
-print("%d accounts, %d people" % (len(rows), len(staff)))
+            "**Admin** is what IT approved: Yes means administrator rights (sudo on\n"
+            "Linux, Domain Admins in the domain) on the systems the person's job needs.\n"
+            "No means a standard account only. Nobody who has left keeps any access.\n\n"
+            "| Name | Department | Title | Username | Status | Admin |\n|---|---|---|---|---|---|\n")
+    for name, dept, title, user, status, approved in staff:
+        f.write("| %s | %s | %s | `%s` | %s | %s |\n" % (name, dept, title, user, status.capitalize(),
+                                                      "Yes" if approved else "No"))
+print("%d accounts, %d people, %d unlisted" % (len(rows), len(staff), sum(r[4].startswith("unlisted") for r in rows)))

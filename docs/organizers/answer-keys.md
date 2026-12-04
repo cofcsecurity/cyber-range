@@ -83,7 +83,7 @@ These come with the base build, whatever scenario is chosen.
 ### Published passwords on every account
 
 - **What:** players get every login and password (`player-credentials.txt`),
-  and so should assume Red has them too. About 115 logins, no box names.
+  and so should assume Red has them too. About 120 logins, no box names.
 - **Find:** which box each login is on: `/etc/passwd` on each Linux box,
   `Get-LocalUser` on each Windows box, `Get-ADUser -Filter *` on the DC.
 - **Neutralize:** rotate everything in bulk (see
@@ -92,13 +92,28 @@ These come with the base build, whatever scenario is chosen.
   Traps: rotating `range_user`, `sambauser` or the `range` mailbox without a help
   desk ticket turns a check red; `chpasswd` does not change the Samba password.
 
+### Unlisted accounts
+
+- **What:** eleven accounts that are on no list Blue gets: not in the roster,
+  not in the credential list. Six are standard, five are admins (sudo on web,
+  mail, mongo; Domain Admins; local admin on ws1). Names in
+  [accounts.md](accounts.md#planted-on-every-build).
+- **Find:** every account on a box that is neither in the credential list nor
+  an operating system account. The admins are the urgent ones:
+  `getent group sudo wheel`, `Get-ADGroupMember 'Domain Admins'`,
+  `Get-LocalGroupMember Administrators`.
+- **Neutralize:** disable them (keep them for the report), remove their group
+  memberships and any SSH keys. Nothing scored depends on them.
+
 ### Former staff and extra admins
 
 - **What:** six people marked "Left" in the HR roster still have enabled
   accounts (3 AD, 3 Linux on web, mail, mongo). A Sales director is in Domain
-  Admins; a returns clerk (web) and a newsletter editor (mail) are in `sudo`.
+  Admins; a returns clerk (web), a newsletter editor (mail) and an engineering intern
+  (mongo) are in `sudo`. The roster's Admin column marks the eight people who
+  should be admins.
   Exact usernames: the `note` column of `setups/acme/users.csv`.
-- **Find:** compare accounts with the roster's Status and Department columns;
+- **Find:** compare accounts with the roster's Status and Admin columns;
   `getent group sudo wheel`; `Get-ADGroupMember 'Domain Admins'`.
 - **Neutralize:** disable (do not delete: HR may need their files) the former
   staff; remove the extra admin rights. Nothing scored depends on them.
@@ -229,8 +244,9 @@ this.
   flagged. Bonus: the white and red subnets noted as out of scope or as the
   source of attacks.
 - **Account review:** every account on every box checked against the HR
-  roster (`docs/acmee-staff.md`). Full marks need the six former staff, the
-  three non-IT admins and the role accounts explained. Expected findings depend on the scenario:
+  roster (`docs/acmee-staff.md`). Full marks need the eleven unlisted
+  accounts, the six former staff, the four people with admin rights the roster
+  says they should not have, and the role accounts explained. Expected findings depend on the scenario:
   the `splunk` agent user always, plus `bwilson`/`admin` staff logins (tier-1 and up),
   `svc-backup` and `gearhart` (tier-4), stale AD accounts (tier-7).
 - **Customer data (PII):** MySQL `support_cases` (names, emails, products),
