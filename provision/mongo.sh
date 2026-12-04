@@ -12,7 +12,7 @@ const news = [
   {key:"passwords", title:"Reminder: change your password", date:"2026-11-10", author:"Security", body:"Accounts still using the initial password must be changed. Pick something you have not used before."},
   {key:"legal", title:"Disclaimer update", date:"2026-11-16", author:"Legal", body:"Section 4 of the product disclaimer now lists cliffs, boulders, trains and birds by name. Please link to it in every reply to a complaint."},
   {key:"maintenance", title:"File server maintenance window", date:"2026-11-18", author:"IT", body:"The shared drive will be read-only for ten minutes on Saturday night while backups run."},
-  {key:"shipping", title:"Shipping times", date:"2026-11-22", author:"Logistics", body:"A courier on the canyon road keeps beating our trucks. We have not managed to catch up with them for comment."},
+  {key:"shipping", title:"Shipping times", date:"2026-11-22", author:"Logistics", body:"Canyon Road delivery times are under review. A local courier now offers same-hour delivery on that route."},
   {key:"holiday", title:"Holiday schedule", date:"2026-11-24", author:"HR", body:"Offices close early on the 26th. On-call staff: see the rota in the shared folder."}
 ];
 news.forEach(n => d.announcements.updateOne({key:n.key},{$setOnInsert:n},{upsert:true}));

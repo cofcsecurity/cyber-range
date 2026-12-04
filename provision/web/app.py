@@ -241,9 +241,9 @@ def contact():
     return render_template("contact.html", sent=sent)
 
 
-OPENINGS = [("Customer Returns Clerk", "Support", "Our busiest team. One account generates most of the work."),
-            ("Rocket Mechanic", "Warehouse", "Experience with solid fuel and short fuses."),
-            ("Litigation Paralegal", "Legal", "Cliff, boulder and train cases. Steady workload."),
+OPENINGS = [("Customer Returns Clerk", "Support", "Three openings. Handle returns, refund claims and customer letters."),
+            ("Rocket Mechanic", "Warehouse", "Assemble and test solid-fuel boosters. Two years of experience."),
+            ("Litigation Paralegal", "Legal", "Product liability cases. Full time."),
             ("Junior Sysadmin", "IT", "Help keep the lights on. Weekends on call.")]
 
 
