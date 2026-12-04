@@ -13,6 +13,8 @@ set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 export AWS_PAGER=""
+# run by hand: use the saved build choice, so the scenario's web plugins and options stay as built
+if [ -z "${RANGE_SCENARIO:-}" ] && [ -f .range-selection.env ]; then set -a; . ./.range-selection.env; set +a; fi
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }

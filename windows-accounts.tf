@@ -13,24 +13,27 @@ locals {
   domain_users = [for r in local.accounts : merge(r, { home = trimprefix(r.box, "domain:") }) if startswith(r.box, "domain:")]
   dc_admin_pw  = one([for r in local.accounts : r.password if r.box == "dc" && r.user == "Administrator"])
   members      = { fs = "ACMEE-FS1", ws1 = "ACMEE-WS1", ws2 = "ACMEE-WS2" }
+  # each AD user is in the access group of its home box; a member lets in only its own group
+  access = { fs = "Access-FS1", ws1 = "Access-WS1", ws2 = "Access-WS2", dc = "Access-DC" }
   # one-time join passwords, derived so plan/apply stays stable; useless after the join
   join_otp = { for box, host in local.members : box => substr(sha256("${local.dc_admin_pw}:${host}:join"), 0, 24) }
   # Samba share login the workstations' activity task uses (scored account)
   smb_password = var.samba_password != "" ? var.samba_password : regex("(?m)^RANGE_SMB_PASSWORD=(.*)$", file("${path.module}/provision/range.env"))[0]
 
+  # gzip + base64 keeps the DC's user list well under the 16 KB user data limit
   windows_cfg = merge(
-    { for box, host in local.members : box => jsonencode({
+    { for box, host in local.members : box => base64gzip(jsonencode({
       users     = [for r in local.accounts : { user = r.user, password = r.password, admin = r.admin == "yes" } if r.box == box]
-      rdp_users = [for r in local.domain_users : r.user if r.home == box]
-      # every AD user homed elsewhere, plus the domain Administrator, is denied logon here
-      deny_users = concat([for r in local.domain_users : r.user if r.home != box], ["Administrator"])
+      rdp_users = [local.access[box]]
+      # users homed on other boxes (their access groups), plus the domain Administrator, are denied logon here
+      deny_users = concat([for b, g in local.access : g if b != box], ["Administrator"])
       join_otp   = local.join_otp[box]
-    }) },
-    { dc = jsonencode({
+    })) },
+    { dc = base64gzip(jsonencode({
       users                 = [for r in local.accounts : { user = r.user, password = r.password, admin = r.admin == "yes" } if r.box == "dc"]
-      domain_users          = [for r in local.domain_users : { user = r.user, password = r.password, admin = r.admin == "yes" }]
+      domain_users          = [for r in local.domain_users : { user = r.user, password = r.password, admin = r.admin == "yes", dept = trimspace(split(";", r.note)[0]), access = local.access[r.home] }]
       domain_admin_password = local.dc_admin_pw
       computers             = [for box, host in local.members : { name = host, otp = local.join_otp[box] }]
-    }) }
+    })) }
   )
 }
