@@ -43,16 +43,17 @@ INSERT INTO users (name, role)
 CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY AUTO_INCREMENT, sku VARCHAR(16), name VARCHAR(80), price DECIMAL(8,2), blurb VARCHAR(200), category VARCHAR(32), icon VARCHAR(16));
 INSERT INTO products (sku, name, price, blurb, category, icon)
   SELECT * FROM (
-    SELECT 'AC-001','Self-Assembling Anvil',49.95,'Arrives flat and assembles itself. Timing of assembly not guaranteed.','Hardware','anvil' UNION ALL
-    SELECT 'AC-002','Rocket Skates',299.00,'Reach 200 mph on any flat surface. Brakes sold separately, and not yet in stock.','Transport','rocket' UNION ALL
-    SELECT 'AC-003','Giant Rubber Band',12.50,'Heavy duty. Stretches to 40 feet. Returns to its original length very quickly.','Tools','band' UNION ALL
-    SELECT 'AC-004','Portable Hole',8.99,'Place on any wall or road. Works for everyone who is in a hurry.','Tools','hole' UNION ALL
-    SELECT 'AC-005','Dehydrated Boulders',24.00,'Just add water. Stand somewhere else first.','Hardware','boulder' UNION ALL
-    SELECT 'AC-006','Earthquake Pills',19.99,'One pill, one tremor. Not effective on birds.','Novelty','pill' UNION ALL
-    SELECT 'AC-007','Bird Seed (bulk)',6.75,'Premium seed. Birds love it. Some birds eat it and leave before you arrive.','Pantry','seed' UNION ALL
-    SELECT 'AC-008','Jet-Propelled Pogo Stick',89.00,'Bounce higher, land harder. Landing site chosen by the stick.','Transport','pogo' UNION ALL
-    SELECT 'AC-009','Giant Magnet',129.00,'Attracts anything metal within a quarter mile, including what you are holding.','Tools','magnet' UNION ALL
-    SELECT 'AC-010','DIY Tornado Kit',59.99,'Just add wind. Some assembly required. Direction not included.','Novelty','tornado'
+    SELECT 'AC-001','Self-Assembling Anvil',49.95,'Ships flat in one crate and assembles itself after opening. Assembly time varies by model.','Hardware','anvil' UNION ALL
+    SELECT 'AC-002','Rocket Skates',299.00,'Twin solid-fuel boosters, top speed 200 mph. Compatible with ACMEE Skate Brakes (AC-011).','Transport','rocket' UNION ALL
+    SELECT 'AC-003','Giant Rubber Band',12.50,'Industrial grade. Stretches to 40 feet.','Tools','band' UNION ALL
+    SELECT 'AC-004','Portable Hole',8.99,'Unrolls flat onto any wall, road or floor. Six-foot diameter.','Tools','hole' UNION ALL
+    SELECT 'AC-005','Dehydrated Boulders',24.00,'Just add water. Each pellet expands to a two-ton boulder.','Hardware','boulder' UNION ALL
+    SELECT 'AC-006','Earthquake Pills',19.99,'One pill per tremor. Bottle of 12.','Novelty','pill' UNION ALL
+    SELECT 'AC-007','Bird Seed (bulk)',6.75,'Premium mix, 50 lb sack.','Pantry','seed' UNION ALL
+    SELECT 'AC-008','Jet-Propelled Pogo Stick',89.00,'Kerosene powered. Bounce height up to 300 feet.','Transport','pogo' UNION ALL
+    SELECT 'AC-009','Giant Magnet',129.00,'Rated pull: any ferrous object within a quarter mile.','Tools','magnet' UNION ALL
+    SELECT 'AC-010','DIY Tornado Kit',59.99,'Funnel, cloud seed and starter wind included. Some assembly required.','Novelty','tornado' UNION ALL
+    SELECT 'AC-011','Skate Brakes',39.00,'Fits all ACMEE Rocket Skates. Backordered, expected spring 2027.','Transport','rocket'
   ) s WHERE NOT EXISTS (SELECT 1 FROM products);
 CREATE TABLE IF NOT EXISTS reviews (id INT PRIMARY KEY AUTO_INCREMENT, product_id INT, name VARCHAR(80), rating TINYINT, title VARCHAR(120), body TEXT, created TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
 INSERT INTO reviews (product_id, name, rating, title, body, created)
@@ -71,9 +72,9 @@ INSERT INTO support_cases (ref, email, customer, product, opened, status, last_n
   SELECT * FROM (
     SELECT 'ACM-26-0412','w.cayote@canyonmail.example','W. E. Cayote','Rocket Skates','2026-09-02','Refund denied','Customer used product near a cliff. See disclaimer section 4.' UNION ALL
     SELECT 'ACM-26-0431','w.cayote@canyonmail.example','W. E. Cayote','Self-Assembling Anvil','2026-09-19','Escalated','Customer letter received. Third page was a drawing of our office.' UNION ALL
-    SELECT 'ACM-26-0466','w.cayote@canyonmail.example','W. E. Cayote','Portable Hole','2026-10-03','Closed','Product worked as described for the other party.' UNION ALL
+    SELECT 'ACM-26-0466','w.cayote@canyonmail.example','W. E. Cayote','Portable Hole','2026-10-03','Closed','Product performed as described.' UNION ALL
     SELECT 'ACM-26-0502','w.cayote@canyonmail.example','W. E. Cayote','Dehydrated Boulders','2026-10-21','Refund denied','Water was added by the customer. Location chosen by the customer.' UNION ALL
-    SELECT 'ACM-26-0533','w.cayote@canyonmail.example','W. E. Cayote','Jet-Propelled Pogo Stick','2026-11-08','Legal review','Customer threatens a class action. Class has one member.' UNION ALL
+    SELECT 'ACM-26-0533','w.cayote@canyonmail.example','W. E. Cayote','Jet-Propelled Pogo Stick','2026-11-08','Legal review','Customer threatens a class action.' UNION ALL
     SELECT 'ACM-26-0561','w.cayote@canyonmail.example','W. E. Cayote','Giant Magnet','2026-11-27','Open','Customer also placed a new order the same day. Ship it.' UNION ALL
     SELECT 'ACM-26-0470','rosa.m@example.com','Rosa M.','Bird Seed (bulk)','2026-10-12','Closed','Asked about bulk pricing. Quote sent.' UNION ALL
     SELECT 'ACM-26-0548','dale.p@example.com','Dale P.','Giant Rubber Band','2026-11-15','Closed','Replacement band shipped.'
