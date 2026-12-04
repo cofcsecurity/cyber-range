@@ -4,7 +4,7 @@ Organizer-only. Run `scripts/range-discord.sh`: it prints the message below with
 this build's jump box IP and login filled in, copies it to the clipboard, and
 writes `player-credentials.txt`. Post the message and attach two files:
 
-- `player-credentials.txt`: every company login and password (over a hundred),
+- `player-credentials.txt`: every login IT knows about and its password (over a hundred),
   sorted by username, with no hint of which system each belongs to.
 - `docs/acmee-brief.md` and `docs/acmee-staff.md`: the company brief and the HR
   staff roster.
@@ -51,8 +51,8 @@ nmap -sV -T4 10.0.10.<host>               # what a host runs
 ```
 
 **Accounts**
-`player-credentials.txt` (attached) lists every company login IT inherited:
-usernames and passwords, over a hundred of them. It does not say which system
+`player-credentials.txt` (attached) lists every login IT knows about, with its
+password: over a hundred of them, all legitimate. It does not say which system
 each one is for. Assume the attackers have the same list. HR's staff roster
 (attached) says who works here.
 

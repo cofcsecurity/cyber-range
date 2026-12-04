@@ -117,3 +117,14 @@ mongo,fharper,Hockey@24,yes,Engineering; admin rights it should not have
 web,agarza,summitJetpack5,no,Customer Returns; LEFT the company and still enabled
 mail,jyoung,Acmee961,no,Customer Support; LEFT the company and still enabled
 mongo,elarsen,coyotePumpkin9,no,Engineering; LEFT the company and still enabled
+web,sysbackup,Acmee188,yes,unlisted; sudo and no owner
+dns,tmpuser,Spring2026,no,unlisted; leftover test login
+mysql,test,Summer2020!,no,unlisted; leftover test login
+samba,scanner,Acmee309,no,unlisted; old copier login
+mail,postmaster2,Spring2024,yes,unlisted; sudo and no owner
+mongo,deploy,harbor8046,yes,unlisted; sudo and no owner
+domain:dc,adm_temp,Tiger55,yes,unlisted; Domain Admins and no owner
+domain:ws1,svc_print,Boulder!47,no,unlisted; looks like a service account but is not one
+domain:ws2,jdoe,shadow3513,no,unlisted; no owner
+ws1,helpdesk,tiger3360,yes,unlisted; local administrator and no owner
+ws2,guest1,Pepper@48,no,unlisted; no owner
