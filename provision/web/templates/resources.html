@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% set section='intranet' %}
+{% block title %}Resources | {{ brand }}{% endblock %}
+{% block body %}
+<h2>Company resources</h2>
+<div class="grid">
+  <div class="card"><h3>Webmail</h3><p>Read and send company email.</p><a class="btn" href="http://mail.{{ domain }}/roundcube/">Open webmail</a></div>
+  <div class="card"><h3>File share</h3><p>Shared documents on the file server.</p><p><code>\\samba.{{ domain }}\shared_folder</code></p></div>
+  <div class="card"><h3>Directory services</h3><p>Sign-in and group policy for Windows machines.</p><p><code>ad.{{ domain }}</code></p></div>
+</div>
+{% endblock %}

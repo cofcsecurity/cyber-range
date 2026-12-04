@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% set section='support' %}
+{% block title %}Support | {{ brand }}{% endblock %}
+{% block body %}
+<h2>Customer support</h2>
+<div class="grid">
+  <a class="card" href="/support/case"><h3>Check a case</h3><p>Look up a support case with its number and your email.</p></a>
+  <a class="card" href="/contact"><h3>Write to us</h3><p>Questions, complaints and letters. All letters are read, eventually.</p></a>
+  <a class="card" href="/downloads"><h3>Manuals</h3><p>Safety sheets and manuals for every product.</p></a>
+</div>
+<h2 id="returns">Returns FAQ</h2>
+<div class="faq">
+<details open><summary>Can I return an item?</summary><p>Unused items can be returned within 30 days of delivery in the original crate.</p></details>
+<details><summary>What counts as used?</summary><p>Lit, launched, dropped, stretched, watered, swallowed or pointed at a bird.</p></details>
+<details><summary>The product did not work as described.</summary><p>Every product works as described in its manual. Please read the manual again, then the disclaimer below.</p></details>
+<details><summary>The product worked, but on me.</summary><p>That is covered by section 4 of the disclaimer. Refunds are not offered for gravity.</p></details>
+<details><summary>I have filed more than five cases this quarter.</summary><p>Your account has been assigned a dedicated returns clerk. Thank you for your continued business.</p></details>
+</div>
+<h2 id="disclaimer">Product disclaimer</h2>
+<div class="card legalese"><ol>
+<li>Products are sold for lawful outdoor use only.</li>
+<li>Read the manual before use. Read it again after the first use, if able.</li>
+<li>Delivery times are estimates. Some local couriers are faster than we are and we accept that.</li>
+<li>{{ brand }} is not responsible for cliffs, rocks, boulders, trains, canyon floors, falling anvils or birds, including any bird that is faster than the customer.</li>
+<li>Satisfaction is not guaranteed.</li>
+</ol></div>
+{% endblock %}

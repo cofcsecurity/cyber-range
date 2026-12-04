@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% set section='intranet' %}
+{% block title %}Staff intranet | {{ brand }}{% endblock %}
+{% block body %}
+<section class="hero sub"><div class="copy"><h1>Staff intranet</h1><p>Directory, company news and the tools you use every day.</p></div></section>
+<div class="grid">
+  <a class="card" href="/intranet/directory"><h3>Employee directory</h3><p>Who works here and what they do.</p></a>
+  <a class="card" href="/intranet/news"><h3>Company news</h3><p>Announcements from HR, IT, Legal and the returns desk.</p></a>
+  <a class="card" href="/intranet/resources"><h3>Resources</h3><p>Webmail, the file share and sign-in.</p></a>
+</div>
+<h2>Latest news</h2>
+{% for n in news %}<div class="news-item"><h3>{{ n.title }}</h3><small>{{ n.date }} &middot; {{ n.author }}</small><p>{{ n.body }}</p></div>
+{% else %}<p class="muted">The news service is unavailable right now.</p>{% endfor %}
+{% endblock %}

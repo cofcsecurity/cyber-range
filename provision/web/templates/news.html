@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% set section='intranet' %}
+{% block title %}News | {{ brand }}{% endblock %}
+{% block body %}
+<h2>Company news</h2>
+{% for n in news %}<div class="news-item"><h3>{{ n.title }}</h3><small>{{ n.date }} &middot; {{ n.author }}</small><p>{{ n.body }}</p></div>
+{% else %}<p class="muted">The news service is unavailable right now.</p>{% endfor %}
+<p class="muted">Posts are stored in the document database (mongo.{{ domain }}).</p>
+{% endblock %}

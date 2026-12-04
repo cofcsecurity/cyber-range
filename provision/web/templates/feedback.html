@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% set section='feedback' %}
+{% block title %}Customer reviews | {{ brand }}{% endblock %}
+{% block body %}
+<section class="hero sub wanted"><div class="copy"><h1>Customer reviews</h1>
+<p>Honest feedback from people who use our products. Most of it comes from one very dedicated customer.</p>
+{% if summary and summary.n %}<p class="score"><span class="stars big">{{ stars((summary.avg or 0) | round) }}</span> {{ '%.1f' % summary.avg }} average from {{ summary.n }} reviews</p>{% endif %}</div>
+<figure class="poster"><img src="{{ url_for('static', filename='mascot.svg') }}" alt="Portrait of a scowling coyote with a bandage on his head" width="180" height="180"><figcaption>Customer of the year<br><small>every year</small></figcaption></figure></section>
+{% if sent %}<div class="flash">Thanks. Your review is posted below.</div>{% endif %}
+<div class="split wide-left">
+<div>
+<form class="search" method="get" action="/feedback"><select name="product" aria-label="Product"><option value="">All products</option>{% for p in plist %}<option value="{{ p.id }}" {{ 'selected' if p.id == sel }}>{{ p.name }}</option>{% endfor %}</select><button>Filter</button></form>
+{% for r in rows %}<article class="review"><header><span class="stars" aria-label="{{ r.rating }} of 5">{{ stars(r.rating) }}</span> <h3>{{ r.title }}</h3></header>
+<div class="body">{{ hooks.review_html(r.body) }}</div>
+<small class="muted">{{ r.name }} &middot; <a href="/products/{{ r.pid }}">{{ r.product }}</a> &middot; {{ r.created }}</small></article>
+{% else %}<p class="muted">No reviews yet for this product.</p>{% endfor %}
+</div>
+<form class="box" method="post" action="/feedback"><h3>Write a review</h3>
+  <label for="f-name">Your name</label><input id="f-name" name="name" required maxlength="80">
+  <label for="f-product">Product</label><select id="f-product" name="product" required>{% for p in plist %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+  <label for="f-rating">Rating</label><select id="f-rating" name="rating">{% for n in [5,4,3,2,1] %}<option value="{{ n }}">{{ n }} star{{ 's' if n > 1 }}</option>{% endfor %}</select>
+  <label for="f-title">Title</label><input id="f-title" name="title" required maxlength="120">
+  <label for="f-body">Review</label><textarea id="f-body" name="body" required maxlength="2000"></textarea>
+  <button>Post review</button>
+</form>
+</div>
+{% endblock %}
