@@ -22,7 +22,7 @@ Sales, HR, Legal, Marketing, Engineering, Customer Returns and Customer Support.
 HR keeps the staff roster ([acmee-staff.md](acmee-staff.md)): name, department,
 title, username, whether the person still works here, and whether IT approved
 admin rights for them. HR does not know which
-systems anyone signs in to.
+systems anyone signs in to. The roster is up to date.
 
 Company policy, as written:
 

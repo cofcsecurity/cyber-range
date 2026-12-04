@@ -9,8 +9,12 @@ PowerShell loop over Get-ADUser on Windows). Rules kept here:
     Administrator is unique, so nothing works on more than one box;
   * the HR roster lists people and their status (current or left), never which
     box their account is on;
-  * a few accounts are wrong on purpose and are listed in the answer key:
-    staff who left but are still enabled, and non-IT staff with admin rights.
+  * the roster and the player credential list are a trusted source: what they
+    say is true. Some of it is still wrong on the boxes on purpose (listed in the
+    answer key): staff marked as left are still enabled, and a few people marked
+    Admin: No have admin rights;
+  * some accounts are on neither list (unknown accounts, standard and admin);
+    their note starts with "unlisted" and range-creds.sh leaves them out.
 
 Deterministic (fixed seed): re-running gives the same file. Usage:
     python3 setups/acme/make-users.py
@@ -90,6 +94,7 @@ staff = []     # name, department, title, username, status
 
 
 def account(box, user, admin=False, note=""):
+    assert "," not in note, note   # the CSV readers split on commas
     used_user.add(user)
     rows.append([box, user, password(), "yes" if admin else "no", note])
 
@@ -180,6 +185,23 @@ employee("web", "Customer Returns", "Returns Clerk", status="left 2026-10")
 employee("mail", "Customer Support", "Help Desk Agent", status="left 2026-07")
 employee("mongo", "Engineering", "Contractor", status="left 2026-11")
 
+# --- unlisted accounts: on the boxes, on no list Blue gets ----------------------
+def unlisted(box, user, admin=False, why=""):
+    account(box, user, admin=admin, note="unlisted" + ("; " + why if why else ""))
+
+
+unlisted("web", "sysbackup", admin=True, why="sudo and no owner")
+unlisted("dns", "tmpuser", why="leftover test login")
+unlisted("mysql", "test", why="leftover test login")
+unlisted("samba", "scanner", why="old copier login")
+unlisted("mail", "postmaster2", admin=True, why="sudo and no owner")
+unlisted("mongo", "deploy", admin=True, why="sudo and no owner")
+unlisted("domain:dc", "adm_temp", admin=True, why="Domain Admins and no owner")
+unlisted("domain:ws1", "svc_print", why="looks like a service account but is not one")
+unlisted("domain:ws2", "jdoe", why="no owner")
+unlisted("ws1", "helpdesk", admin=True, why="local administrator and no owner")
+unlisted("ws2", "guest1", why="no owner")
+
 with open(os.path.join(HERE, "users.csv"), "w", newline="") as f:
     w = csv.writer(f, lineterminator="\n")
     w.writerow(["box", "user", "password", "admin", "note"])
@@ -199,4 +221,4 @@ with open(os.path.join(ROOT, "docs", "acmee-staff.md"), "w") as f:
     for name, dept, title, user, status, approved in staff:
         f.write("| %s | %s | %s | `%s` | %s | %s |\n" % (name, dept, title, user, status.capitalize(),
                                                       "Yes" if approved else "No"))
-print("%d accounts, %d people" % (len(rows), len(staff)))
+print("%d accounts, %d people, %d unlisted" % (len(rows), len(staff), sum(r[4].startswith("unlisted") for r in rows)))
