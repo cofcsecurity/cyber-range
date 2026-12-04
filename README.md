@@ -6,18 +6,24 @@ It is intended to be used for infosec training purposes including red/blue team 
 
 Additionally, the range is meant to be ephemeral(ish) and destructible such that it can be spun up and down easily and state is reset upon initialization.
 
-AWS Range Start:
+## Start here
 
-1) terraform init
-2) terraform plan
-3) terraform apply -auto-approve
+**To build the range, run an event and tear it down, follow
+[docs/run-the-range.md](docs/run-the-range.md) step by step.** In short:
 
-AWS Range Stop:
-4) terraform destroy -auto-approve
+```bash
+scripts/range-up.sh --preset event    # build (about 30 minutes)
+scripts/range-discord.sh              # announcement + player-credentials.txt
+scripts/range-down.sh                 # always tear down; must end with "No leaks found."
+```
+
+Do not run `terraform apply` or `terraform destroy` by hand: the scripts also
+provision the boxes, deploy scoring, export the results and check for leftover
+resources.
 
 ## macOS Shortcuts (optional)
 
-`scripts/range-up.sh` and `scripts/range-down.sh` wrap the steps above into
+`scripts/range-up.sh` and `scripts/range-down.sh` do the whole build and teardown in
 one command each, with logging, a jumpbox IP lookup, and a guard that refuses
 to run against the wrong AWS account. You can wire each one up to a macOS
 Shortcut so the range can be built/destroyed with a click.
@@ -154,11 +160,13 @@ site-to-site link (`onprem.tf`), and does nothing unless `SO_MANAGER_IP` /
 
 ## Handing the range to players
 
-`scripts/range-discord.sh` prints (and copies) an announcement from
-`docs/organizers/discord-message.md`: the jump box address, one foothold account
-on the web server, and the other boxes named but not numbered, so players map
-them with nmap. Attach the company brief, [docs/acmee-brief.md](docs/acmee-brief.md):
-the staff roster, what each system is for, and what normal looks like.
+Run `scripts/range-discord.sh`. It prints the announcement
+(`docs/organizers/discord-message.md`) with the jump box address and login filled
+in, copies it to the clipboard, and writes `player-credentials.txt`: every company
+login and password, over a hundred, sorted by username, with no hint of which box
+each is for. Post the message and attach `player-credentials.txt`,
+[docs/acmee-brief.md](docs/acmee-brief.md) and
+[docs/acmee-staff.md](docs/acmee-staff.md).
 
 ## Organizer docs
 
