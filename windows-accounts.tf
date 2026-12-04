@@ -31,7 +31,7 @@ locals {
     })) },
     { dc = base64gzip(jsonencode({
       users                 = [for r in local.accounts : { user = r.user, password = r.password, admin = r.admin == "yes" } if r.box == "dc"]
-      domain_users          = [for r in local.domain_users : { user = r.user, password = r.password, admin = r.admin == "yes", dept = trimspace(split(";", r.note)[0]), access = local.access[r.home] }]
+      domain_users          = [for r in local.domain_users : { user = r.user, password = r.password, admin = r.admin == "yes", dept = startswith(r.note, "unlisted") ? "" : trimspace(split(";", r.note)[0]), access = local.access[r.home] }]
       domain_admin_password = local.dc_admin_pw
       computers             = [for box, host in local.members : { name = host, otp = local.join_otp[box] }]
     })) }

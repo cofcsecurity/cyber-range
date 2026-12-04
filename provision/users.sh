@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Per-box accounts for the Linux boxes (and the jump box). Removes the accounts
-# baked into the AMIs (the same set existed on every box) and creates the ones
+# baked into the AMIs (the same set, with the same passwords, on every box: see
+# range-images scripts/blue_default_users.sh), locks root's baked password, and creates the ones
 # listed for this box in setups/acme/users.csv. Rows arrive in USERS_B64
 # (base64 of "box,user,password,admin,note" lines for this box).
 set -uo pipefail
-LEGACY="alovelace aturing fbrooks rrivest ghopper ltorvalds irhodes"
+LEGACY="alovelace aturing gold sysproc fbrooks rrivest ghopper ltorvalds irhodes"
 for u in $LEGACY; do
   id "$u" >/dev/null 2>&1 && { pkill -KILL -u "$u" 2>/dev/null; userdel -rf "$u" 2>/dev/null; echo "users: removed $u"; }
 done
+# root shares one baked password across the images; no login may work on two boxes
+passwd -l root >/dev/null 2>&1 && echo "users: root password locked"
 ADMINGRP=sudo; getent group sudo >/dev/null || ADMINGRP=wheel
 echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pass admin note; do
   [ -z "${user:-}" ] && continue

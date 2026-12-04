@@ -43,7 +43,7 @@ try {
   if (-not (Get-ADOrganizationalUnit -Filter "Name -eq 'ACMEE'")) { New-ADOrganizationalUnit -Name ACMEE -Path $d.DistinguishedName }
   $ou = "OU=ACMEE," + $d.DistinguishedName
   # department groups, and one access group per home box (members let in only their own)
-  foreach ($g in @($cfg.domain_users | ForEach-Object { $_.dept; $_.access }) | Select-Object -Unique) {
+  foreach ($g in @($cfg.domain_users | ForEach-Object { $_.dept; $_.access }) | Where-Object { $_ } | Select-Object -Unique) {
     if (-not (Get-ADGroup -Filter "Name -eq '$g'")) { New-ADGroup -Name $g -GroupScope Global -Path $ou } }
   # member computers are pre-created with a one-time join password each
   foreach ($c in $cfg.computers) {
@@ -53,10 +53,10 @@ try {
   foreach ($u in $cfg.domain_users) {
     $pw = ConvertTo-SecureString $u.password -AsPlainText -Force
     if (-not (Get-ADUser -Filter "SamAccountName -eq '$($u.user)'")) {
-      New-ADUser -Name $u.user -Department $u.dept -SamAccountName $u.user -UserPrincipalName ($u.user + '@' + $d.DNSRoot) -Path $ou -AccountPassword $pw -Enabled $true -PasswordNeverExpires $true
+      New-ADUser -Name $u.user -Department $(if ($u.dept) { $u.dept } else { $null }) -SamAccountName $u.user -UserPrincipalName ($u.user + '@' + $d.DNSRoot) -Path $ou -AccountPassword $pw -Enabled $true -PasswordNeverExpires $true
     } else { Set-ADAccountPassword $u.user -Reset -NewPassword $pw }
     if ($u.admin) { Add-ADGroupMember 'Domain Admins' $u.user }
-    Add-ADGroupMember $u.dept $u.user
+    if ($u.dept) { Add-ADGroupMember $u.dept $u.user }
     Add-ADGroupMember $u.access $u.user
   }
   # accounts baked into the AMI (Test1 and the like) would work on every member: disable them

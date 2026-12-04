@@ -22,17 +22,17 @@ ws2,support2,Autumn2023,no,IT support local login
 domain:dc,alovelace,Tumble@42,yes,IT
 domain:dc,bacosta,pickles2357,yes,IT
 domain:dc,scho,Rivet29,no,IT
-domain:ws1,aturing,Summer2023#,no,Finance
-domain:ws2,ghopper,Cactus$64,no,HR
-domain:fs,dprice,Acmee604,no,Engineering
-domain:ws1,cwagner,Butter@46,no,Finance
+domain:dc,ffarley,Autumn2019!,yes,IT
+domain:ws1,aturing,Ranger!86,no,Finance
+domain:ws2,ghopper,Sparky83,no,HR
+domain:fs,dprice,Butter@46,no,Engineering
 domain:ws1,ifoster,pebble811,no,Finance
 domain:ws1,dreyes,soccer9989,no,Finance
 domain:ws1,mvance,Summer2022!,no,Finance
 domain:ws1,dmoreno,Meadow!54,no,Finance
 domain:ws1,salvarez,Acmee544,no,Finance
 domain:ws1,aolsen,Acmee579,no,Finance
-domain:ws1,cquinn,Anvil#12,no,Sales
+domain:ws1,cquinn,Anvil#12,no,Finance
 domain:ws1,isantos,tinkerSunset8,no,Sales
 domain:ws1,gcho,Ember13,no,Sales
 domain:ws1,bingram,Winter2026#,no,Sales
@@ -40,22 +40,22 @@ domain:ws1,jsantos,Acmee612,no,Sales
 domain:ws1,ytorres,hammer4547,no,Sales
 domain:ws1,mtorres,Orchard96,no,Sales
 domain:ws1,uhaas,Bolt36,no,Sales
-domain:ws2,mmeyer,Winter2022!,no,HR
+domain:ws1,mmeyer,Winter2022!,no,Sales
 domain:ws2,mklein,Acmee897,no,HR
 domain:ws2,tnovak,Widget#16,no,HR
 domain:ws2,emedina,Acmee104,no,HR
 domain:ws2,afoster,Princess92,no,HR
-domain:ws2,ben.ingram,bolt3672,no,Legal
+domain:ws2,ben.ingram,bolt3672,no,HR
 domain:ws2,twalsh,Orchard#85,no,Legal
 domain:ws2,cdalton,Cinder51,no,Legal
 domain:ws2,ebrennan,Autumn2021,no,Legal
-domain:ws2,carlos.dalton,Summer2022,no,Marketing
+domain:ws2,carlos.dalton,Summer2022,no,Legal
 domain:ws2,tmeyer,Muffin#14,no,Marketing
 domain:ws2,ocho,Butter@16,no,Marketing
 domain:ws2,shale,butterPiston6,no,Marketing
 domain:ws2,tortiz,mesaSunshine2,no,Marketing
 domain:ws2,badler,catapult3438,no,Marketing
-domain:fs,gbanks,Pebble93,no,Engineering
+domain:ws2,gbanks,Pebble93,no,Marketing
 domain:fs,abarlow,lasso986,no,Engineering
 domain:fs,adalton,Ginger@96,no,Engineering
 domain:fs,fsaito,Anvil#83,no,Engineering
@@ -66,15 +66,15 @@ domain:fs,gbrooks,Summit#45,no,Engineering
 domain:fs,abrooks,Summer2021,no,Engineering
 domain:fs,lcohen,Nugget$52,no,Engineering
 domain:fs,charper,Acmee966,no,Engineering
-domain:ws1,jibarra,Winter2020!,no,Finance; LEFT the company and still enabled
-domain:ws1,jharper,Willow28,no,Sales; LEFT the company and still enabled
-domain:fs,yibarra,Thunder27,no,Engineering; LEFT the company and still enabled
-domain:ws1,djoshi,Skates64,yes,Sales; admin rights it should not have
-dns,sdoyle,Acmee332,yes,IT
-dns,eyates,Tumble50,no,IT
+domain:fs,jibarra,Winter2020!,no,Engineering
+domain:ws1,jharper,Willow28,no,Finance; LEFT the company and still enabled
+domain:ws1,yibarra,Thunder27,no,Sales; LEFT the company and still enabled
+domain:fs,djoshi,Skates64,no,Engineering; LEFT the company and still enabled
+domain:ws1,sdoyle,Acmee332,yes,Sales; admin rights it should not have
+dns,eyates,Tumble50,yes,IT
 dns,galvarez,Desert$27,no,IT
 dns,sweber,hammer7378,no,IT
-web,kzhang,Butter62,no,Customer Returns
+dns,kzhang,Butter62,no,IT
 web,mward,Tortilla@83,no,Customer Returns
 web,sfischer,cookieChili5,no,Customer Returns
 web,mevans,shadowSummit8,no,Customer Returns
@@ -82,19 +82,19 @@ web,epatel,Acmee176,no,Customer Returns
 web,yjoshi,luckyForge1,no,Customer Returns
 web,eharper,Tumble#30,no,Customer Returns
 web,tyates,Cactus69,no,Customer Returns
-mysql,pnovak,Acmee498,yes,IT
-mysql,rrivera,Tortilla$68,no,IT
+web,pnovak,Acmee498,no,Customer Returns
+mysql,rrivera,Tortilla$68,yes,IT
 mysql,jingram,rivetRivet7,no,IT
 mysql,dalvarez,falconAnvil4,no,IT
 mysql,fdiaz,Acmee266,no,IT
 mysql,ddalton,Canyon69,no,IT
-samba,rsullivan,Autumn2022,no,HR
+mysql,rsullivan,Autumn2022,no,IT
 samba,cortiz,Piston75,no,HR
 samba,pkeller,Bandit$65,no,HR
 samba,awagner,dragonTiger3,no,HR
 samba,nwagner,tumble1459,no,HR
 samba,ladler,Comet!67,no,HR
-mail,blam,Cinder21,no,Customer Support
+samba,blam,Cinder21,no,HR
 mail,llam,Acmee911,no,Customer Support
 mail,mmarsh,Biscuit9,no,Customer Support
 mail,jlopez,Football36,no,Customer Support
@@ -102,13 +102,29 @@ mail,mwagner,anvil2771,no,Customer Support
 mail,bsilva,jetpackPumpkin5,no,Customer Support
 mail,lmedina,Winter2023!,no,Customer Support
 mail,evargas,Willow24,no,Customer Support
-mongo,omalik,Glacier86,no,Engineering
+mail,omalik,Glacier86,no,Customer Support
 mongo,azhang,Summer2026#,no,Engineering
 mongo,sfoster,Autumn2025,no,Engineering
 mongo,tsullivan,Buster22,no,Engineering
 mongo,ypatel,rodeo6287,no,Engineering
-web,hhaas,Summer2025,yes,Customer Returns; admin rights it should not have
-mail,krusso,Acmee430,yes,Marketing; admin rights it should not have
-web,egibson,Acmee279,no,Customer Returns; LEFT the company and still enabled
-mail,mharper,Summer2025!,no,Customer Support; LEFT the company and still enabled
-mongo,dokafor,saddleBandit9,no,Engineering; LEFT the company and still enabled
+mongo,hhaas,Summer2025,no,Engineering
+samba,krusso,Acmee430,yes,IT
+mail,egibson,Acmee279,yes,IT
+mongo,mharper,Summer2025!,yes,IT
+web,dokafor,saddleBandit9,yes,Customer Returns; admin rights it should not have
+mail,iwong,tumbleBaseball8,yes,Marketing; admin rights it should not have
+mongo,fharper,Hockey@24,yes,Engineering; admin rights it should not have
+web,agarza,summitJetpack5,no,Customer Returns; LEFT the company and still enabled
+mail,jyoung,Acmee961,no,Customer Support; LEFT the company and still enabled
+mongo,elarsen,coyotePumpkin9,no,Engineering; LEFT the company and still enabled
+web,sysbackup,Acmee188,yes,unlisted; sudo and no owner
+dns,tmpuser,Spring2026,no,unlisted; leftover test login
+mysql,test,Summer2020!,no,unlisted; leftover test login
+samba,scanner,Acmee309,no,unlisted; old copier login
+mail,postmaster2,Spring2024,yes,unlisted; sudo and no owner
+mongo,deploy,harbor8046,yes,unlisted; sudo and no owner
+domain:dc,adm_temp,Tiger55,yes,unlisted; Domain Admins and no owner
+domain:ws1,svc_print,Boulder!47,no,unlisted; looks like a service account but is not one
+domain:ws2,jdoe,shadow3513,no,unlisted; no owner
+ws1,helpdesk,tiger3360,yes,unlisted; local administrator and no owner
+ws2,guest1,Pepper@48,no,unlisted; no owner

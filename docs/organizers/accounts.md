@@ -1,6 +1,7 @@
 # Accounts (organizer-only)
 
-ACMEE has about 115 logins for 93 people, roles and services. No login or
+ACMEE has about 130 logins for 98 people, roles and services, plus a few
+nobody can account for. No login or
 password opens more than one box. That is too many to change by hand, so teams
 should rotate them in bulk, which is the point.
 
@@ -22,7 +23,7 @@ their passwords in `provision/range.env`.
 | Handed out | What it is |
 |---|---|
 | `player` login | the jump box only |
-| `player-credentials.txt` | every login in `users.csv` except the jump box, plus the three service accounts, as `username password`, sorted by username. No box names. Written by `scripts/range-creds.sh` (and `range-discord.sh`) |
+| `player-credentials.txt` | every login in `users.csv` except the jump box and the unlisted accounts, plus the three service accounts, as `username password`, sorted by username. No box names. Written by `scripts/range-creds.sh` (and `range-discord.sh`) |
 | `docs/acmee-staff.md` | the HR roster: name, department, title, username, current or left |
 
 Players work out which box each login belongs to (try it, read `/etc/passwd`,
@@ -65,10 +66,14 @@ flowchart LR
 Account hygiene problems a real company has, so the account review means
 something. All are in the `note` column of `users.csv`.
 
+The roster and the credential list are a trusted source: everything they say is
+true. The problems are where the boxes disagree with them.
+
 | Problem | Accounts |
 |---|---|
 | Left the company, still enabled | 3 in AD, 3 on Linux (web, mail, mongo) |
-| Admin rights outside IT | 1 Sales user in Domain Admins, 2 Linux staff in `sudo`/`wheel` (web, mail) |
+| Unlisted: on no list Blue gets, no owner | 11: standard (`tmpuser`, `test`, `scanner`, `svc_print`, `jdoe`, `guest1`) and admin (`sysbackup`, `postmaster2`, `deploy` with sudo; `adm_temp` in Domain Admins; `helpdesk` local admin on ws1) |
+| Admin rights outside IT | 1 Sales user in Domain Admins, 3 Linux staff in `sudo`/`wheel` (web, mail, mongo) |
 
 ## Changing passwords in bulk (what good teams do)
 
