@@ -9,9 +9,8 @@ function Step($name, [scriptblock]$body) {
 }
 $ws = '${hostname}'; $role = '${role}'; $sambaPw = '${samba_pw}'
 $domain = '${domain}'; $adDomain = '${ad_domain}'
-$cfg = @'
-${config}
-'@ | ConvertFrom-Json
+$gz = New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String('${config}'))), [IO.Compression.CompressionMode]::Decompress)
+$cfg = (New-Object IO.StreamReader($gz)).ReadToEnd() | ConvertFrom-Json
 New-Item -ItemType Directory -Force C:\ProgramData\acmee | Out-Null
 # setup files can hold passwords: SYSTEM and local Administrators only
 icacls C:\ProgramData\acmee /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
@@ -43,8 +42,9 @@ try {
   Enable-ADAccount Administrator
   if (-not (Get-ADOrganizationalUnit -Filter "Name -eq 'ACMEE'")) { New-ADOrganizationalUnit -Name ACMEE -Path $d.DistinguishedName }
   $ou = "OU=ACMEE," + $d.DistinguishedName
-  foreach ($g in 'Finance','HR','Engineering') { if (-not (Get-ADGroup -Filter "Name -eq '$g'")) { New-ADGroup -Name $g -GroupScope Global -Path $ou } }
-  $groups = @{ aturing = 'Finance'; ghopper = 'HR'; dprice = 'Engineering' }
+  # department groups, and one access group per home box (members let in only their own)
+  foreach ($g in @($cfg.domain_users | ForEach-Object { $_.dept; $_.access }) | Select-Object -Unique) {
+    if (-not (Get-ADGroup -Filter "Name -eq '$g'")) { New-ADGroup -Name $g -GroupScope Global -Path $ou } }
   # member computers are pre-created with a one-time join password each
   foreach ($c in $cfg.computers) {
     $otp = ConvertTo-SecureString $c.otp -AsPlainText -Force
@@ -53,10 +53,11 @@ try {
   foreach ($u in $cfg.domain_users) {
     $pw = ConvertTo-SecureString $u.password -AsPlainText -Force
     if (-not (Get-ADUser -Filter "SamAccountName -eq '$($u.user)'")) {
-      New-ADUser -Name $u.user -SamAccountName $u.user -UserPrincipalName ($u.user + '@' + $d.DNSRoot) -Path $ou -AccountPassword $pw -Enabled $true -PasswordNeverExpires $true
+      New-ADUser -Name $u.user -Department $u.dept -SamAccountName $u.user -UserPrincipalName ($u.user + '@' + $d.DNSRoot) -Path $ou -AccountPassword $pw -Enabled $true -PasswordNeverExpires $true
     } else { Set-ADAccountPassword $u.user -Reset -NewPassword $pw }
     if ($u.admin) { Add-ADGroupMember 'Domain Admins' $u.user }
-    if ($groups.ContainsKey($u.user)) { Add-ADGroupMember $groups[$u.user] $u.user }
+    Add-ADGroupMember $u.dept $u.user
+    Add-ADGroupMember $u.access $u.user
   }
   # accounts baked into the AMI (Test1 and the like) would work on every member: disable them
   $keep = @('Administrator','Guest','krbtgt') + @($cfg.domain_users | ForEach-Object { $_.user })
@@ -139,9 +140,9 @@ if ((Get-WmiObject Win32_ComputerSystem).PartOfDomain) {
   $sid = { param($n) (New-Object System.Security.Principal.NTAccount($nb, $n)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
   $out = nltest /sc_change_pwd:ADDOMAIN 2>&1; L "machine password change: $($out | Select-Object -Last 1)"
   net localgroup Administrators "$nb\Domain Admins" /delete 2>&1 | Out-Null
-  foreach ($u in 'RDPUSERS'.Split(',')) { if ($u) { net localgroup 'Remote Desktop Users' "$nb\$u" /add 2>&1 | Out-Null } }
+  foreach ($u in 'RDPUSERS'.Split(',')) { if ($u) { try { & $sid $u | Out-Null } catch { L "no SID for $u yet, retrying"; exit 1 }; net localgroup 'Remote Desktop Users' "$nb\$u" /add 2>&1 | Out-Null } }
   # every other domain user (and the domain Administrator) may not sign in here at all
-  $deny = @(foreach ($u in 'DENYUSERS'.Split(',')) { if ($u) { try { '*' + (& $sid $u) } catch { L "no SID for $u" } } })
+  $deny = @(foreach ($u in 'DENYUSERS'.Split(',')) { if ($u) { try { '*' + (& $sid $u) } catch { L "no SID for $u yet, retrying"; exit 1 } } })
   if ($deny.Count) {
     secedit /export /cfg C:\ProgramData\acmee\ur.cfg /areas USER_RIGHTS | Out-Null
     $c = Get-Content C:\ProgramData\acmee\ur.cfg

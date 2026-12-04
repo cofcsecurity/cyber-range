@@ -1,16 +1,15 @@
 # Range announcement (Discord template)
 
-Organizer-only. Fill in the jump box IP and paste the message below. Run
-`scripts/range-discord.sh` to print it with the IP and the foothold login
-already filled in from the current build (it also copies it to the clipboard).
+Organizer-only. Run `scripts/range-discord.sh`: it prints the message below with
+this build's jump box IP and login filled in, copies it to the clipboard, and
+writes `player-credentials.txt`. Post the message and attach two files:
 
-The message gives players one IP, one jump box login and a foothold on one
-server. The other boxes are named but not numbered: players map the network
-themselves with nmap. Every box has its own local accounts, Windows has local
-and Active Directory accounts, and nothing is shared between boxes. The full
-account table is `setups/acme/users.csv`; do not post it. Attach the company
-brief, [../acmee-brief.md](../acmee-brief.md), to the message: it is the staff
-roster and system list a new IT team would get.
+- `player-credentials.txt`: every company login and password (over a hundred),
+  sorted by username, with no hint of which system each belongs to.
+- `docs/acmee-brief.md` and `docs/acmee-staff.md`: the company brief and the HR
+  staff roster.
+
+The boxes are named but not numbered: players map the network themselves.
 
 ---
 
@@ -22,8 +21,8 @@ You are the defenders of ACMEE Corporation, a (slightly dangerous) anvil and
 rocket supplier. Everything is live and being scored. Find out what you own,
 secure it, keep the services up.
 
-Read the attached company brief first: who works here, what each system is
-for, and what normal looks like.
+Read the attached company brief first: what each system is for and what normal
+looks like.
 
 **Where to start**
 Jump box: `{{JUMP_IP}}`
@@ -31,16 +30,7 @@ Jump box: `{{JUMP_IP}}`
 ssh {{PLAYER_USER}}@{{JUMP_IP}}
 Password: {{PLAYER_PASSWORD}}
 ```
-The jump box is your only way into the network. Nothing else is handed out.
-
-**Your foothold**
-You have one account on one server:
-```
-user: {{FOOTHOLD_USER}}
-password: {{FOOTHOLD_PASSWORD}}
-```
-From the jump box, find the web server's address and `ssh` to it with that login.
-Everything else you have to find yourselves.
+The jump box is your only way into the network.
 
 **What is on the network**
 Servers you are responsible for:
@@ -61,9 +51,10 @@ nmap -sV -T4 10.0.10.<host>               # what a host runs
 ```
 
 **Accounts**
-Each machine has its own local accounts, and the Windows machines also have
-Active Directory users. Nothing is shared between boxes. Finding credentials is
-part of the job. Change the weak ones.
+`player-credentials.txt` (attached) lists every company login IT inherited:
+usernames and passwords, over a hundred of them. It does not say which system
+each one is for. Assume the attackers have the same list. HR's staff roster
+(attached) says who works here.
 
 **Connecting to Windows (RDP)**
 Forward a port through the jump box, then point an RDP client at it:

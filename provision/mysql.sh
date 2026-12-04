@@ -38,7 +38,7 @@ USE ${RANGE_DB};
 CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(64), role VARCHAR(32));
 INSERT INTO users (name, role)
   SELECT * FROM (SELECT 'alovelace','admin' UNION ALL SELECT 'aturing','finance' UNION ALL SELECT 'ghopper','hr'
-    UNION ALL SELECT 'dprice','engineering' UNION ALL SELECT 'rmendez','returns' UNION ALL SELECT 'bwilson','returns') s
+    UNION ALL SELECT 'dprice','engineering' UNION ALL SELECT 'hhaas','returns' UNION ALL SELECT 'bwilson','returns') s
   WHERE NOT EXISTS (SELECT 1 FROM users);
 CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY AUTO_INCREMENT, sku VARCHAR(16), name VARCHAR(80), price DECIMAL(8,2), blurb VARCHAR(200), category VARCHAR(32), icon VARCHAR(16));
 INSERT INTO products (sku, name, price, blurb, category, icon)

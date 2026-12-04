@@ -80,13 +80,28 @@ These come with the base build, whatever scenario is chosen.
   `range-mail-smtp` and `range-mail-imap` before leaving it on. A good discussion
   for the executive report rather than a quick win.
 
-### The foothold account
+### Published passwords on every account
 
-- **What:** `webdev` on the web box, handed to players. It has sudo there and
-  works nowhere else.
-- **Neutralize:** change its password and lock down SSH on the web box (keys
-  only, no root login). Red never gets it from organizers, but it is the most
-  obvious password to guess if a team leaves the handout default.
+- **What:** players get every login and password (`player-credentials.txt`),
+  and so should assume Red has them too. About 115 logins, no box names.
+- **Find:** which box each login is on: `/etc/passwd` on each Linux box,
+  `Get-LocalUser` on each Windows box, `Get-ADUser -Filter *` on the DC.
+- **Neutralize:** rotate everything in bulk (see
+  [accounts.md](accounts.md#changing-passwords-in-bulk-what-good-teams-do)).
+  Teams that change passwords one at a time run out of time; that is the lesson.
+  Traps: rotating `range_user`, `sambauser` or the `range` mailbox without a help
+  desk ticket turns a check red; `chpasswd` does not change the Samba password.
+
+### Former staff and extra admins
+
+- **What:** six people marked "Left" in the HR roster still have enabled
+  accounts (3 AD, 3 Linux on web, mail, mongo). A Sales director is in Domain
+  Admins; a returns clerk (web) and a newsletter editor (mail) are in `sudo`.
+  Exact usernames: the `note` column of `setups/acme/users.csv`.
+- **Find:** compare accounts with the roster's Status and Department columns;
+  `getent group sudo wheel`; `Get-ADGroupMember 'Domain Admins'`.
+- **Neutralize:** disable (do not delete: HR may need their files) the former
+  staff; remove the extra admin rights. Nothing scored depends on them.
 
 ## tier-9 Free Anvils (CPU miner)
 
@@ -213,8 +228,9 @@ this.
   listening ports per host, which are scored, and anything not in the baseline
   flagged. Bonus: the white and red subnets noted as out of scope or as the
   source of attacks.
-- **Account review:** every account on every box checked against the staff
-  roster in the company brief. Expected findings depend on the scenario:
+- **Account review:** every account on every box checked against the HR
+  roster (`docs/acmee-staff.md`). Full marks need the six former staff, the
+  three non-IT admins and the role accounts explained. Expected findings depend on the scenario:
   the `splunk` agent user always, plus `bwilson`/`admin` staff logins (tier-1 and up),
   `svc-backup` and `gearhart` (tier-4), stale AD accounts (tier-7).
 - **Customer data (PII):** MySQL `support_cases` (names, emails, products),
@@ -222,7 +238,7 @@ this.
   `backup_exposed` is on, contact messages and applications (names, emails,
   résumés), the `range` mailbox, HR files on the shares. Full marks need "who can
   read it" and the public exposure (`/backup/`, SQL injection) called out.
-- **Find a user (ghopper):** home box ws2, groups (Domain Users, HR), RDP only on
+- **Find a user (ghopper):** home box ws2, groups (Domain Users, HR, Access-WS2), RDP only on
   ws2, last logon from `Get-ADUser -Properties LastLogonDate` or event 4624, the
   HR share. Shows they can query AD rather than guess.
 - **Incident report:** graded against
