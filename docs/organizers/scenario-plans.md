@@ -44,12 +44,12 @@ most teams cannot defend against them in one day.
 
 Build these before the first scenario that plants anything outside the web site.
 
-| Piece | What it does | Effort |
-|---|---|---|
-| Guard code (`sim/guard.py`, `sim/Guard.ps1`) | Copied into each implant at build time. Refuses to run on a host outside `10.0.0.0/16`, refuses any target that is not a range address on its allowlist and any path outside its folder, and exits when the stop flag exists. Reports what it did to Caldera, not to a log on the box. | S |
-| `scripts/scenario-stop.sh` | Kill switch, run from the organizer's laptop. Writes the stop flag on every box through the bastion and pauses the Caldera timer. Implants check the flag every few seconds. `--resume` clears it. The flag's path is set per scenario and listed in the answer key. | S |
-| Windows plants | Shipped in the Windows user data: the build passes the scenario name to Terraform, and the template appends that scenario's `windows/*.ps1`, run at the end of setup and deleted afterwards. Timed actions run through Caldera's Windows agent. No new remote access to the Windows boxes is needed. | M |
-| Scenario folder | `setups/acme/scenarios/NAME/` holds `scenario.env`, `apply.sh`, `verify.sh` (plants in place, all checks green), `ANSWERS.md`, `caldera/` (adversary and ability files, loaded by `caldera.sh`), `sim/`, `windows/` and `injects/`. | S |
+| Piece | What it does | Effort | Status |
+|---|---|---|---|
+| Guard code (`sim/guard.py`, `sim/Guard.ps1`) | Copied into each implant at build time. Refuses to run on a host outside `10.0.0.0/16`, refuses any target that is not a range address on its allowlist and any path outside its folder, and exits when the stop flag exists. Reports what it did to Caldera, not to a log on the box. | S | **built** (`sim/`, contract in `sim/README.md`) |
+| `scripts/scenario-stop.sh` | Kill switch, run from the organizer's laptop. Writes the stop flag on every box through the bastion and pauses the Caldera timer. Implants check the flag every few seconds. `--resume` clears it. One flag per box: `/etc/range-implants/STOP` (Linux), `C:\ProgramData\range-implants\STOP` (Windows); Windows boxes have no SSH channel, so the script pauses the timer and prints the RDP instructions. | S | **built** |
+| Windows plants | Shipped in the Windows user data: `range-up.sh` exports the scenario name to Terraform (`TF_VAR_scenario_name`), `windows-accounts.tf` embeds `setups/acme/scenarios/<scenario>/windows/<box>.ps1` (gzip+base64, box = dc/fs/ws1/ws2), and `windows-box.ps1.tftpl` runs it at the end of setup as SYSTEM and deletes it afterwards (log: `C:\ProgramData\acmee\scenario-setup.log`). Timed actions run through Caldera's Windows agent. No new remote access to the Windows boxes is needed. | M | **built** (mechanism; per-scenario scripts pending) |
+| Scenario folder | `setups/acme/scenarios/NAME/` holds `scenario.env`, `apply.sh`, `verify.sh` (plants in place, all checks green), `ANSWERS.md`, `caldera/` (adversary and ability files, loaded by `caldera.sh`), `sim/`, `windows/` and `injects/`. | S | per scenario |
 
 Blue boxes keep internet access for packages and updates, so containment is in
 the implants themselves (see below), not in the network.
@@ -271,14 +271,18 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
 
 ### Shared pieces
 
-- [ ] **Guard module** (`sim/guard.py`, `sim/Guard.ps1`). Every sample calls it
+- [x] **Guard module** (`sim/guard.py`, `sim/Guard.ps1`). Every sample calls it
   first. It aborts unless the host's own IP is in `10.0.0.0/16`, rejects any
-  destination not on a hard-coded allowlist (`10.0.30.20` Caldera, `10.0.10.5`
-  DNS), rejects any path outside the sample's one working directory (symlinks
-  resolved and re-checked), and exits if the stop flag exists.
-- [ ] **Stop flag + `scripts/scenario-stop.sh`**. Writes the flag on every box
+  destination that is not a range IP literal on a hard-coded allowlist
+  (`10.0.30.20` Caldera, `10.0.10.5` DNS), rejects any path outside the
+  sample's one working directory (symlinks resolved and re-checked), and exits
+  if the stop flag exists.
+- [x] **Stop flag + `scripts/scenario-stop.sh`**. Writes the flag on every box
   over the bastion and pauses the Caldera timer; samples poll it every few
-  seconds and exit. `--resume` clears it.
+  seconds and exit. `--resume` clears it. One flag per box:
+  `/etc/range-implants/STOP` (Linux), `C:\ProgramData\range-implants\STOP`
+  (Windows); Windows has no SSH channel, so the script pauses the timer and
+  prints the RDP instructions.
 
 ### tier-9: CPU burner (`kworker-helper`)
 
@@ -318,14 +322,20 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
   collection step.
 - [ ] Build it.
 
-### tier-5: beacon (`mongod-metrics`, optional)
+### tier-5: beacon (`mongod-metrics`) - decided: NOT built, stock sandcat covers it
 
-- **What:** HTTP check-in to Caldera every 60 s with hostname and uptime;
-  downloads and runs nothing. Only used if stock sandcat is too easy to spot.
-- **Where:** `mongo`, as a systemd unit.
-- **How:** guard module, then a POST to `10.0.30.20:8888`; no command handling.
-- **Caldera:** registers as a basic contact; no profile change.
-- [ ] Decide whether it is needed, then build it.
+- **Decision (2026-12-04):** the base build already runs the stock sandcat
+  agent on `web`, `mail` and `mongo` (`splunkd.service`, user `splunk`,
+  documented in the answer key as a base-range finding Blue is expected to
+  find). Red's collection step on `mongo` therefore already works through the
+  existing agent with stock Collection abilities - no custom implant is needed
+  for the attack to run. A second, quieter beacon on the same box would only
+  duplicate the base-range discovery lesson while adding another live implant
+  to maintain and contain. The scenario's findables stay the web shell, the
+  DNS cron sender and the exfil queries in the dnsmasq log.
+- Consequence: `tier-5/scenario.env` lists `NEEDS="ENABLE_CALDERA ENABLE_BEACONS"`
+  so the agent is guaranteed present, and the `exfil-dns` ability runs through
+  the existing `splunkd` agent.
 
 ### tier-5: planted web shell
 
@@ -383,10 +393,16 @@ scenario adds files and a name.
 2. **Adversary profile.** A YAML adversary under `caldera/adversaries/` lists
    the ability ids in order (`Free Anvils`, `Paper Trail`, `Roadrunner`,
    `Phish Fry`). That ordered list is the attack chain.
-3. **Loading.** `provision/caldera.sh` copies the selected scenario's
-   `caldera/` into the Caldera stockpile plugin directory before the server
-   image starts, so the abilities and profiles are present at boot. (Today the
-   script runs stock profiles only; the one addition is this copy step.)
+3. **Loading.** `provision/caldera.sh` ships the selected scenario's
+   `caldera/` directory to the Caldera box (`provision-range.sh` tars it over
+   with the other provision files) and bind-mounts it into the stockpile
+   plugin data dir (`plugins/stockpile/data/{abilities,adversaries}/scenario/`)
+   at container start. Caldera scans those trees recursively at startup
+   (`data_svc` globs `<plugin data>/abilities/**/*.yml`), so the scenario's
+   abilities and profiles are present at boot with no image rebuild.
+   (Caldera 5.2.0 format: abilities use `platforms:` with `sh`/`psh`/`cmd`
+   executors and `technique.attack_id`; adversaries use `atomic_ordering`,
+   the format the stock "Discovery"/"Collection"/"Thief" packs use.)
 4. **Scheduling.** The systemd timer runs `caldera-attack.py --next`, which
    rotates through `CALDERA_ADVERSARIES` in `provision/range.env`. A scenario
    sets that list to its own profiles and sets the start delay to the grace
@@ -401,7 +417,8 @@ data) → write an ability that launches it → list that ability in an adversar
 profile → put the profile name in `CALDERA_ADVERSARIES` → the timer runs it
 after the grace period.
 
-- [ ] Add the `caldera/` copy step to `provision/caldera.sh`.
+- [x] Add the `caldera/` copy step to `provision/caldera.sh` (bind-mounted
+  stockpile dir, see "Loading" above).
 - [ ] Per scenario: abilities, an adversary profile, and the `CALDERA_ADVERSARIES`
   value in its `scenario.env`.
 
@@ -420,7 +437,7 @@ after the grace period.
 
 ## Build order
 
-1. Guard module and `scenario-stop.sh`.
+1. [x] Guard module and `scenario-stop.sh`.
 2. tier-9: the smallest sample; proves the guard, the stop flag and the Caldera
    ability/profile path end to end.
 3. tier-4: mostly configuration, plus the logic bomb.

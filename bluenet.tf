@@ -189,7 +189,7 @@ resource "aws_instance" "blue_windows_ad" {
 
   # Domain controller (the AMI already is one): resets the admin password and adds the company users.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "AD-Server", role = "dc", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["dc"]
+    hostname = "AD-Server", role = "dc", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["dc"], scenario_script = local.scen_ps1["dc"]
   })}\n</powershell>"
 
   tags = {
@@ -227,7 +227,7 @@ resource "aws_instance" "blue_windows_db" {
 
   # File server: SMB shares (Public, Finance, HR, Engineering). Log on the box: C:\range-setup.log.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-FS1", role = "fileserver", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["fs"]
+    hostname = "ACMEE-FS1", role = "fileserver", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["fs"], scenario_script = local.scen_ps1["fs"]
   })}\n</powershell>"
 
   tags = {
@@ -323,7 +323,7 @@ resource "aws_instance" "windows-server-1" {
   # Employee workstation: local accounts, RDP, share mapping, domain join and a task
   # that simulates daily use. Setup log on the box: C:\range-setup.log.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-WS1", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws1"]
+    hostname = "ACMEE-WS1", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws1"], scenario_script = local.scen_ps1["ws1"]
   })}\n</powershell>"
 
   tags = {
@@ -364,7 +364,7 @@ resource "aws_instance" "windows-server-2" {
   # Employee workstation: local accounts, RDP, share mapping, domain join and a task
   # that simulates daily use. Setup log on the box: C:\range-setup.log.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-WS2", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws2"]
+    hostname = "ACMEE-WS2", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws2"], scenario_script = local.scen_ps1["ws2"]
   })}\n</powershell>"
 
   tags = {
