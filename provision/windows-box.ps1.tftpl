@@ -1,0 +1,175 @@
+# Windows box setup, one template for all roles (workstation, fileserver, dc).
+# Runs once at first launch via EC2 user data. Log: C:\range-setup.log.
+# Everything here is for the ephemeral range.
+$ErrorActionPreference = 'Continue'
+$log = 'C:\range-setup.log'
+function Step($name, [scriptblock]$body) {
+  try { & $body; "$(Get-Date -Format s) ok   $name" | Add-Content $log }
+  catch { "$(Get-Date -Format s) FAIL $name : $_" | Add-Content $log }
+}
+$ws = '${hostname}'; $role = '${role}'; $sambaPw = '${samba_pw}'
+$domain = '${domain}'; $adDomain = '${ad_domain}'
+$cfg = @'
+${config}
+'@ | ConvertFrom-Json
+New-Item -ItemType Directory -Force C:\ProgramData\acmee | Out-Null
+# setup files can hold passwords: SYSTEM and local Administrators only
+icacls C:\ProgramData\acmee /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
+
+Step 'relax password policy' {
+  secedit /export /cfg C:\sec.cfg | Out-Null
+  (Get-Content C:\sec.cfg) -replace 'PasswordComplexity = 1','PasswordComplexity = 0' -replace 'MinimumPasswordLength = \d+','MinimumPasswordLength = 0' | Set-Content C:\sec.cfg
+  secedit /configure /db C:\sec.sdb /cfg C:\sec.cfg /areas SECURITYPOLICY | Out-Null
+}
+Step 'rdp and sharing firewall rules' {
+  Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
+  Enable-NetFirewallRule -DisplayGroup 'Remote Desktop'
+  Enable-NetFirewallRule -DisplayGroup 'File and Printer Sharing'
+}
+
+%{ if role == "dc" ~}
+# The AMI is already a domain controller. Reset the admin password and add the
+# company's users once Active Directory answers (retried every 3 minutes).
+Step 'domain users task' {
+  $dc = @'
+$ErrorActionPreference = 'Stop'
+$lg = 'C:\ProgramData\acmee\dc-users.log'
+try {
+  Import-Module ActiveDirectory
+  $d = Get-ADDomain
+  $cfg = Get-Content C:\ProgramData\acmee\dc-config.json -Raw | ConvertFrom-Json
+  Set-ADDefaultDomainPasswordPolicy -Identity $d.DNSRoot -ComplexityEnabled $false -MinPasswordLength 0 -LockoutThreshold 0
+  Set-ADAccountPassword Administrator -Reset -NewPassword (ConvertTo-SecureString $cfg.domain_admin_password -AsPlainText -Force)
+  Enable-ADAccount Administrator
+  if (-not (Get-ADOrganizationalUnit -Filter "Name -eq 'ACMEE'")) { New-ADOrganizationalUnit -Name ACMEE -Path $d.DistinguishedName }
+  $ou = "OU=ACMEE," + $d.DistinguishedName
+  foreach ($g in 'Finance','HR','Engineering') { if (-not (Get-ADGroup -Filter "Name -eq '$g'")) { New-ADGroup -Name $g -GroupScope Global -Path $ou } }
+  $groups = @{ aturing = 'Finance'; ghopper = 'HR'; dprice = 'Engineering' }
+  # member computers are pre-created with a one-time join password each
+  foreach ($c in $cfg.computers) {
+    $otp = ConvertTo-SecureString $c.otp -AsPlainText -Force
+    if (-not (Get-ADComputer -Filter "Name -eq '$($c.name)'")) { New-ADComputer -Name $c.name -SamAccountName ($c.name + '$') -AccountPassword $otp -Enabled $true }
+  }
+  foreach ($u in $cfg.domain_users) {
+    $pw = ConvertTo-SecureString $u.password -AsPlainText -Force
+    if (-not (Get-ADUser -Filter "SamAccountName -eq '$($u.user)'")) {
+      New-ADUser -Name $u.user -SamAccountName $u.user -UserPrincipalName ($u.user + '@' + $d.DNSRoot) -Path $ou -AccountPassword $pw -Enabled $true -PasswordNeverExpires $true
+    } else { Set-ADAccountPassword $u.user -Reset -NewPassword $pw }
+    if ($u.admin) { Add-ADGroupMember 'Domain Admins' $u.user }
+    if ($groups.ContainsKey($u.user)) { Add-ADGroupMember $groups[$u.user] $u.user }
+  }
+  # accounts baked into the AMI (Test1 and the like) would work on every member: disable them
+  $keep = @('Administrator','Guest','krbtgt') + @($cfg.domain_users | ForEach-Object { $_.user })
+  Get-ADUser -Filter 'Enabled -eq $true' | Where-Object { $keep -notcontains $_.SamAccountName } | ForEach-Object {
+    Disable-ADAccount $_; "$(Get-Date -Format s) disabled $($_.SamAccountName)" | Add-Content $lg }
+  "$(Get-Date -Format s) done" | Add-Content $lg
+  schtasks /delete /tn 'ACMEE domain users' /f | Out-Null
+  Remove-Item C:\ProgramData\acmee\dc-config.json, C:\ProgramData\acmee\dc-users.ps1 -Force
+} catch { "$(Get-Date -Format s) retry: $_" | Add-Content $lg; exit 1 }
+'@
+  Set-Content C:\ProgramData\acmee\dc-users.ps1 $dc
+  Set-Content C:\ProgramData\acmee\dc-config.json ($cfg | ConvertTo-Json -Depth 5)
+  schtasks /create /tn 'ACMEE domain users' /sc minute /mo 3 /ru SYSTEM /f /tr 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\acmee\dc-users.ps1' | Out-Null
+}
+%{ else ~}
+Step 'local accounts' {
+  foreach ($u in $cfg.users) {
+    if ($u.user -eq 'Administrator') { net user Administrator $u.password /active:yes | Out-Null; continue }
+    net user $u.user $u.password /add /y | Out-Null
+    if ($u.admin) { net localgroup Administrators $u.user /add | Out-Null }
+    else { net localgroup 'Remote Desktop Users' $u.user /add | Out-Null }
+  }
+}
+%{ endif ~}
+%{ if role == "fileserver" ~}
+Step 'file shares' {
+  foreach ($d in 'Public','Finance','HR','Engineering') { New-Item -ItemType Directory -Force "C:\Shares\$d" | Out-Null }
+  Set-Content 'C:\Shares\Public\holiday-schedule.txt' 'Offices close early on the 26th.'
+  Set-Content 'C:\Shares\Public\price-list-2026.txt' 'Anvils 49.95, Rocket Skates 299.00. See the catalog for the rest.'
+  Set-Content 'C:\Shares\Finance\q3-budget.txt' 'Q3 budget notes: rocket line over budget again. Refund reserve for the Cayote account raised to 40 percent.'
+  Set-Content 'C:\Shares\HR\onboarding-checklist.txt' 'Onboarding checklist: badge, laptop, safety video, first anvil.'
+  Set-Content 'C:\Shares\Engineering\test-reports.txt' 'Field failure reports, customer W. E. Cayote, entries 1 to 412. See case log for photos.'
+  New-SmbShare -Name Public -Path C:\Shares\Public -ReadAccess Everyone | Out-Null
+  New-SmbShare -Name Finance -Path C:\Shares\Finance -FullAccess Administrators | Out-Null
+  New-SmbShare -Name HR -Path C:\Shares\HR -FullAccess Administrators | Out-Null
+  New-SmbShare -Name Engineering -Path C:\Shares\Engineering -ChangeAccess 'Authenticated Users' | Out-Null
+}
+%{ endif ~}
+%{ if role == "workstation" ~}
+Step 'desktop shortcuts' {
+  $d = 'C:\Users\Public\Desktop'; New-Item -ItemType Directory -Force $d | Out-Null
+  Set-Content "$d\ACMEE Intranet.url" "[InternetShortcut]`r`nURL=http://web.$domain/intranet"
+  Set-Content "$d\ACMEE Webmail.url" "[InternetShortcut]`r`nURL=http://mail.$domain/roundcube/"
+  Set-Content "$d\ACMEE Website.url" "[InternetShortcut]`r`nURL=http://web.$domain/"
+}
+Step 'employee activity task' {
+  $script = @'
+$ws = $env:COMPUTERNAME
+$h = @{ 'User-Agent' = "Mozilla/5.0 (Windows NT 10.0; Win64) ACMEE-$ws" }
+$pages = '/','/products','/feedback','/support','/about','/careers','/intranet','/intranet/news','/intranet/directory'
+$lg = 'C:\ProgramData\acmee\activity.log'
+try { Invoke-WebRequest -UseBasicParsing -Headers $h -TimeoutSec 15 ("http://web.DOMAIN" + ($pages | Get-Random)) | Out-Null; "$(Get-Date -Format s) web ok" | Add-Content $lg } catch { "$(Get-Date -Format s) web FAIL $_" | Add-Content $lg }
+try { Invoke-WebRequest -UseBasicParsing -Headers $h -TimeoutSec 15 "http://mail.DOMAIN/roundcube/" | Out-Null } catch {}
+try {
+  net use \\samba.DOMAIN\shared_folder /user:sambauser PASSWORD | Out-Null
+  Add-Content "\\samba.DOMAIN\shared_folder\$ws-activity.log" "$(Get-Date -Format s) $ws opened the shared folder"
+} catch {}
+'@
+  Set-Content C:\ProgramData\acmee\activity.ps1 $script.Replace('DOMAIN', $domain).Replace('PASSWORD', $sambaPw)
+  schtasks /create /tn 'ACMEE employee activity' /sc minute /mo 5 /ru SYSTEM /f /tr 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\acmee\activity.ps1' | Out-Null
+}
+%{ endif ~}
+# The user data (this box's passwords) stays readable from the instance metadata
+# service for the life of the instance; nobody on the box needs it after setup.
+Step 'block instance metadata' {
+  New-NetFirewallRule -DisplayName 'Block instance metadata' -Direction Outbound -RemoteAddress 169.254.169.254 -Action Block | Out-Null
+}
+%{ if role != "dc" ~}
+Step 'join domain task' {
+  # Joins with this computer's one-time password (no domain credential on this
+  # box), then rotates the machine password, keeps Domain Admins out of the local
+  # Administrators group and lets only this box's own AD user in over RDP.
+  $j = @'
+$lg = 'C:\ProgramData\acmee\join.log'
+function L($m) { "$(Get-Date -Format s) $m" | Add-Content $lg }
+if ((Get-WmiObject Win32_ComputerSystem).PartOfDomain) {
+  # NetBIOS name of the domain (it is not derived from the DNS name)
+  $nb = (Get-WmiObject Win32_NTDomain | Where-Object { $_.DnsForestName -ieq 'ADDOMAIN' } | Select-Object -First 1).DomainName
+  if (-not $nb) { $nb = $env:USERDOMAIN }
+  $sid = { param($n) (New-Object System.Security.Principal.NTAccount($nb, $n)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
+  $out = nltest /sc_change_pwd:ADDOMAIN 2>&1; L "machine password change: $($out | Select-Object -Last 1)"
+  net localgroup Administrators "$nb\Domain Admins" /delete 2>&1 | Out-Null
+  foreach ($u in 'RDPUSERS'.Split(',')) { if ($u) { net localgroup 'Remote Desktop Users' "$nb\$u" /add 2>&1 | Out-Null } }
+  # every other domain user (and the domain Administrator) may not sign in here at all
+  $deny = @(foreach ($u in 'DENYUSERS'.Split(',')) { if ($u) { try { '*' + (& $sid $u) } catch { L "no SID for $u" } } })
+  if ($deny.Count) {
+    secedit /export /cfg C:\ProgramData\acmee\ur.cfg /areas USER_RIGHTS | Out-Null
+    $c = Get-Content C:\ProgramData\acmee\ur.cfg
+    foreach ($r in 'SeDenyNetworkLogonRight','SeDenyRemoteInteractiveLogonRight','SeDenyInteractiveLogonRight') {
+      $line = $c | Where-Object { $_ -like "$r *" }
+      $cur = if ($line) { ($line -split '=', 2)[1].Trim().Split(',') | Where-Object { $_ } } else { @() }
+      $new = "$r = " + ((@($cur) + $deny | Select-Object -Unique) -join ',')
+      if ($line) { $c = $c -replace [regex]::Escape($line), $new } else { $c = $c -replace '^\[Privilege Rights\]$', "[Privilege Rights]`r`n$new" }
+    }
+    Set-Content C:\ProgramData\acmee\ur.cfg $c -Encoding Unicode
+    secedit /configure /db C:\ProgramData\acmee\ur.sdb /cfg C:\ProgramData\acmee\ur.cfg /areas USER_RIGHTS | Out-Null
+    Remove-Item C:\ProgramData\acmee\ur.* -Force -ErrorAction SilentlyContinue
+  }
+  if ((net localgroup Administrators) -match 'Domain Admins') { L "Domain Admins still local admins, retrying"; exit 1 }
+  L "joined and locked down ($nb)"
+  schtasks /delete /tn 'ACMEE join domain' /f | Out-Null
+  Remove-Item $MyInvocation.MyCommand.Path -Force
+  exit 0
+}
+if (-not (Resolve-DnsName ADDOMAIN -ErrorAction SilentlyContinue)) { exit 1 }
+$c = New-Object System.Management.Automation.PSCredential -ArgumentList ([pscustomobject]@{ UserName = $null; Password = (ConvertTo-SecureString 'JOINOTP' -AsPlainText -Force)[0] })
+try { Add-Computer -DomainName ADDOMAIN -Options UnsecuredJoin,PasswordPass -Credential $c -Force -ErrorAction Stop; L 'joined' } catch { L "$_"; exit 1 }
+Restart-Computer -Force
+'@
+  Set-Content C:\ProgramData\acmee\join-domain.ps1 $j.Replace('ADDOMAIN', $adDomain).Replace('JOINOTP', $cfg.join_otp).Replace('RDPUSERS', ($cfg.rdp_users -join ',')).Replace('DENYUSERS', ($cfg.deny_users -join ','))
+  schtasks /create /tn 'ACMEE join domain' /sc minute /mo 5 /ru SYSTEM /f /tr 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\acmee\join-domain.ps1' | Out-Null
+}
+Step 'rename and restart' {
+  if ($env:COMPUTERNAME -ne $ws) { Rename-Computer -NewName $ws -Force; Restart-Computer -Force }
+}
+%{ endif ~}
