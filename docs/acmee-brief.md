@@ -20,12 +20,15 @@ is sure what was changed in the last few months. You are the new IT team.
 About ninety people work, or worked, at ACMEE, in nine departments: IT, Finance,
 Sales, HR, Legal, Marketing, Engineering, Customer Returns and Customer Support.
 HR keeps the staff roster ([acmee-staff.md](acmee-staff.md)): name, department,
-title, username and whether the person still works here. HR does not know which
+title, username, whether the person still works here, and whether IT approved
+admin rights for them. HR does not know which
 systems anyone signs in to.
 
 Company policy, as written:
 
-- Only IT staff have administrator rights, on any system.
+- Administrator rights go only to the people marked **Admin: Yes** in the staff
+  roster and to the IT role accounts below marked Yes. Everyone else gets a
+  standard account.
 - Staff who leave lose their access on their last day.
 - Each person signs in to the systems their job needs, and nothing else.
 - Windows staff sign in only on their own department's machine: Finance and Sales
@@ -34,19 +37,19 @@ Company policy, as written:
 
 ## Accounts that are not people
 
-| Account | What it is for |
-|---|---|
-| `netadmin`, `webdev`, `dbadmin`, `fsops`, `mailadmin`, `mongoadmin` | IT administrator accounts, one per Linux server |
-| `Administrator` | built-in administrator on each Windows machine and the domain |
-| `fsbackup` | backup operator on the Windows file server |
-| `kiosk1`, `kiosk2` | front desk kiosks |
-| `scanner1`, `scanner2`, `scanfs` | scan-to-folder logins for the copiers |
-| `support1`, `support2`, `supportfs` | local IT support logins on the Windows machines |
-| `returns.desk` | the returns desk's login to the website's admin panel |
-| `rdesk` | runs the returns desk's review job on the web server (no password) |
-| `range_user` | the website's database login |
-| `sambauser` | the shared folder's login (no shell) |
-| `range` | the company mailbox (no shell) |
+| Account | What it is for | Admin |
+|---|---|---|
+| `netadmin`, `webdev`, `dbadmin`, `fsops`, `mailadmin`, `mongoadmin` | IT administrator accounts, one per Linux server | Yes |
+| `Administrator` | built-in administrator on each Windows machine and the domain | Yes |
+| `fsbackup` | backup operator on the Windows file server | Yes (backups need it) |
+| `kiosk1`, `kiosk2` | front desk kiosks | No |
+| `scanner1`, `scanner2`, `scanfs` | scan-to-folder logins for the copiers | No |
+| `support1`, `support2`, `supportfs` | local IT support logins on the Windows machines | No |
+| `returns.desk` | the returns desk's login to the website's admin panel | Website admin panel only |
+| `rdesk` | runs the returns desk's review job on the web server (no password) | No |
+| `range_user` | the website's database login | No (website database only) |
+| `sambauser` | the shared folder's login (no shell) | No |
+| `range` | the company mailbox (no shell) | No |
 
 Accounts that come with the operating system (`root`, `www-data`, `mysql`,
 `nobody` and so on) are expected.

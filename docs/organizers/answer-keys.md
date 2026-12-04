@@ -98,7 +98,7 @@ These come with the base build, whatever scenario is chosen.
   accounts (3 AD, 3 Linux on web, mail, mongo). A Sales director is in Domain
   Admins; a returns clerk (web) and a newsletter editor (mail) are in `sudo`.
   Exact usernames: the `note` column of `setups/acme/users.csv`.
-- **Find:** compare accounts with the roster's Status and Department columns;
+- **Find:** compare accounts with the roster's Status and Admin columns;
   `getent group sudo wheel`; `Get-ADGroupMember 'Domain Admins'`.
 - **Neutralize:** disable (do not delete: HR may need their files) the former
   staff; remove the extra admin rights. Nothing scored depends on them.

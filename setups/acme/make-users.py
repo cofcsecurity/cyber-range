@@ -103,7 +103,8 @@ def employee(box, dept, title, admin=False, status="current", name=None, user=No
     if admin and dept != "IT":
         note += "; admin rights it should not have"
     rows.append([box, user, password(), "yes" if admin else "no", note])
-    staff.append([name, dept, title, user, status])
+    # approved admin: IT staff whose job is administration; planted extra admins are not approved
+    staff.append([name, dept, title, user, status, admin and dept == "IT"])
 
 
 # --- fixed accounts -----------------------------------------------------------
@@ -185,7 +186,11 @@ with open(os.path.join(ROOT, "docs", "acmee-staff.md"), "w") as f:
     f.write("# ACMEE staff roster\n\n"
             "From HR. Every person who has, or had, an account. HR does not track which\n"
             "systems people sign in to; IT is supposed to.\n\n"
-            "| Name | Department | Title | Username | Status |\n|---|---|---|---|---|\n")
-    for name, dept, title, user, status in staff:
-        f.write("| %s | %s | %s | `%s` | %s |\n" % (name, dept, title, user, status.capitalize()))
+            "**Admin** is what IT approved: Yes means administrator rights (sudo on\n"
+            "Linux, Domain Admins in the domain) on the systems the person's job needs.\n"
+            "No means a standard account only. Nobody who has left keeps any access.\n\n"
+            "| Name | Department | Title | Username | Status | Admin |\n|---|---|---|---|---|---|\n")
+    for name, dept, title, user, status, approved in staff:
+        f.write("| %s | %s | %s | `%s` | %s | %s |\n" % (name, dept, title, user, status.capitalize(),
+                                                      "Yes" if approved else "No"))
 print("%d accounts, %d people" % (len(rows), len(staff)))
