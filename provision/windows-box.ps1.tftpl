@@ -88,7 +88,7 @@ Step 'file shares' {
   Set-Content 'C:\Shares\Public\holiday-schedule.txt' 'Offices close early on the 26th.'
   Set-Content 'C:\Shares\Public\price-list-2026.txt' 'Anvils 49.95, Rocket Skates 299.00. See the catalog for the rest.'
   Set-Content 'C:\Shares\Finance\q3-budget.txt' 'Q3 budget notes: rocket line over budget again. Refund reserve for the Cayote account raised to 40 percent.'
-  Set-Content 'C:\Shares\HR\onboarding-checklist.txt' 'Onboarding checklist: badge, laptop, safety video, first anvil.'
+  Set-Content 'C:\Shares\HR\onboarding-checklist.txt' 'Onboarding checklist: badge, laptop, safety video, hard hat.'
   Set-Content 'C:\Shares\Engineering\test-reports.txt' 'Field failure reports, customer W. E. Cayote, entries 1 to 412. See case log for photos.'
   New-SmbShare -Name Public -Path C:\Shares\Public -ReadAccess Everyone | Out-Null
   New-SmbShare -Name Finance -Path C:\Shares\Finance -FullAccess Administrators | Out-Null

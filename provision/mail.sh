@@ -69,7 +69,7 @@ for n in 1 2 3 4 5; do
   case $n in
     1) S="Welcome to ACMEE"; B="Your mailbox is ready. Questions go to IT." ;;
     2) F="returns@$RANGE_DOMAIN"; S="Fwd: ninth letter from W. E. Cayote"
-       B="Another one from our favorite customer. Four pages this time, plus a drawing of the warehouse with an X on it. He wants a refund on the skates and the anvil, and he ordered the tornado kit in the same envelope. Legal has a copy. Please ship the order.";;
+       B="Letter nine from W. E. Cayote, attached. Four pages, plus a drawing of the warehouse with an X on it. He wants a refund on the skates and the anvil, and he ordered the tornado kit in the same envelope. Legal has a copy. Please ship the order.";;
     3) F="legal@$RANGE_DOMAIN"; S="RE: Cayote, case ACM-26-0533"
        B="Reminder that we are not responsible for cliffs, rocks, trains or birds. Reply with the disclaimer link and nothing else. Do not apologize in writing.";;
     4) S="Quarterly maintenance window"; B="Servers may restart Saturday 02:00-04:00." ;;
