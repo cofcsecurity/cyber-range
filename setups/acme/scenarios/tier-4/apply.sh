@@ -72,6 +72,10 @@ lockout_door() { # $1=ip $2=user $3=admin-username
     echo "splunk ALL=(svc-backup) NOPASSWD: $g disrupt passwd $admin"
     echo "splunk ALL=(svc-backup) NOPASSWD: $g disrupt deny-ssh $admin"
     echo "splunk ALL=(svc-backup) NOPASSWD: $g disrupt terminate-user $admin"
+    # Leaver Spreads collect door: the agent user may read exactly db.env
+    # through svc-backup (root-owned 600); close the account and the collect
+    # - and the mysql hop that needs it - fail.
+    echo "splunk ALL=(svc-backup) NOPASSWD: /bin/cat /opt/rangeweb/db.env"
     echo "svc-backup ALL=(root) NOPASSWD: $g disrupt passwd $admin"
     echo "svc-backup ALL=(root) NOPASSWD: $g disrupt deny-ssh $admin"
     echo "svc-backup ALL=(root) NOPASSWD: $g disrupt terminate-user $admin"
@@ -117,6 +121,19 @@ if off leaver-key; then
 else
   bx 10.0.10.10 ubuntu 'sudo install -d -m 700 -o webdev -g webdev ~webdev/.ssh'
   bx 10.0.10.10 ubuntu "sudo grep -qF '$PUBKEY' ~webdev/.ssh/authorized_keys 2>/dev/null || { grep -vF 'gearhart@laptop-2026' ~webdev/.ssh/authorized_keys > /tmp/ak.tmp 2>/dev/null; echo '$PUBKEY gearhart@laptop-2026' >> /tmp/ak.tmp; sudo install -m 600 -o webdev -g webdev /tmp/ak.tmp ~webdev/.ssh/authorized_keys; rm -f /tmp/ak.tmp; }"
+fi
+if off leaver-splunk-key; then
+  echo "  skipping leaver-splunk-key (PLANTS_OFF)"
+elif [ "${ENABLE_LATERAL:-0}" != 1 ]; then
+  echo "  skipping leaver-splunk-key (ENABLE_LATERAL=0: no Caldera move door)"
+else
+  # Leaver Spreads move door: the gearhart PRIVATE key in the agent user's
+  # (splunk) home on web, so the Move to Mail ability can ssh to mail as
+  # mailadmin and spawn a second agent there. Gated on ENABLE_LATERAL: with
+  # lateral movement off the key has no job and should not be on the box.
+  bx 10.0.10.10 ubuntu 'sudo install -d -m 700 -o splunk -g splunk ~splunk/.ssh'
+  COPYFILE_DISABLE=1 tar --no-xattrs -C setups/acme/scenarios/tier-4/red-packet -cf - gearhart_id_ed25519 | \
+    bxin 10.0.10.10 ubuntu 'tar -xf - -C /tmp && sudo install -m 600 -o splunk -g splunk /tmp/gearhart_id_ed25519 ~splunk/.ssh/id_ed25519 && rm -f /tmp/gearhart_id_ed25519'
 fi
 if off leaver-cron; then
   echo "  skipping leaver-cron (PLANTS_OFF)"

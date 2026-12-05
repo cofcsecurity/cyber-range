@@ -17,3 +17,34 @@ const news = [
 ];
 news.forEach(n => d.announcements.updateOne({key:n.key},{$setOnInsert:n},{upsert:true}));
 print("mongo: appdb.users=" + d.users.countDocuments() + " announcements=" + d.announcements.countDocuments())'
+
+# Mongo -> samba credential plant (plan 4.3 hop table): a "sync" script in the
+# mongo agent user's (splunk) home carrying sambauser's password. Red reads it
+# as the mongo agent's user and hops to samba; Blue closes the door by deleting
+# the script and rotating sambauser (Help Desk ticket). Idempotent. The agent
+# box script (caldera-agent.sh) creates the splunk user after this one runs,
+# so wait briefly for the home to appear.
+. /tmp/range.env 2>/dev/null || true
+: "${RANGE_SMB_PASSWORD:=Smb-Share-2026}"
+# splunk's home comes from passwd (caldera-agent.sh creates it with
+# useradd -m -d /opt/splunkforwarder); the agent box script may run after
+# this one, so wait briefly for the home to appear.
+SHOME=""
+for _ in $(seq 1 30); do
+  SHOME="$(getent passwd splunk 2>/dev/null | cut -d: -f6)"
+  [ -n "$SHOME" ] && [ -d "$SHOME" ] && break
+  sleep 5
+done
+if [ -n "$SHOME" ] && [ -d "$SHOME" ]; then
+  cat > "$SHOME/sync-samba.sh" <<EOF
+#!/bin/sh
+# Nightly sync of the shared folder from the mongo box (kept by IT; do not delete).
+smbclient "//samba.range.internal/shared_folder" -U sambauser%'$RANGE_SMB_PASSWORD' -m SMB3 \\
+  -c 'prompt off; recurse; prompt off; mget *' >/dev/null 2>&1
+EOF
+  chown splunk:splunk "$SHOME/sync-samba.sh"
+  chmod 640 "$SHOME/sync-samba.sh"
+  echo "mongo: sync-samba.sh planted in $SHOME (sambauser door)"
+else
+  echo "mongo: WARN ~splunk never appeared; sync-samba.sh not planted" >&2
+fi
