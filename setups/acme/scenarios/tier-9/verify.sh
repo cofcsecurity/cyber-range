@@ -3,7 +3,7 @@
 # web+mongo, the Caldera profile is loaded, and nothing scored broke.
 # Organizer runs this against a live range. It only reads; never modify it.
 set -uo pipefail
-REPO="$(cd "$(dirname "$0")/../../.." && pwd)"; cd "$REPO"
+REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"; cd "$REPO"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip 2>/dev/null)}"
 KH="$(mktemp)"; trap 'rm -f "$KH"' EXIT
