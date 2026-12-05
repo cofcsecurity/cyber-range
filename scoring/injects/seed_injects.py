@@ -54,9 +54,14 @@ def _parse_dt(value):
     return dt
 
 
-def seed_templates(catalog, event_start=None):
+def seed_templates(catalog, event_start=None, max_offset=None):
     """Create Template + RubricItem rows for each catalog entry not already
-    present (matched by title). Returns (created, skipped) counts."""
+    present (matched by title). Returns (created, skipped) counts.
+
+    max_offset (minutes): when set, entries whose start_offset_min falls past
+    it are not seeded -- a short practice never releases them, so seeding
+    them would leave rubric rows nobody can score (competition-mode plan 5A).
+    """
     created = 0
     skipped = 0
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -64,6 +69,11 @@ def seed_templates(catalog, event_start=None):
         title = t_def.get("title")
         if not title:
             print(f"warn: catalog entry {idx} has no 'title'; skipped", file=sys.stderr)
+            continue
+        offset = int(t_def.get("start_offset_min", 0))
+        if max_offset is not None and offset > max_offset:
+            print(f"note: inject '{title}' releases at T+{offset} min, past the "
+                  f"{max_offset} min practice length; not seeded", file=sys.stderr)
             continue
         if db.session.query(Template).filter(Template.title == title).first() is not None:
             skipped += 1
@@ -74,7 +84,7 @@ def seed_templates(catalog, event_start=None):
         base = event_start or now
         start = _parse_dt(t_def.get("start_time"))
         if start is None:
-            start = base + timedelta(minutes=int(t_def.get("start_offset_min", 0)))
+            start = base + timedelta(minutes=offset)
         end = _parse_dt(t_def.get("end_time"))
         if end is None:
             end = start + timedelta(minutes=int(t_def.get("duration_min", 720)))
@@ -132,6 +142,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Seed the injects portal with the range's graded-inject catalog.")
     parser.add_argument("catalog", nargs="?", default="/opt/injects/templates.json", help="Path to the catalog JSON.")
     parser.add_argument("--start", default=None, help="Event start (ISO 8601, UTC if no offset); inject offsets count from it. Default: now.")
+    parser.add_argument("--max-offset", type=int, default=None,
+                        help="Practice length in minutes: injects released after T+this are not seeded (event-start.sh passes PRACTICE_MIN).")
     args = parser.parse_args(argv)
 
     if not _MODELS_OK:
@@ -155,7 +167,7 @@ def main(argv=None):
 
     app = create_app()
     with app.app_context():
-        created, skipped = seed_templates(catalog, _parse_dt(args.start))
+        created, skipped = seed_templates(catalog, _parse_dt(args.start), args.max_offset)
         assigned = assign_injects()
 
     print(f"Seeded {created} inject template(s), skipped {skipped} existing; assigned {assigned} new team inject(s).", file=sys.stderr)
