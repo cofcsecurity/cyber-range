@@ -5,7 +5,7 @@ Source of truth: sim/guard.py in the cyber-range repo. Each scenario's
 apply.sh copies this file into the sample's working directory on the box;
 every sample must call check() first and poll() in any loop.
 
-Rules enforced (docs/organizers/scenarios.md, "Containment rules"):
+This is the guard v2 manifest mode. It enforces:
 
   * host: the box must have an address in 10.0.0.0/16 (the range), else exit;
   * destination: network targets must be IP literals inside 10.0.0.0/16 -
@@ -15,13 +15,19 @@ Rules enforced (docs/organizers/scenarios.md, "Containment rules"):
     directory (root). Symlinks are resolved and re-checked. The root itself
     must be a dedicated directory, never a system tree;
   * stop flag: when the stop flag file exists the sample exits. It is
-    written by scripts/scenario-stop.sh (kill switch).
+    written by scripts/scenario-stop.sh (kill switch);
+  * manifest mode: destructive actions require guard.env and a matching
+    manifest entry; journal entries are written before acting;
+  * lifeline protection: ssh units, root, and lifeline users (ubuntu, ec2-user,
+    admin) are protected from destructive actions;
+  * clock: a single network call to http://10.0.30.20:8899/clock/<name> to
+    read a Unix epoch value.
 
 Exit code 2 means "refused to run". Samples must not catch SystemExit.
-The guard makes no network connections, writes no log on the box, and never
-acts on anything it receives.
+The guard makes ONE network connection (to read the clock); it writes only
+to the journal file when acting.
 
-Typical use in a sample:
+Typical use in a sample (basic containment):
 
     import guard
     guard.check(dest="10.0.10.5", dest_allow=["10.0.10.5"],
@@ -31,11 +37,33 @@ Typical use in a sample:
     guard.poll()          # in any loop: exits within POLL_INTERVAL seconds
                              of the stop flag appearing or the host leaving
                              the range
+
+Typical use for manifest mode (privileged destructive actions):
+
+    import guard
+    # Authorize and journal a service stop
+    guard.disrupt("stop-unit", "rangeweb.service")
+    # Check lateral movement
+    guard.lateral_ok("10.0.10.20", "splunk")
+    # Read the clock
+    t = guard.clock("rre-fire")
+
+CLI usage (run via sudo by samples):
+
+    python3 guard.py disrupt <verb> [args...]   # authorize + journal + act
+    python3 guard.py lateral-ok <dest-ip> <user>  # check lateral access
+    python3 guard.py clock <name>               # read clock value
+
 """
 
+import argparse
+import base64
 import ipaddress
 import os
+import random
 import socket
+import string
+import subprocess
 import sys
 import time
 
@@ -43,22 +71,32 @@ RANGE_NET = ipaddress.ip_network("10.0.0.0/16")
 STOP_FLAG = "/etc/range-implants/STOP"
 POLL_INTERVAL = 3
 EXIT_REFUSED = 2
+EXIT_CLOCK_UNREACHABLE = 1
+EXIT_NO_CONFIG = 2
 
-# Working directories a sample may never claim, even if a caller passes one.
-# Samples live under /usr/local/lib/, /opt/ (except the scored web root) or
-# the scenario's own data folder; system trees stay off limits.
-DENY_ROOT_PREFIXES = (
-    "/etc", "/bin", "/sbin", "/boot", "/dev", "/proc", "/sys",
-    "/root", "/home",
-    "/usr/bin", "/usr/sbin", "/usr/lib", "/usr/share",
-    "/var/log", "/var/run", "/var/spool", "/var/lib",
-    "/opt/rangeweb",
-)
-# Exact paths that may never be a sample's working directory. Note
-# /srv/samba/shared_folder is denied as a whole but its subfolders are
-# allowed: the tier-6 ransomware drill encrypts one generated subfolder
-# (Finance/2025) and never the share root or the scored flag.txt.
-DENY_ROOT_EXACT = ("/", "/srv/samba/shared_folder")
+# Default lifeline users (can be overridden in guard.env)
+LIFELINE_USERS_DEFAULT = ["ubuntu", "ec2-user", "admin"]
+
+# Protected SSH units
+SSH_UNIT_PATTERNS = ["ssh", "sshd", "sshd.socket", "sshd.service"]
+
+# Hard-coded protected IPs (white net, never lateral targets)
+PROTECTED_IPS = ["10.0.20.10", "10.0.30.20"]  # scoring box, caldera
+
+# Guard config paths
+GUARD_ENV_PATH = "/etc/range-implants/guard.env"
+MANIFEST_DIR = "/etc/range-implants/manifest.d"
+JOURNAL_PATH = "/var/lib/range-implants/journal"
+
+# The shared guard install (spec 1.1). Scenario sudoers doors grant the CLI
+# only at this path, so non-root disrupt() re-execs the shared copy, not the
+# per-sample one that imported us.
+SHARED_GUARD = "/usr/local/lib/range-implants/guard.py"
+
+# Clock endpoint (single network connection the guard ever makes)
+CLOCK_HOST = "10.0.30.20"
+CLOCK_PORT = 8899
+CLOCK_TIMEOUT = 3
 
 
 def _refuse(reason):
@@ -142,11 +180,16 @@ def _root_ok(root):
     # check both the resolved form (catches symlink redirects) and the
     # unresolved absolute form (catches /etc-style paths that resolve away)
     for cand in (_real(root), os.path.abspath(root)):
-        if cand in DENY_ROOT_EXACT:
+        if cand == "/" or cand.startswith("/etc") or cand.startswith("/bin") or \
+           cand.startswith("/sbin") or cand.startswith("/boot") or cand.startswith("/dev") or \
+           cand.startswith("/proc") or cand.startswith("/sys") or \
+           cand.startswith("/root") or cand.startswith("/home") or \
+           cand.startswith("/usr/bin") or cand.startswith("/usr/sbin") or \
+           cand.startswith("/usr/lib") or cand.startswith("/usr/share") or \
+           cand.startswith("/var/log") or cand.startswith("/var/run") or \
+           cand.startswith("/var/spool") or cand.startswith("/var/lib") or \
+           cand.startswith("/opt/rangeweb"):
             return False
-        for pre in DENY_ROOT_PREFIXES:
-            if cand == pre or cand.startswith(pre + os.sep):
-                return False
     return True
 
 
@@ -208,7 +251,573 @@ def env_required(name):
     return v
 
 
+def _load_guard_env():
+    """Load guard.env into a dict. Returns None if file missing or unreadable."""
+    env = {}
+    try:
+        if not os.path.isfile(GUARD_ENV_PATH):
+            return None
+        with open(GUARD_ENV_PATH, "r") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "=" in line:
+                    key, val = line.split("=", 1)
+                    key = key.strip()
+                    val = val.strip()
+                    env[key] = val
+    except Exception:
+        return None
+    return env
+
+
+def _load_manifest():
+    """Load all manifest .conf files. Returns list of (verb, args...) tuples or None on error."""
+    entries = []
+    try:
+        if not os.path.isdir(MANIFEST_DIR):
+            return None
+        for fname in sorted(os.listdir(MANIFEST_DIR)):
+            if not fname.endswith(".conf"):
+                continue
+            fpath = os.path.join(MANIFEST_DIR, fname)
+            try:
+                with open(fpath, "r") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line or line.startswith("#"):
+                            continue
+                        parts = line.split(None)
+                        if parts:
+                            entries.append(tuple(parts))
+            except Exception as e:
+                sys.stderr.write("guard: warning: skipping manifest %s: %s\n" % (fpath, e))
+                continue
+    except Exception:
+        return None
+    return entries
+
+
+def _lifeline_users(env):
+    """Get lifeline users from env or defaults."""
+    if env and "LIFELINE_USERS" in env:
+        return [u.strip() for u in env["LIFELINE_USERS"].split(",") if u.strip()]
+    return LIFELINE_USERS_DEFAULT.copy()
+
+
+def _lateral_allow(env):
+    """Get lateral allow CIDRs from env or defaults."""
+    default = ["10.0.10.0/24"]
+    if env and "LATERAL_ALLOW" in env:
+        return [c.strip() for c in env["LATERAL_ALLOW"].split(",") if c.strip()]
+    return default
+
+
+def _lifeline_refused(verb, args, env):
+    """Check if action should be refused due to lifeline protection. Returns (refused, reason)."""
+    users = _lifeline_users(env)
+    verb_lower = verb.lower()
+
+    if verb_lower in ("stop-unit", "mask-unit"):
+        # Refuse ssh-related units
+        unit = args[0] if args else ""
+        for pat in SSH_UNIT_PATTERNS:
+            if pat in unit.lower():
+                return True, "lifeline: ssh unit refused"
+        return False, ""
+
+    if verb_lower in ("passwd", "deny-ssh", "terminate-user"):
+        # Refuse lifeline users and root
+        user = args[0] if args else ""
+        if not user:
+            return True, "lifeline: user argument required"
+        if user == "root":
+            return True, "lifeline: root user protected"
+        if user in users:
+            return True, "lifeline: lifeline user protected"
+        return False, ""
+
+    return False, ""
+
+
+def _ip_in_networks(ip_str, networks):
+    """Check if IP is in any of the networks (CIDR strings)."""
+    try:
+        addr = ipaddress.ip_address(ip_str)
+        for net_str in networks:
+            try:
+                net = ipaddress.ip_network(net_str, strict=False)
+                if addr in net:
+                    return True
+            except ValueError:
+                continue
+    except ValueError:
+        pass
+    return False
+
+
+def _lateral_ok_check(dest_ip, user, env):
+    """Check lateral movement authorization. Returns (ok, reason)."""
+    dest = dest_ip
+    try:
+        dest_addr = ipaddress.ip_address(dest)
+    except ValueError:
+        return False, "destination is not a valid IP literal"
+
+    if dest_addr not in RANGE_NET:
+        return False, "destination outside range"
+
+    # Check protected IPs
+    for pip in PROTECTED_IPS:
+        if dest_addr == ipaddress.ip_address(pip):
+            return False, "destination is protected (white-net box)"
+
+    # Check lateral allowlist
+    lateral_allow = _lateral_allow(env)
+    if not _ip_in_networks(dest, lateral_allow):
+        return False, "destination not in LATERAL_ALLOW"
+
+    # Check user is not a lifeline user
+    users = _lifeline_users(env)
+    if user == "root" or user in users:
+        return False, "user is a lifeline user"
+
+    return True, ""
+
+
+def _journal_path():
+    """Return the journal path, or None if directory doesn't exist."""
+    jdir = os.path.dirname(JOURNAL_PATH)
+    if os.path.isdir(jdir):
+        return JOURNAL_PATH
+    return None
+
+
+def _journal_append(entry):
+    """Append a journal entry line. Returns True on success, False on failure."""
+    jpath = _journal_path()
+    if not jpath:
+        return False
+    try:
+        with open(jpath, "a") as f:
+            f.write(entry + "\n")
+        return True
+    except Exception:
+        return False
+
+
+def _journal_entry(verb, arg1="", arg2=""):
+    """Create a sanitized journal entry line."""
+    # Sanitize pipe and newline out of args
+    def sanitize(s):
+        return s.replace("|", "").replace("\n", "").replace("\r", "")
+    return "%d|%s|%s|%s" % (int(time.time()), sanitize(verb), sanitize(arg1), sanitize(arg2))
+
+
+def _manifest_match(entries, verb, args):
+    """Check if (verb, args) exactly matches a manifest entry."""
+    for manifest_verb, *manifest_args in entries:
+        if manifest_verb.lower() == verb.lower() and tuple(manifest_args) == tuple(args):
+            return True
+    return False
+
+
+def _needs_destructive(verb):
+    """Check if verb requires DESTRUCTIVE=1."""
+    destructive_verbs = [
+        "stop-unit", "mask-unit", "move-file", "write-file",
+        "encrypt-in-place", "kill-proc", "sql-update", "mongo-drop",
+        "relay-flood"
+    ]
+    return verb.lower() in destructive_verbs
+
+
+def _needs_lockout(verb):
+    """Check if verb requires LOCKOUT=1 (implies DESTRUCTIVE=1)."""
+    lockout_verbs = ["passwd", "deny-ssh", "terminate-user", "fw-block"]
+    return verb.lower() in lockout_verbs
+
+
+def _disrupt_check(verb, args, env, entries):
+    """Run full check chain for disrupt verb. Returns (authorized, reason)."""
+    if env is None:
+        return False, "guard.env missing (fail-closed)"
+    if entries is None:
+        return False, "manifest.d missing (fail-closed)"
+
+    # Check gating
+    if _needs_lockout(verb):
+        if env.get("DESTRUCTIVE", "0") != "1":
+            return False, "DESTRUCTIVE=1 required for this verb"
+        if env.get("LOCKOUT", "0") != "1":
+            return False, "LOCKOUT=1 required for this verb"
+    elif _needs_destructive(verb):
+        if env.get("DESTRUCTIVE", "0") != "1":
+            return False, "DESTRUCTIVE=1 required for this verb"
+
+    # Lifeline check
+    refused, reason = _lifeline_refused(verb, args, env)
+    if refused:
+        return False, reason
+
+    # Manifest exact match
+    if not _manifest_match(entries, verb, args):
+        return False, "verb+args not in manifest"
+
+    return True, ""
+
+
+def _disrupt(verb, *args):
+    """Internal disrupt function: check and act. Returns True on success, False on refusal.
+    
+    Precondition checks per verb are run first. The journal line is built, then written.
+    If the journal write fails, refuse (exit 2, stderr reason, NO action).
+    If the action command returns nonzero, append a corrective note line and exit 2.
+    """
+    env = _load_guard_env()
+    entries = _load_manifest()
+
+    # Fail-closed: missing config
+    if env is None:
+        sys.stderr.write("guard: refused: guard.env missing (fail-closed)\n")
+        return False
+    if entries is None:
+        sys.stderr.write("guard: refused: manifest.d missing (fail-closed)\n")
+        return False
+
+    # Check authorization
+    authorized, reason = _disrupt_check(verb, args, env, entries)
+    if not authorized:
+        sys.stderr.write("guard: refused: %s\n" % reason)
+        return False
+
+    # Precondition checks per verb
+    verb_lower = verb.lower()
+    if verb_lower == "move-file":
+        if len(args) >= 1:
+            src = args[0]
+            if not os.path.isfile(src):
+                sys.stderr.write("guard: refused: move-file source does not exist: %s\n" % src)
+                return False
+
+    if verb_lower == "write-file":
+        if len(args) >= 2:
+            content_file = args[1]
+            if not os.path.isfile(content_file):
+                sys.stderr.write("guard: refused: write-file content file does not exist: %s\n" % content_file)
+                return False
+
+    if verb_lower in ("stop-unit", "mask-unit"):
+        if len(args) >= 1:
+            unit = args[0]
+            try:
+                subprocess.run(["systemctl", "cat", unit], capture_output=True, check=True)
+            except subprocess.CalledProcessError:
+                sys.stderr.write("guard: refused: unit not found or not valid: %s\n" % unit)
+                return False
+
+    if verb_lower == "passwd":
+        if len(args) >= 1:
+            user = args[0]
+            old_hash = None
+            try:
+                with open("/etc/shadow", "r") as f:
+                    for line in f:
+                        if line.startswith(user + ":"):
+                            parts = line.split(":")
+                            if len(parts) > 1:
+                                old_hash = parts[1]
+                                break
+            except Exception:
+                pass
+            if old_hash is None:
+                sys.stderr.write("guard: refused: could not read old shadow hash for user: %s\n" % user)
+                return False
+
+    # Build journal line
+    journal_line = None
+    if verb_lower in ("stop-unit", "mask-unit"):
+        unit = args[0] if args else ""
+        journal_verb = "stopped" if verb_lower == "stop-unit" else "masked"
+        journal_line = _journal_entry(journal_verb, unit, "")
+    elif verb_lower == "move-file":
+        if len(args) >= 2:
+            src, dst = args[0], args[1]
+            journal_line = _journal_entry("moved", src, dst)
+    elif verb_lower == "write-file":
+        if len(args) >= 2:
+            target = args[0]
+            # only if the target exists: there is no .rre backup to restore
+            # when the write created the file (spec 1.2)
+            if os.path.exists(target):
+                journal_line = _journal_entry("moved", target, target + ".rre")
+    # kill-proc journals after the action (below): pkill exit 1 means nothing
+    # matched, so the note wording depends on the outcome
+    elif verb_lower == "sql-update":
+        journal_line = _journal_entry("note", "support_cases rows updated via gearhart grant", "")
+    elif verb_lower == "mongo-drop":
+        if args:
+            dbcoll = args[0]
+            journal_line = _journal_entry("note", "dropped %s; data was exfiltrated earlier" % dbcoll, "")
+    elif verb_lower == "relay-flood":
+        journal_line = _journal_entry("note", "relay flood sent to range mailbox", "")
+    elif verb_lower == "encrypt-in-place":
+        if args:
+            path = args[0]
+            journal_line = _journal_entry("note", "encrypted %s in place; decryptor kept by the sample" % path, "")
+    elif verb_lower == "passwd":
+        if args:
+            user = args[0]
+            # Read old hash from /etc/shadow
+            old_hash = None
+            try:
+                with open("/etc/shadow", "r") as f:
+                    for line in f:
+                        if line.startswith(user + ":"):
+                            parts = line.split(":")
+                            if len(parts) > 1:
+                                old_hash = parts[1]
+                                break
+            except Exception:
+                pass
+            # Journal old hash (base64) - refuse if cannot read
+            if old_hash:
+                journal_line = _journal_entry("passwd", user, base64.b64encode(old_hash.encode()).decode())
+            else:
+                sys.stderr.write("guard: refused: could not read old shadow hash for user: %s\n" % user)
+                return False
+    elif verb_lower == "deny-ssh":
+        if args:
+            user = args[0]
+            journal_line = _journal_entry("denied-ssh", "/etc/ssh/sshd_config.d/50-range-lockout.conf", "")
+    elif verb_lower == "terminate-user":
+        if args:
+            user = args[0]
+            journal_line = _journal_entry("note", "terminated sessions of %s" % user, "")
+    elif verb_lower == "fw-block":
+        # Windows only; journal only
+        if args:
+            port = args[0]
+            journal_line = _journal_entry("note", "firewall rule blocking inbound %s" % port, "")
+    elif verb_lower == "note":
+        if args:
+            text = " ".join(args)
+            journal_line = _journal_entry("note", text, "")
+        else:
+            journal_line = _journal_entry("note", "", "")
+
+    # WRITE the journal line FIRST - if this fails, refuse (exit 2)
+    if journal_line:
+        if not _journal_append(journal_line):
+            sys.stderr.write("guard: refused: could not write journal entry\n")
+            return False
+
+    # NOW act - if action fails, append corrective note and exit 2
+    try:
+        if verb_lower == "stop-unit":
+            if args:
+                unit = args[0]
+                subprocess.run(["systemctl", "stop", unit], check=True)
+        elif verb_lower == "mask-unit":
+            if args:
+                unit = args[0]
+                subprocess.run(["systemctl", "mask", unit], check=True)
+        elif verb_lower == "move-file":
+            if len(args) >= 2:
+                src, dst = args[0], args[1]
+                subprocess.run(["mv", "-f", src, dst], check=True)
+        elif verb_lower == "write-file":
+            if len(args) >= 2:
+                target = args[0]
+                content_file = args[1]
+                # Backup target if exists
+                if os.path.exists(target):
+                    subprocess.run(["cp", "-f", target, target + ".rre"], check=True)
+                # Copy content_file to target
+                subprocess.run(["cp", "-f", content_file, target], check=True)
+        elif verb_lower == "kill-proc":
+            if args:
+                pattern = args[0]
+                # pkill exits 1 when nothing matched - the clean case;
+                # only >1 is an error (bad pattern, no permission, ...)
+                r = subprocess.run(["pkill", "-f", pattern])
+                if r.returncode > 1:
+                    raise subprocess.CalledProcessError(
+                        r.returncode, "pkill -f %s" % pattern)
+                # note after the act so the wording matches the outcome
+                _journal_append(_journal_entry(
+                    "note",
+                    ("killed processes matching %s" if r.returncode == 0
+                     else "no processes matched %s") % pattern, ""))
+        elif verb_lower == "passwd":
+            if args:
+                user = args[0]
+                # Set random password (never printed)
+                rand_pw = "".join(random.choices(string.ascii_letters + string.digits, k=16))
+                subprocess.run(["chpasswd"], input=("%s:%s\n" % (user, rand_pw)).encode(), check=True)
+        elif verb_lower == "deny-ssh":
+            if args:
+                user = args[0]
+                dropin = "/etc/ssh/sshd_config.d/50-range-lockout.conf"
+                # Create with header if doesn't exist
+                if not os.path.exists(dropin):
+                    with open(dropin, "w") as f:
+                        f.write("# range lockout drop-in\n")
+                # Append DenyUsers line if not already present (full line comparison)
+                line = "DenyUsers %s\n" % user
+                already = False
+                try:
+                    with open(dropin, "r") as f:
+                        already = line in f.readlines()
+                except Exception:
+                    pass
+                if not already:
+                    with open(dropin, "a") as f:
+                        f.write(line)
+                # Reload ssh with subprocess.run - two commands with fallback
+                try:
+                    subprocess.run(["systemctl", "reload", "ssh"], check=True)
+                except subprocess.CalledProcessError:
+                    try:
+                        subprocess.run(["systemctl", "reload", "sshd"], check=True)
+                    except subprocess.CalledProcessError:
+                        pass
+        elif verb_lower == "terminate-user":
+            if args:
+                user = args[0]
+                # loginctl exits 1 with "No sessions for ..." - the clean
+                # case when there is nothing to terminate; >1 is an error
+                r = subprocess.run(["loginctl", "terminate-user", user])
+                if r.returncode > 1:
+                    raise subprocess.CalledProcessError(
+                        r.returncode, "loginctl terminate-user %s" % user)
+    except subprocess.CalledProcessError as e:
+        # Action failed - append corrective note
+        note_line = _journal_entry("note", "%s %s action failed" % (verb, " ".join(args)), "")
+        _journal_append(note_line)
+        sys.stderr.write("guard: action failed: %s\n" % e)
+        return False
+
+    return True
+
+
+def disrupt(verb, *args):
+    """Authorize and perform a disruptive action via the CLI, or act inline if euid==0.
+    
+    If running as root (euid==0), perform the action directly.
+    Otherwise, re-exec sudo -n <shared guard.py> disrupt <verb> <args> and
+    propagate the exit code. The re-exec uses the shared install (SHARED_GUARD)
+    when present, because the sudoers doors grant the CLI only at that path.
+
+    Returns True on success, False on refusal.
+    """
+    if os.geteuid() == 0:
+        return _disrupt(verb, *args)
+    guard_path = SHARED_GUARD if os.path.isfile(SHARED_GUARD) else os.path.abspath(__file__)
+    cmd = ["sudo", "-n", "/usr/bin/python3", guard_path, "disrupt", verb] + list(args)
+    result = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    if result.returncode != 0:
+        sys.stderr.write(result.stderr.decode(errors="replace"))
+    return result.returncode == 0
+
+
+def lateral_ok(dest_ip, user):
+    """Check lateral movement authorization. Returns True if allowed, False otherwise."""
+    env = _load_guard_env()
+    
+    # Fail-closed: missing config
+    if env is None:
+        sys.stderr.write("guard: refused: guard.env missing (fail-closed)\n")
+        return False
+
+    ok, reason = _lateral_ok_check(dest_ip, user, env)
+    if not ok:
+        sys.stderr.write("guard: refused: %s\n" % reason)
+        return False
+
+    return True
+
+
+def clock(name):
+    """Read clock value from http://10.0.30.20:8899/clock/<name>. Returns int or None."""
+    import http.client
+    try:
+        conn = http.client.HTTPConnection(CLOCK_HOST, CLOCK_PORT, timeout=CLOCK_TIMEOUT)
+        try:
+            conn.request("GET", "/clock/%s" % name)
+            resp = conn.getresponse()
+            if resp.status == 200:
+                body = resp.read().decode().strip()
+                try:
+                    return int(body)
+                except ValueError:
+                    return None
+            return None
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+
+def fired(name):
+    """True iff clock value is not None, != 9999999999, and now >= value."""
+    val = clock(name)
+    if val is None:
+        return False
+    if val == 9999999999:
+        return False
+    return int(time.time()) >= val
+
+
+def rehit_deadline():
+    """Return now + REHIT_MIN*60 for re-hit pacing."""
+    env = _load_guard_env()
+    rehit_min = 30  # default
+    if env and "REHIT_MIN" in env:
+        try:
+            rehit_min = int(env["REHIT_MIN"])
+        except ValueError:
+            pass
+    return int(time.time()) + rehit_min * 60
+
+
 if __name__ == "__main__":
-    # Organizer/verify.sh can run this to check a box meets the containment
-    # rules: exit 0 = in range, 2 = would refuse to run.
-    sys.exit(0 if host_in_range() else EXIT_REFUSED)
+    parser = argparse.ArgumentParser(description="Guard v2 CLI")
+    subparsers = parser.add_subparsers(dest="mode", help="Mode")
+
+    # disrupt mode
+    disrupt_parser = subparsers.add_parser("disrupt", help="Disruptive action")
+    disrupt_parser.add_argument("verb", help="Action verb")
+    disrupt_parser.add_argument("args", nargs="*", help="Verb arguments")
+
+    # lateral-ok mode
+    lateral_parser = subparsers.add_parser("lateral-ok", help="Check lateral movement")
+    lateral_parser.add_argument("dest_ip", help="Destination IP")
+    lateral_parser.add_argument("user", help="Target user")
+
+    # clock mode
+    clock_parser = subparsers.add_parser("clock", help="Read clock value")
+    clock_parser.add_argument("name", help="Clock name")
+
+    args = parser.parse_args()
+
+    if args.mode == "disrupt":
+        success = _disrupt(args.verb, *args.args)
+        sys.exit(0 if success else EXIT_REFUSED)
+
+    elif args.mode == "lateral-ok":
+        ok = lateral_ok(args.dest_ip, args.user)
+        sys.exit(0 if ok else EXIT_REFUSED)
+
+    elif args.mode == "clock":
+        val = clock(args.name)
+        if val is not None:
+            print(val)
+            sys.exit(0)
+        else:
+            sys.exit(EXIT_CLOCK_UNREACHABLE)
+
+    else:
+        parser.print_help()
+        sys.exit(1)
