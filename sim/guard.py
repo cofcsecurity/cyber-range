@@ -74,8 +74,10 @@ EXIT_REFUSED = 2
 EXIT_CLOCK_UNREACHABLE = 1
 EXIT_NO_CONFIG = 2
 
-# Default lifeline users (can be overridden in guard.env)
-LIFELINE_USERS_DEFAULT = ["ubuntu", "ec2-user", "admin"]
+# Default lifeline users (can be overridden in guard.env). `gold` is the
+# out-of-band management/recovery account (same name on every box); the others
+# are the AMI provisioning defaults. None may be locked out by a hit.
+LIFELINE_USERS_DEFAULT = ["ubuntu", "ec2-user", "admin", "gold"]
 
 # Protected SSH units
 SSH_UNIT_PATTERNS = ["ssh", "sshd", "sshd.socket", "sshd.service"]

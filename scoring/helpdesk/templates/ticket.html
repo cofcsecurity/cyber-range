@@ -5,6 +5,7 @@
 <div class="card">
   <p><b>Type:</b> {{ t.category }} &nbsp; <b>From:</b> {{ t.requester }} &nbsp; <b>Opened:</b> {{ t.created }}</p>
   {% if t.category == 'scoring-credential' %}<p><b>Service:</b> <code>{{ t.service }}</code> &nbsp; <b>Account:</b> <code>{{ t.acct_user }}</code> &nbsp; <b>New password:</b> {{ '••••••••' if t.new_password else 'not stored' }}</p>{% endif %}
+  {% if t.category == 'access-recovery' %}<p><b>Box:</b> <code>{{ t.service }}</code> &nbsp; <b>Account:</b> <code>{{ t.acct_user }}</code>{% if t.status == 'open' %} &nbsp; <span class="muted">recovery runs automatically once the delay expires; the new password comes back below</span>{% endif %}</p>{% endif %}
   <p>{{ t.body }}</p>
   {% if t.resolution or t.handler %}<hr><p><b>Handled by:</b> {{ t.handler or '-' }}<br>{{ t.resolution }}</p>{% endif %}
 </div>
