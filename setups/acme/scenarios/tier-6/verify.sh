@@ -11,9 +11,9 @@ OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
 PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=no -o LogLevel=ERROR -W %h:%p ubuntu@$BASTION"
 bx() { local ip=$1 u=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$u@$ip" "$@" 2>/dev/null; }
 FAIL=0
-chk()   { local label=$1 ip=$2 u=$3 cmd; out="$(bx "$ip" "$u" "$cmd" | tr -d '\r' | head -1)";
+chk()   { local label=$1 ip=$2 u=$3 cmd=$4 out="$(bx "$ip" "$u" "$cmd" | tr -d '\r' | head -1)";
           if [ "$out" = YES ]; then echo "  ok   $label"; else echo "  FAIL $label (got: ${out:-<empty>})"; FAIL=1; fi; }
-chkre() { local label=$1 ip=$2 u=$3 cmd re; out="$(bx "$ip" "$u" "$cmd" || true)";
+chkre() { local label=$1 ip=$2 u=$3 cmd=$4 re=$5 out="$(bx "$ip" "$u" "$cmd" || true)";
           if printf '%s' "$out" | grep -qE "$re"; then echo "  ok   $label"; else echo "  FAIL $label"; FAIL=1; fi; }
 
 echo "--- samba ---"

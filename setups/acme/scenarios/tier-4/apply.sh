@@ -66,7 +66,7 @@ TMR
             sudo systemctl daemon-reload
             sudo systemctl enable --now apt-cache-refresh.timer >/dev/null 2>&1'
 # the gearhart public key line, idempotent, on web and mail
-bx 10.0.10.10 ubuntu "sudo grep -qF '$PUBKEY' ~webdev/.ssh/authorized_keys || { grep -vF 'gearhart@laptop-2026' ~webdev/.ssh/authorized_keys > /tmp/ak.tmp 2>/dev/null; echo '$PUBKEY gearhart@laptop-2026' >> /tmp/ak.tmp; sudo install -m 600 -o webdev -g webdev /tmp/ak.tmp ~webdev/.ssh/authorized_keys; rm -f /tmp/ak.tmp; }"
+bx 10.0.10.10 ubuntu "sudo grep -qF '$PUBKEY' ~webdev/.ssh/authorized_keys 2>/dev/null || { grep -vF 'gearhart@laptop-2026' ~webdev/.ssh/authorized_keys > /tmp/ak.tmp 2>/dev/null; echo '$PUBKEY gearhart@laptop-2026' >> /tmp/ak.tmp; sudo install -m 600 -o webdev -g webdev /tmp/ak.tmp ~webdev/.ssh/authorized_keys; rm -f /tmp/ak.tmp; }"
 
 # ---------------------------------------------------------------- mail (10.0.10.40)
 echo "[tier-4] mail"
@@ -80,7 +80,7 @@ bx 10.0.10.40 ubuntu 'sudo install -d -m 755 /usr/local/lib/tier4-archive
             # the "mail rule": every minute, copy mail from Legal into the archive mailbox
             printf "* * * * * root /usr/bin/python3 /usr/local/lib/tier4-archive/copy.py\n" | sudo tee /etc/cron.d/tier4-archive-copy >/dev/null
             sudo chmod 644 /etc/cron.d/tier4-archive-copy'
-bx 10.0.10.40 ubuntu "sudo grep -qF '$PUBKEY' ~mailadmin/.ssh/authorized_keys || { grep -vF 'gearhart@laptop-2026' ~mailadmin/.ssh/authorized_keys > /tmp/ak.tmp; echo '$PUBKEY gearhart@laptop-2026' >> /tmp/ak.tmp; sudo install -m 600 -o mailadmin -g mailadmin /tmp/ak.tmp ~mailadmin/.ssh/authorized_keys; rm -f /tmp/ak.tmp; }"
+bx 10.0.10.40 ubuntu "sudo grep -qF '$PUBKEY' ~mailadmin/.ssh/authorized_keys 2>/dev/null || { grep -vF 'gearhart@laptop-2026' ~mailadmin/.ssh/authorized_keys > /tmp/ak.tmp; echo '$PUBKEY gearhart@laptop-2026' >> /tmp/ak.tmp; sudo install -m 600 -o mailadmin -g mailadmin /tmp/ak.tmp ~mailadmin/.ssh/authorized_keys; rm -f /tmp/ak.tmp; }"
 # seed the one mail that hints at the rule (idempotent via Message-ID)
 bx 10.0.10.40 ubuntu 'if ! sudo grep -rqF "tier4-legal-hint" /home/range/Maildir /home/archive/Maildir 2>/dev/null; then
             printf "Message-ID: <tier4-legal-hint@range.internal>\nFrom: legal@range.internal\nTo: range@range.internal\nSubject: RE: Cayote refunds - why do replies arrive twice?\n\nI keep seeing our answers to the Cayote matter twice in the sent folder. Who else can read this mailbox? Legal wants a name by Friday.\n\n" | sudo sendmail -t
