@@ -1,0 +1,27 @@
+---
+- id: 8a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+  name: Request Kerberos ticket for svc-sql
+  description: Requests a Kerberos TGT for svc-sql service account using Rubeus or similar tool
+  tactic: credential-access
+  technique:
+    attack_id: T1208
+    name: "Kerberoasting"
+  platforms:
+    linux:
+      sh:
+        command: |
+          # This ability is meant to be run on a box with AD tools or Kali
+          # The actual ticket request happens from a Windows box or with kerbrute/rubeus
+          echo "Requesting Kerberos ticket for svc-sql@range.internal"
+          echo "Use: Get-UserSPN -Identity svc-sql or setspn -L svc-sql"
+          echo "Then use rubeus or similar to request TGT"
+          echo "Wordlist available at: /opt/caldera/red-packet/wordlist.txt"
+    windows:
+      powershell:
+        command: |
+          # Kerberoast via PowerShell (requires RSAT)
+          Import-Module ActiveDirectory
+          $spns = Get-ADUser -Filter {ServicePrincipalName -like "*"} -Property ServicePrincipalName
+          $spns | Select-Object Name,ServicePrincipalName
+          Write-Host "Use: Get-ADUser svc-sql -Properties ServicePrincipalNames"
+  timeout: 60
