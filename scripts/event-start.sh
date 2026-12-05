@@ -24,6 +24,11 @@ export AWS_PAGER=""
 SETUP="${RANGE_SETUP:-acme}"
 RANGE_SCENARIOS="${RANGE_SCENARIOS:-${RANGE_SCENARIO:-baseline}}"
 GRACE_MIN="${GRACE_MIN:-10}"
+# Practice length in minutes (written by range-select.sh). 0 = unlimited:
+# every runsheet row is armed and every inject seeded. When set, rows past
+# T+PRACTICE_MIN are pruned -- a short practice never reaches them -- and
+# injects released after it are not seeded (competition-mode plan 5A).
+PRACTICE_MIN="${PRACTICE_MIN:-0}"
 NEVER=9999999999
 CALDERA_IP=10.0.30.20
 
@@ -94,10 +99,15 @@ is_selected_plant() { # ref -> 0 if it belongs to a selected, not-off scenario
 }
 
 if [ -n "$RSFILE" ] && [ -f "$RSFILE" ]; then
-  armed=0; skipped=0
+  armed=0; skipped=0; pruned=0
   while IFS='|' read -r tmin kind ref note; do
     case "$tmin" in ''|'#'*) continue;; esac
     tmin="$(echo "$tmin" | xargs)"; kind="$(echo "$kind" | xargs)"; ref="$(echo "$ref" | xargs)"
+    if [ "$PRACTICE_MIN" -gt 0 ] 2>/dev/null && [ "$tmin" -gt "$PRACTICE_MIN" ] 2>/dev/null; then
+      printf "  pruned  %-22s T+%-4s (%s kind, past the %s min practice length)\n" "$ref" "$tmin" "$kind" "$PRACTICE_MIN"
+      pruned=$((pruned+1))
+      continue
+    fi
     case "$kind" in trigger|hit) ;; *) continue;; esac
     if is_selected_plant "$ref"; then
       write_clock "$ref" "$(( T0 + tmin * 60 ))"; armed=$((armed+1))
@@ -107,7 +117,7 @@ if [ -n "$RSFILE" ] && [ -f "$RSFILE" ]; then
       printf "  disarmed %-21s (not a selected/enabled plant)\n" "$ref"
     fi
   done < "$RSFILE"
-  echo "clock: $armed armed, $skipped disarmed"
+  echo "clock: $armed armed, $skipped disarmed, $pruned pruned"
 fi
 
 # re-base inject release times on T0 (idempotent seed skips already-seeded titles;
@@ -115,6 +125,6 @@ fi
 T0_ISO="$(date -u -r "$T0" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u -d "@$T0" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null)"
 if [ -x scoring/injects/seed-injects.sh ] && [ -n "$T0_ISO" ]; then
   echo "re-basing injects on T0 ($T0_ISO)"
-  INJECT_START="$T0_ISO" scoring/injects/seed-injects.sh 2>&1 | sed 's/^/  /' || echo "  (inject re-base skipped; see scoring/injects/README.md)"
+  INJECT_START="$T0_ISO" PRACTICE_MIN="${PRACTICE_MIN:-0}" scoring/injects/seed-injects.sh 2>&1 | sed 's/^/  /' || echo "  (inject re-base skipped; see scoring/injects/README.md)"
 fi
 echo "done. Caldera adversary rotation still arms on its own grace timer (scripts/caldera-attack.sh status)."

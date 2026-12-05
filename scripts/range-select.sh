@@ -8,6 +8,7 @@
 #   range-select.sh --last          reuse the previous selection without asking
 #   range-select.sh --setup S --scenario C --set ENABLE_VPN=off --yes
 #   range-select.sh --grace 30      minutes after the build before scheduled attacks start
+#   range-select.sh --practice 60   practice length in minutes (prunes the runsheet past it)
 #   range-select.sh --web-vulns sqli,xss   override the scenario's web plugins (or "none")
 #   range-select.sh --list          show setups, scenarios, options, presets
 set -uo pipefail
@@ -17,7 +18,7 @@ SEL="$REPO/.range-selection.env"
 REG="$REPO/scripts/range-options.tsv"
 SREG="$REPO/scripts/range-settings.tsv"   # values that are not on/off
 
-MODE=tui; PRESET=""; LAST=0; YES=0; SETS=(); SETUP_ARG=""; SCEN_ARG=""; SCENS_ARG=""; LIST=0; WEBV_ARG=""; WEB_VULNS=""; GRACE_ARG=""; VALS=(); PLANTS_ARG=()
+MODE=tui; PRESET=""; LAST=0; YES=0; SETS=(); SETUP_ARG=""; SCEN_ARG=""; SCENS_ARG=""; LIST=0; WEBV_ARG=""; WEB_VULNS=""; GRACE_ARG=""; PRACTICE_ARG=""; VALS=(); PLANTS_ARG=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --gui) MODE=gui;; --tui) MODE=tui;; --yes|-y) YES=1;; --last) LAST=1;; --list) LIST=1;;
@@ -28,6 +29,7 @@ while [ $# -gt 0 ]; do
     --plants) PLANTS_ARG+=("$2"); shift;;                # per-plant: --plants tier-4:-leaver-bomb,-leaver-fs-hit
     --web-vulns) WEBV_ARG="$2"; shift;;
     --grace) GRACE_ARG="$2"; shift;;
+    --practice) PRACTICE_ARG="$2"; shift;;
     -h|--help) sed -n 2,12p "$0"; exit 0;;
     *) echo "unknown option: $1" >&2; exit 2;;
   esac; shift
@@ -73,7 +75,7 @@ if [ "$LIST" = 1 ]; then
 fi
 
 # defaults, then previous selection (if --last or interactive), then preset, then flags
-RANGE_SETUP=acme; RANGE_SCENARIO=baseline; RANGE_SCENARIOS=""; GRACE_MIN=10; PLANTS_OFF=""; CALDERA_ADVERSARIES=""
+RANGE_SETUP=acme; RANGE_SCENARIO=baseline; RANGE_SCENARIOS=""; GRACE_MIN=10; GRACE_TYPED=0; PRACTICE_MIN=120; PLANTS_OFF=""; CALDERA_ADVERSARIES=""
 for k in $(opt_keys); do eval "$k=$(opt_field "$k" 2)"; done
 for k in $(set_keys); do eval "$k=\"\$(set_field "$k" 2)\""; done
 [ -f "$SEL" ] && { [ "$LAST" = 1 ] || [ -z "$PRESET$SETUP_ARG" ]; } && . "$SEL"
@@ -88,7 +90,8 @@ fi
 [ -z "$RANGE_SCENARIOS" ] && RANGE_SCENARIOS="$RANGE_SCENARIO"
 RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"   # the first is the "primary" for consumers that still expect one
 [ -n "$WEBV_ARG" ] && WEB_VULNS="$WEBV_ARG"
-[ -n "$GRACE_ARG" ] && GRACE_MIN="$GRACE_ARG"
+[ -n "$GRACE_ARG" ] && { GRACE_MIN="$GRACE_ARG"; GRACE_TYPED=1; }
+[ -n "$PRACTICE_ARG" ] && PRACTICE_MIN="$PRACTICE_ARG"
 for kv in ${SETS[@]+"${SETS[@]}"}; do k="${kv%%=*}"; v="${kv#*=}"; k=$(echo "$k" | tr a-z A-Z)
   [ "$k" = GRACE ] && { GRACE_MIN="$v"; continue; }
   case "$k" in ENABLE_*) ;; *) k="ENABLE_$k";; esac
@@ -129,6 +132,7 @@ pick_tui() {
     i=0; for k in $(opt_keys); do i=$((i+1)); printf "  %d) [%s] %s - %s\n" "$i" "$([ "$(getv "$k")" = 1 ] && echo x || echo ' ')" "$(opt_field "$k" 3)" "$(opt_field "$k" 4)"; done
     echo "Settings:"
     echo "  Grace period: ${GRACE_MIN} min   (g)"
+    echo "  Practice length: ${PRACTICE_MIN} min   (t)"
     for k in $(set_keys); do printf "     %-18s %s\n" "$k" "$(getv "$k")"; done
     echo "  s) setup   c) scenarios   w) web extras   v) a setting   x) plants in a scenario   p) preset   b) BUILD   q) quit"
     read -r -p "> " a || exit 1
@@ -138,7 +142,8 @@ pick_tui() {
       c) echo "Scenarios: $(scenarios "$RANGE_SETUP" | tr '\n' ' ')"; echo "(space-separated list to stack, e.g. tier-4 tier-6)"; read -r -p "scenarios: " c
          ok=1; for one in $c; do [ -f "$REPO/setups/$RANGE_SETUP/scenarios/$one/scenario.env" ] || { echo "  no such scenario: $one" >&2; ok=0; }; done
          [ "$ok" = 1 ] && [ -n "$c" ] && { RANGE_SCENARIOS="$c"; RANGE_SCENARIO="${c%% *}"; enforce; }; ;;
-      g) read -r -p "grace period in minutes: " GRACE_MIN;;
+      g) read -r -p "grace period in minutes: " GRACE_MIN; GRACE_TYPED=1;;
+      t) read -r -p "practice length in minutes (60 / 120 / 435 / custom): " PRACTICE_MIN;;
       v) echo "Settings: $(set_keys | tr '\n' ' ')"; read -r -p "setting name: " sk; set_keys | grep -qx "$sk" || { echo "  unknown" >&2; continue; }
          echo "  allowed: $(set_field "$sk" 4)"; read -r -p "value: " sv
          if set_valid "$sk" "$sv"; then eval "$sk=\"\$sv\""; else echo "  bad value" >&2; fi; ;;
@@ -165,7 +170,9 @@ pick_gui() {
   sel=$(osascript -e "choose from list {${list%,}} with title \"Cyber Range\" with prompt \"Options (cmd-click to toggle)\" default items {${defaults%,}} with multiple selections allowed and empty selection allowed") || exit 1
   [ "$sel" = false ] && exit 1
   g=$(osascript -e "text returned of (display dialog \"Grace period in minutes before scheduled attacks start\" default answer \"$GRACE_MIN\" with title \"Cyber Range\")") || exit 1
-  GRACE_MIN="$g"
+  GRACE_MIN="$g"; GRACE_TYPED=1
+  p=$(osascript -e "text returned of (display dialog \"Practice length in minutes (60, 120, 435 for a full day, or custom)\" default answer \"$PRACTICE_MIN\" with title \"Cyber Range\")") || exit 1
+  PRACTICE_MIN="$p"
   for k in $(opt_keys); do l="$(opt_field "$k" 3)"; case ", $sel, " in *", $l, "*) eval "$k=1";; *) eval "$k=0";; esac; done
   # re-hit interval only matters when re-hits are on; ask for it then
   if [ "$(getv ENABLE_REHITS)" = 1 ]; then
@@ -190,6 +197,28 @@ case "$WEB_VULNS" in *[!a-z0-9_,]*) echo "web plugin list: names separated by co
 for c in $RANGE_SCENARIOS; do
   [ -f "$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env" ] || { echo "unknown scenario '$c' for $RANGE_SETUP" >&2; exit 2; }
 done
+# practice length (what the team gets to practise; prunes the runsheet past it)
+case "$PRACTICE_MIN" in ""|*[!0-9]*|0) echo "practice length must be a whole number of minutes (60 / 120 / 435 for a full day, or custom)" >&2; exit 2;; esac
+# per-scenario grace suggestion and time limit: the suggestion is the maximum
+# GRACE_REC_MIN of the selected scenarios, the limit the minimum TIME_LIMIT_MIN
+REC_GRACE=""; LIMIT_MIN=""
+for c in $RANGE_SCENARIOS; do
+  se="$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env"
+  g="$(meta "$se" GRACE_REC_MIN)"; l="$(meta "$se" TIME_LIMIT_MIN)"
+  case "$g" in ''|*[!0-9]*) ;; *) { [ -z "$REC_GRACE" ] || [ "$g" -gt "$REC_GRACE" ]; } && REC_GRACE="$g";; esac
+  case "$l" in ''|*[!0-9]*) ;; *) { [ -z "$LIMIT_MIN" ] || [ "$l" -lt "$LIMIT_MIN" ]; } && LIMIT_MIN="$l";; esac
+done
+if [ "$(getv ENABLE_ATTACKS)" = 1 ] && [ "$GRACE_TYPED" = 0 ] && [ -n "$REC_GRACE" ] && [ "$REC_GRACE" -gt "$GRACE_MIN" ]; then
+  echo "note: applying the scenarios' suggested grace period: ${GRACE_MIN} -> ${REC_GRACE} min (override with --grace or the menu)"
+  GRACE_MIN="$REC_GRACE"
+fi
+if [ -n "$LIMIT_MIN" ]; then
+  if [ "$GRACE_MIN" -gt "$LIMIT_MIN" ]; then
+    echo "grace period ${GRACE_MIN} min is longer than the selected scenario's time limit (${LIMIT_MIN} min): scheduled attacks would never start inside the event" >&2
+    exit 2
+  fi
+  [ "$GRACE_MIN" -eq "$LIMIT_MIN" ] && echo "warning: grace period equals the time limit (${LIMIT_MIN} min) -- no attacks will occur during the event"
+fi
 # union the selected scenarios' Caldera adversaries, in order, de-duplicated
 CADV_UNION=""
 for c in $RANGE_SCENARIOS; do
@@ -219,7 +248,7 @@ fi
   echo "RANGE_SETUP=$RANGE_SETUP"
   echo "RANGE_SCENARIO=$RANGE_SCENARIO"
   echo "RANGE_SCENARIOS=\"$RANGE_SCENARIOS\""
-  echo "WEB_VULNS=$WEB_VULNS"; echo "GRACE_MIN=$GRACE_MIN"
+  echo "WEB_VULNS=$WEB_VULNS"; echo "GRACE_MIN=$GRACE_MIN"; echo "PRACTICE_MIN=$PRACTICE_MIN"
   echo "PLANTS_OFF=\"$PLANTS_OFF\""
   echo "CALDERA_ADVERSARIES=\"$CALDERA_ADVERSARIES\""
   for k in $(opt_keys); do echo "$k=$(getv "$k")"; done
@@ -227,6 +256,7 @@ fi
 } > "$SEL"
 echo "Selection: setup=$RANGE_SETUP scenarios=\"$RANGE_SCENARIOS\""
 printf "  %-24s %s\n" "Grace period" "${GRACE_MIN} min"
+printf "  %-24s %s\n" "Practice length" "${PRACTICE_MIN} min"
 printf "  %-24s %s\n" "Web extras" "$([ -n "$WEB_VULNS" ] && echo custom || echo "scenario default")"
 [ -n "$PLANTS_OFF" ] && printf "  %-24s %s\n" "Plants off" "$PLANTS_OFF"
 for k in $(opt_keys); do printf "  %-24s %s\n" "$(opt_field "$k" 3)" "$([ "$(getv "$k")" = 1 ] && echo on || echo off)"; done
