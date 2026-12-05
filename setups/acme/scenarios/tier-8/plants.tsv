@@ -1,0 +1,8 @@
+# id|kind|label|default|boxes|needs
+phish-relay|plant|postfix mynetworks widened (open relay, no external delivery)|1|mail|
+phish-seeds|plant|spoofed legal@ phishing mail in three mailboxes|1|mail|
+phish-payload|plant|settlement.ps1 staged on the web box|1|web|
+phish-task|plant|ws1 activity task that opens the attachment (trigger phish-click)|1|ws1|
+phish-lockout-ws1|hit|aturing changes local Administrator pw, blocks 3389|1|ws1|ENABLE_LOCKOUT
+phish-ws2|hit|ws2 lockout via the credential note on ws1|1|ws2|ENABLE_LOCKOUT
+phish-relay-flood|hit|flood the range mailbox through the relay (IMAP times out)|1|mail|ENABLE_DESTRUCTIVE

@@ -1,0 +1,21 @@
+# t_plus_min|kind|ref|note   -- times are minutes after T0 (event-start.sh). Rows for
+# scenarios not selected, or plants switched off, are skipped. kind: caldera|trigger|hit|inject|note
+0|note|handover|All green. Asset list (slightly wrong) in the brief.
+15|caldera|Discovery|quiet recon, no hits
+15|inject|Network Inventory|
+30|trigger|phish-click|tier-8: aturing opens the attachment
+45|inject|Account Review|
+60|hit|phish-lockout-ws1|tier-8: ws1 lockout if aturing is still a local admin
+60|inject|tier-4/leaver-access-review|
+75|caldera|Paper Trail|tier-5 collection
+90|trigger|rre-fire|tier-6: ransomware arms
+100|inject|tier-6/ceo-brief|
+120|hit|leaver-bomb|tier-4: bomb stops rangeweb, moves db.env
+120|hit|leaver-lockout|tier-4: IT admin lockout on web and mail
+135|caldera|Free Anvils|tier-9 rival kill
+150|inject|tier-8/phish-report|
+160|hit|paper-trail-wipe|tier-5: mongo collection wiped, intranet defaced
+180|inject|Initial Compromise Report|
+210|caldera|Collection|
+240|inject|tier-5/timeline|
+315|inject|Incident Report|

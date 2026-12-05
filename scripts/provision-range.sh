@@ -15,6 +15,13 @@ cd "$REPO_DIR"
 export AWS_PAGER=""
 # run by hand: use the saved build choice, so the scenario's web plugins and options stay as built
 if [ -z "${RANGE_SCENARIO:-}" ] && [ -f .range-selection.env ]; then set -a; . ./.range-selection.env; set +a; fi
+# one scenario or a stacked list are the same thing here: a list of one keeps old builds working
+RANGE_SCENARIOS="${RANGE_SCENARIOS:-${RANGE_SCENARIO:-baseline}}"
+RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"
+# plant toggles and red-behaviour switches reach each scenario's apply.sh through the environment
+export RANGE_SETUP RANGE_SCENARIO RANGE_SCENARIOS PLANTS_OFF
+export ENABLE_DESTRUCTIVE ENABLE_LOCKOUT ENABLE_RECOVERY ENABLE_WIN_LIFELINE ENABLE_LATERAL ENABLE_REHITS
+export REHIT_MIN RECOVERY_DELAY_MIN RECOVERY_COST SPREAD CLOCK_START RUNSHEET
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }
@@ -25,16 +32,29 @@ box() { local ip=$1 user=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROX
 # direct (not via the bastion) when the target is the bastion itself
 boxin() { local ip=$1 user=$2; shift 2; ssh "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$user@$ip" "$@"; }
 
-# web plugins: --web-vulns override from the selection, else the scenario default
-SCEN_FILE="setups/${RANGE_SETUP:-acme}/scenarios/${RANGE_SCENARIO:-baseline}/scenario.env"
-if [ -n "${WEB_VULNS:-}" ]; then WEBV="$WEB_VULNS"; elif [ -f "$SCEN_FILE" ]; then WEBV="$(. "$SCEN_FILE"; echo "${WEB_VULNS:-}")"; else WEBV=""; fi
+# web plugins: --web-vulns override from the selection, else the union of every
+# selected scenario's default set (de-duplicated, order preserved)
+if [ -n "${WEB_VULNS:-}" ]; then WEBV="$WEB_VULNS"; else
+  WEBV=""
+  for SC in $RANGE_SCENARIOS; do
+    f="setups/${RANGE_SETUP:-acme}/scenarios/$SC/scenario.env"; [ -f "$f" ] || continue
+    for v in $(. "$f"; echo "${WEB_VULNS:-}" | tr ',' ' '); do
+      case ",$WEBV," in *",$v,"*) ;; *) WEBV="${WEBV:+$WEBV,}$v";; esac
+    done
+  done
+fi
 [ -z "$WEBV" ] && WEBV=none
-# Caldera adversaries: the scenario's own profiles (scenario.env), else empty
-# and provision/caldera.sh keeps the range.env default. Passed to the caldera
-# box as SCENARIO_ADVERSARIES (range.env is sourced after the environment, so
-# it cannot carry the override itself).
-CADV=""
-if [ -n "${CALDERA_ADVERSARIES:-}" ]; then CADV="$CALDERA_ADVERSARIES"; elif [ -f "$SCEN_FILE" ]; then CADV="$(. "$SCEN_FILE"; echo "${CALDERA_ADVERSARIES:-}")"; fi
+# Caldera adversaries: the selection's union (range-select.sh), else the union
+# of every selected scenario's own profiles. Passed to the caldera box as
+# SCENARIO_ADVERSARIES (range.env is sourced after the environment).
+CADV="${CALDERA_ADVERSARIES:-}"
+if [ -z "$CADV" ]; then
+  for SC in $RANGE_SCENARIOS; do
+    f="setups/${RANGE_SETUP:-acme}/scenarios/$SC/scenario.env"; [ -f "$f" ] || continue
+    a="$(. "$f"; echo "${CALDERA_ADVERSARIES:-}")"
+    oldIFS=$IFS; IFS=','; for one in $a; do one="$(echo "$one" | xargs)"; [ -n "$one" ] && case ",$CADV," in *",$one,"*) ;; *) CADV="${CADV:+$CADV,}$one";; esac; done; IFS=$oldIFS
+  done
+fi
 
 # order matters: dns first (others re-pick it), mysql before web
 PLAN=(
@@ -82,8 +102,12 @@ for row in "${PLAN[@]}"; do
   COPYFILE_DISABLE=1 tar --no-xattrs -C provision $EXCL --exclude='*.tftpl' --exclude='__pycache__' -cf - . | boxin "$ip" "$user" 'umask 077; rm -rf /tmp/provision && mkdir /tmp/provision && tar -xf - -C /tmp/provision && cp /tmp/provision/range.env /tmp/range.env' >/dev/null
   # the Caldera box also gets the selected scenario's abilities/adversaries
   # (provision/caldera.sh turns them into a bind-mounted stockpile dir)
-  if [ "$name" = caldera ] && [ -d "setups/${RANGE_SETUP:-acme}/scenarios/${RANGE_SCENARIO:-baseline}/caldera" ]; then
-    COPYFILE_DISABLE=1 tar --no-xattrs -C "setups/${RANGE_SETUP:-acme}/scenarios/${RANGE_SCENARIO:-baseline}/caldera" -cf - . | boxin "$ip" "$user" 'rm -rf /tmp/scenario-caldera && mkdir -p /tmp/scenario-caldera && tar -xf - -C /tmp/scenario-caldera' >/dev/null
+  if [ "$name" = caldera ]; then
+    boxin "$ip" "$user" 'rm -rf /tmp/scenario-caldera && mkdir -p /tmp/scenario-caldera' >/dev/null
+    for SC in $RANGE_SCENARIOS; do
+      cdir="setups/${RANGE_SETUP:-acme}/scenarios/$SC/caldera"; [ -d "$cdir" ] || continue
+      COPYFILE_DISABLE=1 tar --no-xattrs -C "$cdir" -cf - . | boxin "$ip" "$user" 'tar -xf - -C /tmp/scenario-caldera' >/dev/null
+    done
   fi
   script="$name"; USERS_BOX=""; USERS_B64=""
   case "$name" in agents-*) script=caldera-agent;; so-*) script=so-client;; users-*) script=users; USERS_BOX="${name#users-}"
@@ -99,7 +123,15 @@ for row in "${PLAN[@]}"; do
   [ "${PIPESTATUS[0]}" -eq 0 ] || FAIL=1
   box "$ip" "$user" "sudo rm -rf /tmp/provision /tmp/range.env /tmp/scenario-caldera" 2>/dev/null
 done
-# scenario hook: plant the selected scenario's weaknesses (setups/<setup>/scenarios/<name>/apply.sh)
-HOOK="setups/${RANGE_SETUP:-acme}/scenarios/${RANGE_SCENARIO:-baseline}/apply.sh"
-if [ -x "$HOOK" ] && [ -z "${*:-}" ]; then echo "[provision] scenario ${RANGE_SCENARIO}..."; "$HOOK" || FAIL=1; fi
+# scenario hooks: plant every selected scenario's weaknesses, in order
+# (setups/<setup>/scenarios/<name>/apply.sh). Each inherits the red-behaviour
+# switches and PLANTS_OFF from the environment exported above.
+if [ -z "${*:-}" ]; then
+  for SC in $RANGE_SCENARIOS; do
+    HOOK="setups/${RANGE_SETUP:-acme}/scenarios/$SC/apply.sh"
+    [ -x "$HOOK" ] || continue
+    echo "[provision] scenario ${SC}..."
+    RANGE_SCENARIO="$SC" "$HOOK" || FAIL=1
+  done
+fi
 exit $FAIL

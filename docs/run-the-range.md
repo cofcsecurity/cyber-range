@@ -71,6 +71,11 @@ The summary is also on your clipboard. Logs are in
    checks can take 15 minutes to turn green.
 3. If you turned Caldera on: `scripts/caldera-attack.sh list` should show three
    agents.
+4. **Competition mode** (a stacked, destructive build, e.g. `--preset
+   competition-day`): run `scripts/event-verify.sh` — it runs every selected
+   scenario's verify, then the stack checks (duplicate Caldera ids, Windows
+   user-data size, triggers disarmed). All green and no FAIL before players
+   arrive. See `docs/organizers/competition-mode-plan.md`.
 
 ## 4. Hand it to the players
 
@@ -88,6 +93,12 @@ It prints the announcement (also on your clipboard) and writes
 If the VPN is on, give each teammate one file from `vpn-configs/` (client1.conf,
 client2.conf, ...). Never give the same file to two people.
 
+**Competition mode:** set T0 at the moment of handover with
+`scripts/event-start.sh`. Timed plants stay disarmed until then, so the build
+time and the handover time don't matter; it arms the trigger clock and re-bases
+the inject release times on T0. `scripts/event-start.sh --show` prints the
+schedule as wall-clock times.
+
 ## 5. During the event
 
 | Task | Command or place |
@@ -97,6 +108,9 @@ client2.conf, ...). Never give the same file to two people.
 | Caldera status | `scripts/caldera-attack.sh status` |
 | Run an attack now | `scripts/caldera-attack.sh run Discovery` |
 | Pause or resume attacks | `scripts/caldera-attack.sh pause` / `resume` |
+| Stop all planted implants (kill switch) | `scripts/scenario-stop.sh` / `--resume` |
+| Reverse a box's destructive actions | `scripts/scenario-stop.sh --restore <box>` |
+| Fire or disarm one trigger | `scripts/event-start.sh --fire <name>` / `--disarm <name>` |
 | Shell on any box | `scripts/range-ssh.sh web` (no box name lists them) |
 
 Answer keys for graders: [organizers/answer-keys.md](organizers/answer-keys.md)
