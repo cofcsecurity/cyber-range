@@ -73,7 +73,7 @@ BAK
             # a week of empty nightlies (the evidence), then the good backup
             for d in 1 2 3 4 5 6 7; do
               f=\"/var/backups/finance/nightly-\$(date -d \"-\$d days\" +%F).tar.gz\"
-              [ -f \"\$f\" ] || { tar -czf \"\$f\" -T /dev/null; sudo touch -d \"-\$d days\" \"\$f\"; }
+              [ -f \"\$f\" ] || { sudo tar -czf \"\$f\" -T /dev/null; sudo touch -d \"-\$d days\" \"\$f\"; }
             done
             sudo chown -R root:root /var/backups/finance
             sudo rm -rf /tmp/tier6
