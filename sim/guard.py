@@ -430,7 +430,7 @@ def _needs_destructive(verb):
     destructive_verbs = [
         "stop-unit", "mask-unit", "move-file", "write-file",
         "encrypt-in-place", "kill-proc", "sql-update", "mongo-drop",
-        "relay-flood"
+        "relay-flood", "append-file"
     ]
     return verb.lower() in destructive_verbs
 
@@ -638,6 +638,15 @@ def _disrupt(verb, *args):
                     subprocess.run(["cp", "-f", target, target + ".rre"], check=True)
                 # Copy content_file to target
                 subprocess.run(["cp", "-f", content_file, target], check=True)
+        elif verb_lower == "append-file":
+            if len(args) >= 2:
+                target = args[0]
+                content_file = args[1]
+                # Read content from content_file and append to target
+                with open(content_file, "r") as f:
+                    content = f.read()
+                with open(target, "a") as f:
+                    f.write(content)
         elif verb_lower == "kill-proc":
             if args:
                 pattern = args[0]
