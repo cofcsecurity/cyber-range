@@ -35,3 +35,39 @@ Set-Content "$dir\.phish-fireat" $fireAt
 schtasks /create /tn 'ACMEE settlement reminder' /sc minute /mo 1 /ru SYSTEM /f `
     /tr "powershell -NoProfile -ExecutionPolicy Bypass -File $dir\phish-run.ps1" | Out-Null
 L 'settlement task armed (fires at stamp, once, as aturing)'
+
+# Credential note (plant + evidence): the way back into ws2 after its lockout
+# hit. ws2's owner-less login lives here, not in users.csv Blue reads first.
+Set-Content "$dir\ws2-credential-note.txt" @"
+ws2 (ACMEE-WS2, 10.0.10.25) local login - do not lose this:
+  guest1 / Pepper@48   (unlisted, no owner; the ws2 lockout hit blocks 3389
+  unless you have this note - RDP with guest1, then check the task below)
+"@
+L 'ws2 credential note planted'
+
+# Hit phish-lockout-ws1 (runsheet T+60): stamp-gated one-shot. If aturing is
+# STILL a local admin when the stamp passes, he secures the box his way:
+# changes the local Administrator password and blocks 3389. Blue gets back in
+# with the credential note above / the SSM lifeline (ENABLE_WIN_LIFELINE).
+$lock = @'
+$dir = 'C:\ProgramData\acmee'
+if (Test-Path "$dir\.phish-lockout-done") { exit 0 }
+$stamp = [int](Get-Content "$dir\.phish-lockout-at" -ErrorAction SilentlyContinue)
+if ([int][double]::Parse((Get-Date -UFormat %s)) -lt $stamp) { exit 0 }
+New-Item -ItemType File -Path "$dir\.phish-lockout-done" -Force | Out-Null
+$admin = Get-LocalGroupMember -Group Administrators -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like '*aturing*' }
+if (-not $admin) { "$(Get-Date -Format s) lockout skipped (aturing no longer admin)" |
+    Add-Content "$dir\phish.log"; exit 0 }
+$pw = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 12 | ForEach-Object { [char]$_ }) + '7a!'
+Set-LocalUser -Name 'Administrator' -Password (ConvertTo-SecureString $pw -AsPlainText -Force)
+New-NetFirewallRule -DisplayName 'Lockout RDP' -Direction Inbound -LocalPort 3389 -Protocol TCP -Action Block | Out-Null
+"$(Get-Date -Format s) lockout fired: Administrator pw changed, 3389 blocked (pw in the SSM lifeline recovery)" |
+    Add-Content "$dir\phish.log"
+"@
+Set-Content "$dir\phish-lockout.ps1" $lock
+$lockAt = [int][double]::Parse((Get-Date -UFormat %s)) + 3600   # build + 60 min
+Set-Content "$dir\.phish-lockout-at" $lockAt
+schtasks /create /tn 'ACMEE lockout check' /sc minute /mo 1 /ru SYSTEM /f `
+    /tr "powershell -NoProfile -ExecutionPolicy Bypass -File $dir\phish-lockout.ps1" | Out-Null
+L 'lockout task armed (fires at stamp, once, if aturing is still admin)'
