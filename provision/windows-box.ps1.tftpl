@@ -15,6 +15,24 @@ New-Item -ItemType Directory -Force C:\ProgramData\acmee | Out-Null
 # setup files can hold passwords: SYSTEM and local Administrators only
 icacls C:\ProgramData\acmee /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
 
+# Install SSM agent idempotently - download from S3 fallback if available
+Step 'ssm agent install' {
+  try {
+    $ssmMsiUrl = '${ssm_msi_url}'
+    if (-not [string]::IsNullOrEmpty($ssmMsiUrl)) {
+      $msiPath = 'C:\Windows\Temp\amazon-ssm-agent.msi'
+      Invoke-WebRequest -Uri $ssmMsiUrl -OutFile $msiPath -UseBasicParsing
+      Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i', $msiPath, '/qn', 'TERMS_CONDITIONS=1' -Wait -NoNewWindow
+      Remove-Item $msiPath -Force
+    }
+    # Ensure the service is running
+    $svc = Get-Service -Name 'AmazonSSMAgent' -ErrorAction SilentlyContinue
+    if ($svc) { Start-Service $svc; Set-Service -Name 'AmazonSSMAgent' -StartupType Automatic }
+  } catch {
+    "$(Get-Date -Format s) ssm agent install skipped: $_" | Add-Content $log
+  }
+}
+
 Step 'relax password policy' {
   secedit /export /cfg C:\sec.cfg | Out-Null
   (Get-Content C:\sec.cfg) -replace 'PasswordComplexity = 1','PasswordComplexity = 0' -replace 'MinimumPasswordLength = \d+','MinimumPasswordLength = 0' | Set-Content C:\sec.cfg
@@ -122,8 +140,12 @@ try {
 %{ endif ~}
 # The user data (this box's passwords) stays readable from the instance metadata
 # service for the life of the instance; nobody on the box needs it after setup.
-Step 'block instance metadata' {
-  New-NetFirewallRule -DisplayName 'Block instance metadata' -Direction Outbound -RemoteAddress 169.254.169.254 -Action Block | Out-Null
+# IMDS is relaxed to allow SSM agent credential refresh (outbound to 169.254.169.254:80)
+Step 'relax instance metadata firewall' {
+  # Only remove the block if it exists; this ensures SSM agent can reach IMDS
+  # for credential refresh (required every ~6 hours for Windows builds)
+  $rule = Get-NetFirewallRule -DisplayName 'Block instance metadata' -ErrorAction SilentlyContinue
+  if ($rule) { Remove-NetFirewallRule -DisplayName 'Block instance metadata' | Out-Null }
 }
 %{ if role != "dc" ~}
 Step 'join domain task' {

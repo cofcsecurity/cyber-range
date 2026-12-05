@@ -56,3 +56,7 @@ resource "aws_key_pair" "range_ssh_public_key" {
   key_name   = "range_key"
   public_key = var.range_ssh_public_key
 }
+
+locals {
+  range_id = replace(aws_vpc.range.id, "vpc-", "")
+}

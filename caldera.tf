@@ -55,6 +55,8 @@ resource "aws_instance" "caldera" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   root_block_device {
     volume_size           = 30
     delete_on_termination = true

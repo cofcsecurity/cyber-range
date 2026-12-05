@@ -62,6 +62,8 @@ resource "aws_instance" "kalione" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   tags = {
     "Name" = "Kali One"
   }

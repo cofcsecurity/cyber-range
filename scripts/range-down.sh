@@ -43,6 +43,15 @@ if [ -x "$REPO_DIR/scoring/injects/export-preserve.sh" ]; then
     echo "WARN: inject export-preserve failed/skipped (live-gated); continuing destroy" | tee -a "$LOG_FILE"
 fi
 
+# Per-range S3 plant buckets (decision 2026-12-05): empty them before destroy
+# so the staged plant objects do not outlive the range. The bucket resources
+# themselves go with terraform destroy (force_destroy covers stragglers).
+for b in $(aws s3api list-buckets --query "Buckets[?starts_with(Name,'range-plants-')].Name" --output text 2>/dev/null); do
+  echo "Emptying S3 plant bucket $b..." | tee -a "$LOG_FILE"
+  aws s3 rm "s3://$b" --recursive >/dev/null 2>&1 || \
+    echo "WARN: could not empty $b; continuing destroy" | tee -a "$LOG_FILE"
+done
+
 STATUS=0
 {
   echo "=== Range destroy started: $(date) ==="
