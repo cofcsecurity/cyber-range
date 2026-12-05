@@ -61,6 +61,8 @@ resource "aws_instance" "bastion" {
   subnet_id              = aws_subnet.bastion_subnet.id
   key_name               = aws_key_pair.range_ssh_public_key.key_name
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   tags = {
     "Name" = "Bastion"
   }

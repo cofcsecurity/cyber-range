@@ -71,6 +71,8 @@ resource "aws_instance" "blue_dns" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   tags = {
     "Name" = "Blue DNS"
   }
@@ -97,6 +99,8 @@ resource "aws_instance" "blue_web" {
     network_interface_id = aws_network_interface.blue_web_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
     "Name" = "Blue Webserver"
@@ -125,6 +129,8 @@ resource "aws_instance" "blue_CODB" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   tags = {
     "Name" = "Blue CentOS DB"
   }
@@ -151,6 +157,8 @@ resource "aws_instance" "blue_centos_samba" {
     network_interface_id = aws_network_interface.blue_COS_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
     "Name" = "Blue CentOS Samba"
@@ -187,9 +195,11 @@ resource "aws_instance" "blue_windows_ad" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   # Domain controller (the AMI already is one): resets the admin password and adds the company users.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "AD-Server", role = "dc", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["dc"], scenario_script = local.scen_ps1["dc"]
+    hostname = "AD-Server", role = "dc", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["dc"], scenario_script = local.scen_ps1["dc"], ssm_msi_url = var.ssm_msi_url
   })}\n</powershell>"
 
   tags = {
@@ -225,9 +235,11 @@ resource "aws_instance" "blue_windows_db" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   # File server: SMB shares (Public, Finance, HR, Engineering). Log on the box: C:\range-setup.log.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-FS1", role = "fileserver", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["fs"], scenario_script = local.scen_ps1["fs"]
+    hostname = "ACMEE-FS1", role = "fileserver", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["fs"], scenario_script = local.scen_ps1["fs"], ssm_msi_url = var.ssm_msi_url
   })}\n</powershell>"
 
   tags = {
@@ -257,6 +269,8 @@ resource "aws_instance" "blue_ubuntu_mail" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   tags = {
     "Name" = "Blue Ubuntu Mail"
   }
@@ -283,6 +297,8 @@ resource "aws_instance" "blue_ubuntu" {
     network_interface_id = aws_network_interface.blue_ubuntu_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
     "Name" = "Blue Ubuntu"
@@ -320,10 +336,12 @@ resource "aws_instance" "windows-server-1" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   # Employee workstation: local accounts, RDP, share mapping, domain join and a task
   # that simulates daily use. Setup log on the box: C:\range-setup.log.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-WS1", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws1"], scenario_script = local.scen_ps1["ws1"]
+    hostname = "ACMEE-WS1", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws1"], scenario_script = local.scen_ps1["ws1"], ssm_msi_url = var.ssm_msi_url
   })}\n</powershell>"
 
   tags = {
@@ -361,10 +379,12 @@ resource "aws_instance" "windows-server-2" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   # Employee workstation: local accounts, RDP, share mapping, domain join and a task
   # that simulates daily use. Setup log on the box: C:\range-setup.log.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-WS2", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws2"], scenario_script = local.scen_ps1["ws2"]
+    hostname = "ACMEE-WS2", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws2"], scenario_script = local.scen_ps1["ws2"], ssm_msi_url = var.ssm_msi_url
   })}\n</powershell>"
 
   tags = {

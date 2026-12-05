@@ -97,6 +97,9 @@ for row in "${PLAN[@]}"; do
   ok=0
   for _ in $(seq 1 24); do box "$ip" "$user" true 2>/dev/null && { ok=1; break; }; sleep 5; done
   [ "$ok" = 1 ] || { echo "[provision] $name: unreachable, skipping" >&2; FAIL=1; continue; }
+  # SSM lifeline (decision 2026-12-05): idempotent agent check on every Linux
+  # box. AL2023 ships amazon-ssm-agent; enable it, install only if missing.
+  box "$ip" "$user" 'command -v amazon-ssm-agent >/dev/null 2>&1 || sudo dnf install -y -q amazon-ssm-agent 2>/dev/null || sudo yum install -y -q amazon-ssm-agent; sudo systemctl enable --now amazon-ssm-agent 2>/dev/null; true' >/dev/null 2>&1 || true
   EXCL="--exclude=./web/vulns"; [ "$name" = web ] && EXCL=""   # scenario sources only go to the web box
   # ship provision/ (range.env + helper files such as the web app) to the box
   COPYFILE_DISABLE=1 tar --no-xattrs -C provision $EXCL --exclude='*.tftpl' --exclude='__pycache__' -cf - . | boxin "$ip" "$user" 'umask 077; rm -rf /tmp/provision && mkdir /tmp/provision && tar -xf - -C /tmp/provision && cp /tmp/provision/range.env /tmp/range.env' >/dev/null

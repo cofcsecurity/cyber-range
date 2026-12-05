@@ -37,3 +37,9 @@ variable "scenario_names" {
   type        = string
   default     = ""
 }
+
+variable "ssm_msi_url" {
+  description = "URL to download the Amazon SSM agent MSI from (S3 fallback). Empty: agent not installed."
+  type        = string
+  default     = ""
+}

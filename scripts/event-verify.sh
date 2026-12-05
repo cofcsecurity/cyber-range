@@ -38,7 +38,33 @@ for box in dc fs ws1 ws2; do
   elif [ "$bytes" -gt 0 ]; then echo "  ok   $box Windows plants ${bytes}B"; fi
 done
 
-# 3. triggers disarmed (only meaningful before event-start.sh; skipped if the
+# 3. SSM lifeline: every running box must be a healthy SSM instance
+#    (decision 2026-12-05 - SSM is the lifeline on all 14 boxes)
+export AWS_PAGER=""
+ssm="$(aws ssm describe-instance-information \
+        --query 'InstanceInformation[].[InstanceId,PingStatus]' --output text 2>/dev/null)"
+boxes="$(aws ec2 describe-instances \
+          --query 'Reservations[].Instances[].[InstanceId,Tags[?Key==`Name`]|[0].Value,State.Name]' \
+          --output text 2>/dev/null)"
+if [ -z "$boxes" ]; then
+  echo "  --   SSM audit skipped (no running instances / AWS unreachable)"
+else
+  unhealthy=""
+  while read -r id name state; do
+    [ "$state" = running ] || continue
+    st="$(printf '%s\n' "$ssm" | awk -v i="$id" '$1==i {print $2}')"
+    case "$st" in Online|Ping|Active) ;; *) unhealthy="$unhealthy ${name:-$id}(${st:-missing})" ;; esac
+  done <<<"$boxes"
+  if [ -n "$unhealthy" ]; then
+    echo "  FAIL boxes not healthy SSM instances:$unhealthy"
+    echo "        (check the amazon-ssm-agent service and the IMDS route on each)"
+    FAIL=1
+  else
+    echo "  ok   every running box is a healthy SSM instance"
+  fi
+fi
+
+# 4. triggers disarmed (only meaningful before event-start.sh; skipped if the
 #    clock server isn't up yet)
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip 2>/dev/null)}"
