@@ -4,9 +4,16 @@ A range build is three choices:
 
 1. **Setup**: the topology (boxes, networks, services). Today: `acme`.
    A hospital, power plant or city would be another directory under `setups/`.
-2. **Scenario**: what is planted on that topology (weak configs, backdoors,
-   simulated malware). Today: `baseline` and `tier-1` to `tier-3`. What each one plants is in the organizer notes, not in the selector.
+2. **Scenario(s)**: what is planted on that topology (weak configs, backdoors,
+   simulated malware). What each one plants is in the organizer notes, not in
+   the selector. **You can stack several** on one build (`--scenarios tier-4
+   tier-5 tier-9`, or cmd-click in the dialog): each scenario's `apply.sh`,
+   web plugins, Caldera profiles, Windows plants and injects are combined. One
+   scenario is just a list of one, so old single-scenario builds are unchanged.
 3. **Options**: on/off switches, listed in `scripts/range-options.tsv`.
+4. **Settings**: values that aren't on/off, in `scripts/range-settings.tsv`
+   (re-hit interval, recovery delay/cost, how far red spreads, when T0 is set,
+   which runsheet).
 
 | Option | Default | Needs |
 |---|---|---|
@@ -15,9 +22,23 @@ A range build is three choices:
 | Beacons (agents) | on | Caldera |
 | Scheduled attacks | on | Beacons |
 | Security Onion clients | off | `SO_MANAGER_IP` in `scripts/range.env` |
+| Destructive red | off | |
+| Lockouts | off | Destructive, Access-recovery desk |
+| Access-recovery desk | off | |
+| Windows lifeline | off | |
+| Lateral movement | off | Beacons |
+| Re-hits | off | Destructive |
 
 Switching a parent off turns off what needs it. A scenario can list options it
-needs (`NEEDS=` in its `scenario.env`) and they are switched on for you.
+needs (`NEEDS=` in its `scenario.env`) and they are switched on for you. The
+red-behaviour switches are all off by default, so a build is "plants only"
+until you turn **Destructive red** on; with it off the guard refuses every
+disruptive action. When Destructive is on, the selector lists every hit that
+can fire and asks you to type `yes`.
+
+Per-plant control: `--plants tier-4:-leaver-bomb,-leaver-fs-hit` turns
+individual plants or hits off (see each scenario's `plants.tsv`). The
+`competition-day` and `hunt` presets stack the built tiers for you.
 
 ## Ways to pick
 
@@ -27,8 +48,28 @@ scripts/range-up.sh --pick            # numbered toggles in the terminal
 scripts/range-up.sh --last            # previous choice, no questions
 scripts/range-up.sh --preset event            # tier-3, VPN, Caldera, 15 min grace
 scripts/range-up.sh --preset quick-practice
-scripts/range-select.sh --list        # what exists
+scripts/range-select.sh --list        # what exists (setups, scenarios, options, settings, presets, runsheets)
 scripts/range-select.sh --setup acme --scenario baseline --set vpn=off --yes   # save only
+scripts/range-up.sh --preset competition-day          # all built tiers stacked, red takes services down
+scripts/range-up.sh --scenarios "tier-4 tier-9" --set destructive=on --value REHIT_MIN=20
+```
+
+Flags: `--scenarios "a b c"` (stack), `--set key=on|off` (an option),
+`--value KEY=V` (a setting), `--plants scen:-id,-id` (per-plant),
+`--preset NAME`. `--preset` loads first, then flags override.
+
+## Competition mode
+
+A stacked, destructive build is a **competition day**. Extra steps at handover
+and teardown (full design in `docs/organizers/competition-mode-plan.md`, local):
+
+```bash
+scripts/event-verify.sh        # after build, before players: verifies + stack checks
+scripts/event-start.sh         # at handover: sets T0, arms the trigger clock, re-bases injects
+scripts/event-start.sh --show  # the clock as wall-clock times
+scripts/event-start.sh --fire leaver-bomb    # set off one trigger now (testing / an organizer call)
+scripts/scenario-stop.sh                     # kill switch (STOP flag + pause Caldera)
+scripts/scenario-stop.sh --restore web       # reverse a box's destructive actions from its undo journal
 ```
 
 The choice is saved to `.range-selection.env` (untracked). Presets live in

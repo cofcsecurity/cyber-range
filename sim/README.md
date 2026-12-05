@@ -67,6 +67,33 @@ A sample must not catch `SystemExit`/the guard's exit, must not write its own
 audit log on the box beyond what the scenario needs as evidence, and must not
 run anything it receives over the network.
 
+## Undo journal (contract for destructive manifest mode)
+
+When a sample performs a destructive action under the manifest (service stop,
+file move, password change, SSH deny), it **must** append one line to the box's
+undo journal *before* acting, so an organizer can reverse it with
+`scripts/scenario-stop.sh --restore <box>`. The restore side (built) knows this
+vocabulary; the guard write side is per-sample.
+
+- File: `/var/lib/range-implants/journal`, root-owned, mode 600, append-only.
+- One action per line, pipe-separated: `epoch|verb|arg1|arg2`.
+- The restore replays newest-first and reverses each verb:
+
+| Verb | arg1 | arg2 | Reversed by |
+|---|---|---|---|
+| `moved` | original path | where it was moved to | move arg2 back to arg1 |
+| `stopped` | unit name | — | `systemctl unmask` + `start` |
+| `masked` | unit name | — | `systemctl unmask` |
+| `denied-ssh` | drop-in path | — | remove the drop-in, reload sshd |
+| `passwd` | user | base64 of the old `/etc/shadow` hash | `chpasswd -e` with the old hash |
+| `note` | free text | — | printed for the organizer (no auto-undo) |
+
+Rules that still hold: the sample records the journal line and then acts only on
+targets its `disrupt.manifest` lists (manifest mode is the destructive guard
+contract; it is the payload side and is not built here yet). Encryption has no
+`moved`/`stopped` reversal: record a `note` pointing at the decryptor. The
+restore archives the journal after replaying, so a second run is a no-op.
+
 ## Caldera side
 
 Scenario abilities and adversary profiles live in

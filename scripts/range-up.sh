@@ -31,10 +31,20 @@ fi
 [ -f "$SCRIPT_DIR/../.range-selection.env" ] && source "$SCRIPT_DIR/../.range-selection.env"
 ENABLE_CALDERA="${ENABLE_CALDERA:-1}"; ENABLE_BEACONS="${ENABLE_BEACONS:-1}"; ENABLE_ATTACKS="${ENABLE_ATTACKS:-1}"; ENABLE_SO="${ENABLE_SO:-0}"
 RANGE_SETUP="${RANGE_SETUP:-acme}"; GRACE_MIN="${GRACE_MIN:-10}"; export GRACE_MIN; RANGE_SCENARIO="${RANGE_SCENARIO:-baseline}"; WEB_VULNS="${WEB_VULNS:-}"
-export WEB_VULNS ENABLE_CALDERA ENABLE_BEACONS ENABLE_ATTACKS ENABLE_SO RANGE_SETUP RANGE_SCENARIO
-# The Windows user data embeds the scenario's windows/*.ps1 plants (see
-# windows-accounts.tf); terraform picks this up as variable "scenario_name".
+# one scenario or a stacked list: a list of one keeps old builds working
+RANGE_SCENARIOS="${RANGE_SCENARIOS:-$RANGE_SCENARIO}"; RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"
+export WEB_VULNS ENABLE_CALDERA ENABLE_BEACONS ENABLE_ATTACKS ENABLE_SO RANGE_SETUP RANGE_SCENARIO RANGE_SCENARIOS
+# red-behaviour switches, settings and plant toggles reach provision-range.sh -> each apply.sh
+export PLANTS_OFF="${PLANTS_OFF:-}" CALDERA_ADVERSARIES="${CALDERA_ADVERSARIES:-}"
+export ENABLE_DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}" ENABLE_LOCKOUT="${ENABLE_LOCKOUT:-0}" ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
+export ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}" ENABLE_LATERAL="${ENABLE_LATERAL:-0}" ENABLE_REHITS="${ENABLE_REHITS:-0}"
+export REHIT_MIN="${REHIT_MIN:-30}" RECOVERY_DELAY_MIN="${RECOVERY_DELAY_MIN:-10}" RECOVERY_COST="${RECOVERY_COST:-0}"
+export SPREAD="${SPREAD:-hop}" CLOCK_START="${CLOCK_START:-manual}" RUNSHEET="${RUNSHEET:-}"
+# The Windows user data embeds each selected scenario's windows/*.ps1 plants (see
+# windows-accounts.tf). scenario_name stays for one-tier builds; scenario_names
+# is the stacked list the join reads.
 export TF_VAR_scenario_name="$RANGE_SCENARIO"
+export TF_VAR_scenario_names="$RANGE_SCENARIOS"
 export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}"  # Security Onion clients (docs/security-onion.md)
 ENABLE_VPN="${ENABLE_VPN:-1}"; export ENABLE_VPN
 AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"
@@ -93,7 +103,7 @@ if [ "$STATUS" -eq 0 ]; then
   HELP_LINE="Help desk portal:       http://10.0.20.10:8080/ (white subnet; SSH only: scripts/range-ssh.sh scoring -L 8080:localhost:8080). Logins: the helpdesk-blue and helpdesk-gold lines in /opt/scoring/credentials.txt"
   if [ "$ENABLE_VPN" = 0 ]; then MODE="SSH only (no VPN)"; else MODE="with VPN"; fi
   [ "$ENABLE_CALDERA" = 0 ] && CALDERA_LINE="Caldera:                off (not selected)"
-  SEL_LINE="Setup / scenario:      $RANGE_SETUP / $RANGE_SCENARIO"
+  SEL_LINE="Setup / scenarios:     $RANGE_SETUP / $RANGE_SCENARIOS"
   SUMMARY="$(
     echo "=============== Range is up ($MODE) ==============="
     echo "Jumpbox (SSH, ubuntu):  ${BASTION_IP:-unavailable}"

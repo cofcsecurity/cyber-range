@@ -30,17 +30,59 @@ OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 -o U
 PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ControlMaster=auto -o ControlPersist=900 -o ControlPath=$MUXD/mux -W %h:%p ubuntu@$BASTION"
 box() { local ip=$1 user=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$user@$ip" "$@"; }
 
-MODE=stop
+MODE=stop; RESTORE_BOX=""
 case "${1:-}" in
   --resume) MODE=resume ;;
+  --restore) MODE=restore; RESTORE_BOX="${2:-}"; [ -n "$RESTORE_BOX" ] || { echo "usage: $0 --restore <box>  (box = web mail mysql samba dns mongo, or an IP)" >&2; exit 2; } ;;
   "") ;;
-  *) echo "usage: $0 [--resume]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--resume | --restore <box>]" >&2; exit 2 ;;
 esac
 
 FLAG=/etc/range-implants/STOP
 # Linux blue boxes that can host implants (same list provision-range.sh uses)
 BOXES=("10.0.10.5 admin" "10.0.10.10 ubuntu" "10.0.10.20 ec2-user" "10.0.10.30 ec2-user" "10.0.10.40 ubuntu" "10.0.10.80 ubuntu")
 FAIL=0
+
+# --restore: reverse the manifest actions a box recorded in its undo journal
+# (/var/lib/range-implants/journal), newest first. The guard (payload side)
+# appends one line per destructive action; this side knows how to undo each
+# verb. Format, pipe-separated: epoch|verb|arg1|arg2
+#   moved|<from>|<to>          a file the implant moved aside -> move <to> back to <from>
+#   stopped|<unit>|            a service it stopped           -> unmask + start <unit>
+#   masked|<unit>|             a unit it masked               -> unmask <unit>
+#   denied-ssh|<dropin-path>|  an sshd DenyUsers drop-in       -> remove it, reload sshd
+#   passwd|<user>|<b64-hash>   a password it changed          -> restore the old shadow hash
+#   note|<text>|               anything with no auto-undo      -> printed for the organizer
+if [ "$MODE" = restore ]; then
+  case "$RESTORE_BOX" in
+    web) RIP=10.0.10.10 RU=ubuntu;; mail) RIP=10.0.10.40 RU=ubuntu;; mongo) RIP=10.0.10.80 RU=ubuntu;;
+    mysql) RIP=10.0.10.20 RU=ec2-user;; samba) RIP=10.0.10.30 RU=ec2-user;; dns) RIP=10.0.10.5 RU=admin;;
+    *) RIP="$RESTORE_BOX"; RU="${RESTORE_USER:-ubuntu}";;
+  esac
+  REMOTE='J=/var/lib/range-implants/journal
+    [ -f "$J" ] || { echo "no journal on this box (nothing to restore)"; exit 0; }
+    tac "$J" 2>/dev/null > /tmp/.rrj || tail -r "$J" > /tmp/.rrj
+    while IFS="|" read -r epoch verb a b; do
+      [ -n "$verb" ] || continue
+      case "$verb" in
+        moved)      [ -e "$b" ] && mv -f "$b" "$a" && echo "restored file $a" ;;
+        stopped)    systemctl unmask "$a" 2>/dev/null; systemctl start "$a" && echo "started $a" ;;
+        masked)     systemctl unmask "$a" && echo "unmasked $a" ;;
+        denied-ssh) rm -f "$a" && echo "removed ssh deny $a"; systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true ;;
+        passwd)     echo "$a:$(printf %s "$b" | base64 -d 2>/dev/null)" | chpasswd -e && echo "reset password for $a" ;;
+        note)       echo "manual step needed: $a" ;;
+        *)          echo "skip unknown verb: $verb" ;;
+      esac
+    done < /tmp/.rrj
+    rm -f /tmp/.rrj
+    mv -f "$J" "$J.restored.$(date +%s)" 2>/dev/null || true
+    echo "journal replayed and archived"'
+  echo "[restore] $RESTORE_BOX ($RIP): replaying undo journal"
+  # not box(): that uses ssh -n (stdin from /dev/null); the journal replay needs stdin
+  if out="$(ssh "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$RU@$RIP" "sudo bash -s" <<<"$REMOTE" 2>&1)"; then echo "$out" | sed 's/^/  /'
+  else echo "[restore] $RIP: FAILED" >&2; echo "$out" | sed 's/^/  /' >&2; exit 1; fi
+  exit 0
+fi
 if [ "$MODE" = stop ]; then
   CMD="sudo mkdir -p /etc/range-implants && sudo touch $FLAG && echo stop-flag-set"
 else

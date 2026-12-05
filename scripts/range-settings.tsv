@@ -1,0 +1,7 @@
+# key|default|label|allowed  (values that are not on/off; the selector shows and checks them)
+REHIT_MIN|30|Re-hit interval (min)|int:5-240
+RECOVERY_DELAY_MIN|10|Access-recovery ticket delay (min)|int:0-60
+RECOVERY_COST|0|Points per recovery ticket (0 = time only)|int
+SPREAD|hop|How far red spreads per operation|hop,chain,hop-then-chain
+CLOCK_START|manual|When T0 is set|manual,build
+RUNSHEET||Runsheet of hit/inject times (a file in setups/<setup>/runsheets/)|file
