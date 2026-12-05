@@ -4,10 +4,10 @@
 <h2>New ticket</h2>
 <form class="box" method="post" style="max-width:620px">
   <label>Ticket type</label>
-  <select name="category" id="cat" onchange="document.getElementById('cred').style.display=this.value=='scoring-credential'?'block':'none'">
+  <select name="category" id="cat" onchange="hdCat(this.value)">
     {% for k, v in categories %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
   </select>
-  <div id="cred">
+  <div id="cred" style="display:none">
     <label>Scored service</label>
     <select name="service" onchange="document.getElementById('au').value=this.selectedOptions[0].dataset.user">
       {% for s, u in accounts.items() %}<option value="{{ s }}" data-user="{{ u }}">{{ s }}</option>{% endfor %}
@@ -17,9 +17,24 @@
     <label>New password</label><input type="password" name="new_password" autocomplete="new-password">
     <p class="muted">Only needed for a scoring credential update. It is sent to the scoring engine as soon as you submit, then removed from this ticket.</p>
   </div>
+  <div id="recovery" style="display:none">
+    <label>Which box are you locked out of?</label>
+    <select name="box" onchange="document.getElementById('rec-acct').value=this.selectedOptions[0].dataset.admin">
+      {% for b, ip in boxes.items() %}<option value="{{ b }}" data-admin="{{ box_admins[b] }}">{{ b }} ({{ ip }})</option>{% endfor %}
+    </select>
+    <label>Account to recover</label>
+    <input name="acct_user" id="rec-acct" value="{{ box_admins.web }}">
+    <p class="muted">The box's IT admin (changing the box fills this in). Recovery runs automatically once the delay expires and the new password comes back in this ticket; it does not fix the service or close the door.</p>
+  </div>
   <label>Subject</label><input name="subject">
   <label>Details</label><textarea name="body"></textarea>
   <button>Submit ticket</button>
 </form>
-<script>document.getElementById('cat').dispatchEvent(new Event('change'))</script>
+<script>
+function hdCat(v) {
+  document.getElementById('cred').style.display = v == 'scoring-credential' ? 'block' : 'none';
+  document.getElementById('recovery').style.display = v == 'access-recovery' ? 'block' : 'none';
+}
+hdCat(document.getElementById('cat').value);
+</script>
 {% endblock %}

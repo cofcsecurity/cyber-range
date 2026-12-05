@@ -5,13 +5,21 @@
 # listed for this box in setups/acme/users.csv. Rows arrive in USERS_B64
 # (base64 of "box,user,password,admin,note" lines for this box).
 set -uo pipefail
-LEGACY="alovelace aturing gold sysproc fbrooks rrivest ghopper ltorvalds irhodes gold-team black-team"
+# `gold` is NOT legacy: it is the out-of-band management/recovery account (the
+# same name on every box, out of competition scope). Keep the AMI's baked gold
+# account - it carries the organizer key - and make sure it exists, is in sudo,
+# and has NOPASSWD so recover.py can chpasswd non-interactively.
+LEGACY="alovelace aturing sysproc fbrooks rrivest ghopper ltorvalds irhodes gold-team black-team"
 for u in $LEGACY; do
   id "$u" >/dev/null 2>&1 && { pkill -KILL -u "$u" 2>/dev/null; userdel -rf "$u" 2>/dev/null; echo "users: removed $u"; }
 done
 # root shares one baked password across the images; no login may work on two boxes
 passwd -l root >/dev/null 2>&1 && echo "users: root password locked"
 ADMINGRP=sudo; getent group sudo >/dev/null || ADMINGRP=wheel
+id gold >/dev/null 2>&1 || { useradd -m -s /bin/bash gold; echo "users: created gold"; }
+usermod -aG "$ADMINGRP" gold
+echo 'gold ALL=(root) NOPASSWD: ALL' > /etc/sudoers.d/gold
+chmod 440 /etc/sudoers.d/gold && visudo -cf /etc/sudoers.d/gold >/dev/null
 echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pass admin note; do
   [ -z "${user:-}" ] && continue
   id "$user" >/dev/null 2>&1 || useradd -m -s /bin/bash "$user"

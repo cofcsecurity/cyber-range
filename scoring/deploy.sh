@@ -43,6 +43,13 @@ box true 2>/dev/null || { echo "[scoring] box unreachable after 5 min" >&2; exit
 box 'cloud-init status --wait >/dev/null 2>&1 || true; command -v docker >/dev/null' \
   || { echo "[scoring] docker is not installed on the box (cloud-init failed?)" >&2; exit 1; }
 
+# The SSH lifeline key for Help Desk access recovery: recover.py (run by a
+# timer) uses it to reach the blue boxes. Copied from the organizer key at
+# deploy time; if it is absent recover.py leaves the ticket open for Gold.
+log "provisioning the recovery key..."
+box 'sudo install -d -m 755 /etc/helpdesk'
+cat "$SSH_KEY" | box 'sudo tee /etc/helpdesk/recover.pem >/dev/null && sudo chmod 600 /etc/helpdesk/recover.pem'
+
 log "copying scoring/ to /opt/scoring..."
 box 'sudo mkdir -p /opt/scoring && sudo chown -R '"$SCORING_USER"' /opt/scoring'
 COPYFILE_DISABLE=1 tar --no-xattrs -C scoring --exclude=./.env -cf - . | box 'tar -xf - -C /opt/scoring'
@@ -51,7 +58,7 @@ log "configuring (secrets + cert on first run only)..."
 [ -f "$REPO_DIR/provision/range.env" ] || { echo "[scoring] missing $REPO_DIR/provision/range.env (demo creds); refusing to deploy" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$REPO_DIR/provision/range.env"
-box "RESET_DB=$RESET_DB RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+box "RESET_DB=$RESET_DB BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
 if [ ! -f .env ]; then
@@ -91,7 +98,7 @@ sudo tee /usr/local/sbin/helpdesk-apply >/dev/null <<'WRAP'
 exec /usr/bin/docker exec -i scoring-web-1 python -c "$(cat /usr/local/lib/helpdesk/apply.py)"
 WRAP
 sudo chown root:root /usr/local/sbin/helpdesk-apply && sudo chmod 755 /usr/local/sbin/helpdesk-apply
-echo 'helpdesk ALL=(root) NOPASSWD: /usr/local/sbin/helpdesk-apply ""' | sudo tee /etc/sudoers.d/helpdesk >/dev/null
+printf 'helpdesk ALL=(root) NOPASSWD: /usr/local/sbin/helpdesk-apply ""\nhelpdesk ALL=(root) NOPASSWD: /usr/bin/python3 /opt/scoring/helpdesk/recover.py *\n' | sudo tee /etc/sudoers.d/helpdesk >/dev/null
 sudo chmod 440 /etc/sudoers.d/helpdesk && sudo visudo -cf /etc/sudoers.d/helpdesk >/dev/null
 sudo mkdir -p /var/lib/helpdesk && sudo chown helpdesk /var/lib/helpdesk
 if [ ! -f /etc/helpdesk.env ] || [ "$RESET_DB" = 1 ]; then
@@ -100,6 +107,10 @@ if [ ! -f /etc/helpdesk.env ] || [ "$RESET_DB" = 1 ]; then
 HELPDESK_DB=/var/lib/helpdesk/helpdesk.db
 HELPDESK_SECRET=$(openssl rand -hex 32)
 SCORING_WEB_CONTAINER=scoring-web-1
+BASTION_HOST=$BASTION_HOST
+RECOVER_KEY=/etc/helpdesk/recover.pem
+RECOVERY_DELAY_MIN=$RECOVERY_DELAY_MIN
+RECOVERY_COST=$RECOVERY_COST
 RANGE_DOMAIN=$RANGE_DOMAIN
 RANGE_USER=$RANGE_USER
 RANGE_MAILBOX=$RANGE_MAILBOX
@@ -130,6 +141,34 @@ UNIT
 sudo systemctl daemon-reload
 sudo systemctl enable helpdesk >/dev/null 2>&1
 sudo systemctl restart helpdesk
+# Access-recovery automation (Gold automation, plan Phase 10): a timer runs
+# recover.py --due every minute and applies due access-recovery tickets through
+# the organizer lifeline. HD_AUTO_RECOVERY=0 in helpdesk.env makes recover.py
+# a no-op, falling back to Gold-manual recovery.
+sudo tee /etc/systemd/system/helpdesk-recover.service >/dev/null <<RSVC
+[Unit]
+Description=Help Desk access recovery (apply due tickets)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/helpdesk.env
+ExecStart=/usr/bin/python3 /opt/scoring/helpdesk/recover.py --due
+RSVC
+sudo tee /etc/systemd/system/helpdesk-recover.timer >/dev/null <<RTMR
+[Unit]
+Description=Run helpdesk access recovery every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target
+RTMR
+sudo systemctl daemon-reload
+sudo systemctl enable helpdesk-recover.timer >/dev/null 2>&1
+sudo systemctl restart helpdesk-recover.timer >/dev/null 2>&1
 export COMPOSE_PROFILES=db
 DC="sudo -E docker compose -f docker-compose.yml --env-file .env"
 if [ "$RESET_DB" = 1 ]; then

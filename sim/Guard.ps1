@@ -48,8 +48,9 @@ $script:GuardDenyRootPrefixes = @(
 )
 $script:GuardDenyRootExact = @('C:\', 'C:\Shares', 'C:\ProgramData\range-implants')
 
-# Default lifeline users
-$script:GuardLifelineUsers = @('ubuntu', 'ec2-user', 'admin')
+# Default lifeline users. `gold` is the out-of-band management/recovery account
+# (same name on every box); the others are the AMI provisioning defaults.
+$script:GuardLifelineUsers = @('ubuntu', 'ec2-user', 'admin', 'gold')
 
 # Protected IPs (hard-coded, white net - never lateral targets)
 $script:GuardProtectedIps = @('10.0.20.10', '10.0.30.20')  # scoring box, caldera

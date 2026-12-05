@@ -38,16 +38,31 @@ SCORING_ACCOUNTS = {
     "range-mail-smtp": os.environ.get("RANGE_MAILBOX", "range@" + DOMAIN),
     "range-mail-imap": os.environ.get("RANGE_MAILBOX_USER", "range"),
 }
-CATEGORIES = [("scoring-credential", "Scoring credential update"), ("service-issue", "Service issue"),
+CATEGORIES = [("scoring-credential", "Scoring credential update"),
+              ("access-recovery", "Access recovery (locked out of a box)"),
+              ("service-issue", "Service issue"),
               ("question", "Question for the Gold team")]
 STAFF = ("gold",)
+
+# Access recovery: the Linux boxes Blue can file for, and each box's IT admin
+# account (the one the lockout hit changes). Organizer accounts are refused.
+BOXES = {"web": "10.0.10.10", "mail": "10.0.10.40", "mysql": "10.0.10.20",
+         "samba": "10.0.10.30", "dns": "10.0.10.5", "mongo": "10.0.10.80"}
+BOX_ADMINS = {"web": "webdev", "mail": "mailadmin", "mysql": "dbadmin",
+              "samba": "fsops", "dns": "netadmin", "mongo": "mongoadmin"}
+ORGANIZER_ACCOUNTS = ("ubuntu", "ec2-user", "admin", "root")
+RECOVERY_DELAY_MIN = int(os.environ.get("RECOVERY_DELAY_MIN", "10"))
+RECOVERY_COST = int(os.environ.get("RECOVERY_COST", "0"))
+REHIT_BUMP_MIN = 5      # extra delay per PRIOR recovery ticket for the same box
+REHIT_CAP_MIN = 30      # delay cap
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS staff (username TEXT PRIMARY KEY, pw_hash TEXT NOT NULL, role TEXT NOT NULL,
   fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
   updated TEXT DEFAULT CURRENT_TIMESTAMP, requester TEXT, category TEXT, subject TEXT, body TEXT,
-  status TEXT DEFAULT 'open', service TEXT, acct_user TEXT, new_password TEXT, handler TEXT, resolution TEXT);
+  status TEXT DEFAULT 'open', service TEXT, acct_user TEXT, new_password TEXT, handler TEXT, resolution TEXT,
+  due_at INTEGER);
 CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT CURRENT_TIMESTAMP,
   actor TEXT, target TEXT, action TEXT, ok INTEGER, src TEXT);
 """
@@ -59,6 +74,10 @@ def db():
         g.db = sqlite3.connect(DB_PATH)
         g.db.row_factory = sqlite3.Row
         g.db.executescript(SCHEMA)
+        # migration: due_at (access-recovery tickets) on a pre-existing DB
+        cols = [r[1] for r in g.db.execute("PRAGMA table_info(tickets)")]
+        if "due_at" not in cols:
+            g.db.execute("ALTER TABLE tickets ADD COLUMN due_at INTEGER")
         for name, role, env in (("blueteam", "blue", "HD_BLUE_PASSWORD"), ("goldteam", "gold", "HD_GOLD_PASSWORD")):
             if os.environ.get(env):
                 g.db.execute("INSERT OR IGNORE INTO staff (username, pw_hash, role) VALUES (?,?,?)",
@@ -147,7 +166,8 @@ def tickets():
 
 
 def new_form(code=200):
-    return render_template("new.html", categories=CATEGORIES, accounts=SCORING_ACCOUNTS), code
+    return render_template("new.html", categories=CATEGORIES, accounts=SCORING_ACCOUNTS,
+                           boxes=BOXES, box_admins=BOX_ADMINS), code
 
 
 @app.route("/tickets/new", methods=["GET", "POST"])
@@ -158,10 +178,29 @@ def new_ticket():
     f = request.form
     cat, subject, body = f.get("category", ""), f.get("subject", "").strip(), f.get("body", "").strip()
     service = acct = pw = ""
+    due_at = None
     if cat not in dict(CATEGORIES):
         flash("Choose a ticket type.", "err")
         return new_form(400)
-    if cat == "scoring-credential":
+    if cat == "access-recovery":
+        box = f.get("box", "")
+        acct = f.get("acct_user", "").strip()
+        if box not in BOXES:
+            flash("Pick the box you are locked out of.", "err")
+            return new_form(400)
+        if not acct or acct in ORGANIZER_ACCOUNTS:
+            flash("Name the account to recover (the box's IT admin, not an organizer account).", "err")
+            return new_form(400)
+        # the delay grows with each PRIOR recovery ticket for the same box, capped
+        prior = db().execute("SELECT COUNT(*) FROM tickets WHERE category='access-recovery' AND service=?",
+                             (box,)).fetchone()[0]
+        delay_min = min(RECOVERY_DELAY_MIN + prior * REHIT_BUMP_MIN, REHIT_CAP_MIN)
+        due_at = int(time.time()) + delay_min * 60
+        service, pw = box, ""
+        subject = subject or "Access recovery for %s (%s)" % (box, acct)
+        body = body or ("Blue team is locked out of %s. Please reset %s to a fresh password, "
+                        "remove the DenyUsers drop-in and send the password back." % (box, acct))
+    elif cat == "scoring-credential":
         service, acct, pw = f.get("service", ""), f.get("acct_user", "").strip(), f.get("new_password", "")
         if service not in SCORING_ACCOUNTS or not acct or not pw:
             flash("Pick the scored service, the account name and the new password.", "err")
@@ -171,12 +210,15 @@ def new_ticket():
     if not subject:
         flash("Add a subject.", "err")
         return new_form(400)
-    cur = db().execute("INSERT INTO tickets (requester, category, subject, body, service, acct_user, new_password) "
-                       "VALUES (?,?,?,?,?,?,?)", (session["hd_user"], cat, subject[:120], body, service, acct, pw))
+    cur = db().execute("INSERT INTO tickets (requester, category, subject, body, service, acct_user, new_password, due_at) "
+                       "VALUES (?,?,?,?,?,?,?,?)", (session["hd_user"], cat, subject[:120], body, service, acct, pw, due_at))
     db().commit()
     log(session["hd_user"], "ticket %s" % cur.lastrowid, "ticket-new")
     tid = cur.lastrowid
-    if cat == "scoring-credential" and AUTO_APPLY:
+    if cat == "access-recovery":
+        flash("Ticket #%s submitted. Recovery runs automatically once the delay expires "
+              "(%d min from now); the new password comes back in this ticket." % (tid, delay_min))
+    elif cat == "scoring-credential" and AUTO_APPLY:
         if len(pw) < 8:
             db().execute("UPDATE tickets SET status='rejected', handler='auto', resolution=?, new_password='' WHERE id=?",
                          ("[auto] Password rejected: use at least 8 characters.", tid))
