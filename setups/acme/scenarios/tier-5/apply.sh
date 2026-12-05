@@ -20,8 +20,9 @@ bx()   { local ip=$1 u=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY"
 bxin() { local ip=$1 u=$2; shift 2; ssh    "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$u@$ip" "$@"; }
 
 # ---------------------------------------------------------------- mongo (10.0.10.80)
-echo "[tier-5] mongo: sender + cron + seed"
+echo "[tier-5] mongo: sender + cron + seed + manifest"
 cp setups/acme/scenarios/tier-5/sim/dns_sender.py "$STAGE/"
+cp setups/acme/scenarios/tier-5/disrupt/mongo.conf "$STAGE/mongo.conf"
 cp sim/guard.py "$STAGE/"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | bxin 10.0.10.80 ubuntu \
   'umask 022; rm -rf /tmp/tier5 && mkdir -p /tmp/tier5 && tar -xf - -C /tmp/tier5'
@@ -30,6 +31,7 @@ bx 10.0.10.80 ubuntu 'command -v dig >/dev/null 2>&1 || { sudo apt-get update -q
             sudo install -m 755 /tmp/tier5/dns_sender.py /usr/local/lib/dns-metrics/sender.py
             sudo install -m 644 /tmp/tier5/guard.py /usr/local/lib/dns-metrics/guard.py
             sudo touch /usr/local/lib/dns-metrics/.installed
+            sudo install -D -m 644 /tmp/tier5/mongo.conf /etc/range-implants/manifest.d/tier-5.conf
             sudo rm -rf /tmp/tier5
             printf "*/5 * * * * splunk /usr/bin/python3 /usr/local/lib/dns-metrics/sender.py\n" | sudo tee /etc/cron.d/tier5-dns-metrics >/dev/null
             sudo chmod 644 /etc/cron.d/tier5-dns-metrics
@@ -46,7 +48,13 @@ bx 10.0.10.80 ubuntu 'command -v dig >/dev/null 2>&1 || { sudo apt-get update -q
               print(\"customers_export: \" + d.customers_export.countDocuments());"'
 
 # ---------------------------------------------------------------- dns (10.0.10.5)
-echo "[tier-5] dns: query logging on"
+echo "[tier-5] dns: query logging on + manifest"
+cp setups/acme/scenarios/tier-5/disrupt/dns.conf "$STAGE/dns.conf"
+cp setups/acme/scenarios/tier-5/sim/dns-redirects.txt "$STAGE/dns-redirects.txt"
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | bxin 10.0.10.5 ubuntu \
+  'umask 022; rm -rf /tmp/tier5 && mkdir -p /tmp/tier5 && tar -xf - -C /tmp/tier5'
+bx 10.0.10.5 admin 'sudo install -D -m 644 /tmp/tier5/dns.conf /etc/range-implants/manifest.d/tier-5.conf
+             sudo install -m 644 /tmp/tier5/dns-redirects.txt /tmp/tier5/dns-redirects.txt'
 bx 10.0.10.5 admin 'sudo tee /etc/dnsmasq.d/range-log.conf >/dev/null <<"LOG"
 # tier-5: keep every query so the exfil run leaves evidence
 log-queries
@@ -58,17 +66,23 @@ LOG
             systemctl is-active dnsmasq'
 
 # ---------------------------------------------------------------- web (10.0.10.10)
-echo "[tier-5] web: uploaded-file evidence"
-bx 10.0.10.10 ubuntu 'sudo install -d -m 755 /opt/rangeweb/uploads
-            if [ ! -f /opt/rangeweb/uploads/9f3c1a7b2e04.txt ]; then
-              sudo tee /opt/rangeweb/uploads/9f3c1a7b2e04.txt >/dev/null <<"SHELL"
+echo "[tier-5] web: uploaded-file evidence + manifest + deface"
+cp setups/acme/scenarios/tier-5/disrupt/web.conf "$STAGE/web.conf"
+cp setups/acme/scenarios/tier-5/sim/defaced-news.html "$STAGE/defaced-news.html"
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | bxin 10.0.10.10 ubuntu \
+  'umask 022; rm -rf /tmp/tier5 && mkdir -p /tmp/tier5 && tar -xf - -C /tmp/tier5'
+bx 10.0.10.10 ubuntu 'sudo install -D -m 644 /tmp/tier5/web.conf /etc/range-implants/manifest.d/tier-5.conf
+             sudo install -m 644 /tmp/tier5/defaced-news.html /opt/rangeweb/uploads/defaced-news.html
+             sudo install -d -m 755 /opt/rangeweb/uploads
+             if [ ! -f /opt/rangeweb/uploads/9f3c1a7b2e04.txt ]; then
+               sudo tee /opt/rangeweb/uploads/9f3c1a7b2e04.txt >/dev/null <<"SHELL"
 staging notes - do not delete
 got in through the careers upload form (accepts .txt), this file is the drop.
 next: cron sender on mongo reads appdb.customers_export and ships it out as
 dns labels to 10.0.10.5; dnsmasq keeps the log. check in with 10.0.30.20:8888.
 SHELL
-              sudo chmod 644 /opt/rangeweb/uploads/9f3c1a7b2e04.txt
-            fi
-            ls -l /opt/rangeweb/uploads/'
+               sudo chmod 644 /opt/rangeweb/uploads/9f3c1a7b2e04.txt
+             fi
+             ls -l /opt/rangeweb/uploads/'
 
 echo "[tier-5] done. Caldera profile 'Paper Trail' loads from setups/acme/scenarios/tier-5/caldera/"

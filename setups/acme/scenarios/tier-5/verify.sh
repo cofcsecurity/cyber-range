@@ -22,11 +22,14 @@ chk   "sender + guard + marker"  10.0.10.80 ubuntu 'test -f /usr/local/lib/dns-m
 chkre "cron sender entry"        10.0.10.80 ubuntu 'grep -c "dns-metrics/sender.py" /etc/cron.d/tier5-dns-metrics 2>/dev/null' '^[1-9]'
 chk   "dig installed"            10.0.10.80 ubuntu 'command -v dig >/dev/null && echo YES || echo NO'
 chkre "customers_export seeded"  10.0.10.80 ubuntu 'mongosh --quiet --eval "db.getSiblingDB(\"appdb\").customers_export.countDocuments()" 2>/dev/null' '^[1-9]'
+chk   "wipe manifest staged"     10.0.10.80 ubuntu 'grep -q mongo-drop /etc/range-implants/manifest.d/tier-5.conf 2>/dev/null && echo YES || echo NO'
 echo "--- dns ---"
 chk   "dnsmasq active"           10.0.10.5  admin 'systemctl is-active dnsmasq | grep -q active && echo YES || echo NO'
 chkre "query logging configured" 10.0.10.5  admin 'grep -c "log-queries" /etc/dnsmasq.d/range-log.conf 2>/dev/null' '^[1-9]'
+chk   "redirect manifest + content staged" 10.0.10.5 admin 'grep -q append-file /etc/range-implants/manifest.d/tier-5.conf 2>/dev/null && test -f /tmp/tier5/dns-redirects.txt && echo YES || echo NO'
 echo "--- web ---"
 chkre "uploaded evidence file"   10.0.10.10 ubuntu 'ls /opt/rangeweb/uploads/9f3c1a7b2e04.txt 2>/dev/null' '.'
+chk   "deface manifest + content staged" 10.0.10.10 ubuntu 'grep -q write-file /etc/range-implants/manifest.d/tier-5.conf 2>/dev/null && test -f /opt/rangeweb/uploads/defaced-news.html && echo YES || echo NO'
 echo "--- caldera ---"
 chkre "Paper Trail adversary"    10.0.30.20 ubuntu 'grep -rl "Paper Trail" /opt/caldera/scenario-content/adversaries/ 2>/dev/null' '.'
 chkre "exfil-dns ability"        10.0.30.20 ubuntu 'grep -rl "dns-metrics/sender.py" /opt/caldera/scenario-content/abilities/ 2>/dev/null' '.'

@@ -1,0 +1,4 @@
+# Redirect company domains to dead address (tier-5 paper-trail-dns hit)
+address=/corp.example.com/127.0.0.1
+address=/www.example.com/127.0.0.1
+address=/mail.example.com/127.0.0.1
