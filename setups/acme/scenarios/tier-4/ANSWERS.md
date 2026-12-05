@@ -46,6 +46,7 @@ the door still exists, skipping pieces already done.
 | `leaver-lockout` | Caldera adversary `Leaver Lockout` (targets linux-web, linux-mail) | the `svc-backup` sudo account on web + mail | changes the IT admin's password (webdev / mailadmin), adds `DenyUsers`, kills their sessions |
 | `leaver-grant-abuse` | clock `leaver-grant-abuse` | gearhart's `UPDATE`-only grant on `appdb.support_cases` | sets every `support_cases.status` to **NULL** |
 | `leaver-fs-hit` | clock `leaver-fs-hit` | the hourly re-enable task on fs | re-enabled `rgearhart` stops `LanmanServer` via the Guard.ps1 CLI |
+| `leaver-spreads` | Caldera adversary `Leaver Spreads` (in the tier-4 rotation, runs from the web agent) | the `svc-backup` sudo door (collect + mysql hop) and the gearhart private key in ~splunk (move to mail, planted only when `ENABLE_LATERAL=1`) | collects `range_user` from `db.env`, spawns a second agent on mail as `mailadmin`, locks out the IT admin, escalates `support_cases` rows as `range_user` |
 
 **Why NULL for the grant abuse:** `case.html` renders `{{ c.status }}` in a
 badge, so no status value breaks rendering - NULL is the spec's fallback and

@@ -107,6 +107,63 @@ if out="$(box 10.0.30.20 ubuntu "$CCMD" 2>&1)"; then
 else
   echo "[stop] caldera: FAILED ($out)" >&2; FAIL=1
 fi
+# Caldera-spawned agents (plan 5.2 contract): delete every agent record via
+# the API so no operation targets it again, then write STOP on every box an
+# agent reported from - a spawned agent is a process on a box that may not be
+# in BOXES, and the STOP flag is what makes its implant exit. The API key
+# lives on the caldera box in /etc/caldera-attack.env (root-owned, so read it
+# there with sudo). Degrades gracefully when the API is unreachable.
+if [ "$MODE" = stop ]; then
+  AGENT_HOSTS="$(ssh "${OPTS[@]}" -o "ProxyCommand=$PROXY" ubuntu@10.0.30.20 'sudo python3 - <<'"'"'PY'"'"'
+import json, urllib.request, urllib.parse
+env = {}
+for line in open("/etc/caldera-attack.env"):
+    line = line.strip()
+    if line and not line.startswith("#") and "=" in line:
+        k, v = line.split("=", 1); env[k] = v
+URL = env.get("CALDERA_URL", "http://127.0.0.1:8888").rstrip("/")
+KEY = env.get("CALDERA_API_KEY", "")
+def call(method, path):
+    req = urllib.request.Request(URL + "/api/v2/" + path, method=method, headers={"KEY": KEY})
+    return json.load(urllib.request.urlopen(req, timeout=15))
+hosts = []
+for a in call("GET", "agents"):
+    hosts.append(a.get("host") or a.get("paw", "?"))
+    try:
+        call("DELETE", "agents/" + urllib.parse.quote(a["paw"], safe=""))
+    except Exception as e:
+        print("  agent %s: delete failed (%s)" % (a.get("paw"), e))
+print(json.dumps(hosts))
+PY
+' 2>/dev/null)" || AGENT_HOSTS=""
+  if [ -n "$AGENT_HOSTS" ]; then
+    echo "[stop] caldera agents reported from: $AGENT_HOSTS"
+    # Map each reported hostname to a box IP: EC2 Linux hostnames carry the
+    # private IP (ip-10-0-10-N...). Anything else is printed for the organizer.
+    SEEN_IPS=""
+    while read -r h; do
+      [ -n "$h" ] || continue
+      case "$h" in
+        *ip-10-0-10-*)
+          oct="${h#*ip-10-0-10-}"; oct="${oct%%[.-]*}"
+          ip="10.0.10.$oct"
+          case " $SEEN_IPS " in *" $ip "*) continue;; esac
+          SEEN_IPS="$SEEN_IPS $ip"
+          user=ubuntu
+          case "$ip" in 10.0.10.5) user=admin;; 10.0.10.20|10.0.10.30) user=ec2-user;; esac
+          if out="$(box "$ip" "$user" "$CMD" 2>&1)"; then
+            echo "[stop] spawned-agent box $ip ($h): $out"
+          else
+            echo "[stop] spawned-agent box $ip ($h): FAILED ($out)" >&2; FAIL=1
+          fi
+          ;;
+        *) echo "[stop] agent host $h: no SSH channel or unknown name - stop it over RDP/serial if needed" ;;
+      esac
+    done < <(printf '%s' "$AGENT_HOSTS" | python3 -c 'import json,sys; [print(h) for h in json.load(sys.stdin)]' 2>/dev/null)
+  else
+    echo "[stop] caldera agents: API unreachable or no agents (skipping spawned-agent stops)"
+  fi
+fi
 echo "[stop] windows (fs .50, ws1 .15, ws2 .25): no SSH channel - timer paused;"
 echo "       write C:\\ProgramData\\range-implants\\STOP over RDP to stop a running implant"
 exit $FAIL

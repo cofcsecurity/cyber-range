@@ -45,6 +45,17 @@ ws2 (ACMEE-WS2, 10.0.10.25) local login - do not lose this:
 "@
 L 'ws2 credential note planted'
 
+# Mapped-drive script (plant + evidence): the way onto fs for the ws1 -> fs
+# lateral hop (plan 4.3 hop table). An Engineering user's mapped drive, with
+# dprice's password in plain text, on the Public Desktop where Red can read it
+# as aturing. Blue closes the door by deleting it and rotating dprice (Help Desk).
+Set-Content "$dir\map-fs.cmd" @"
+@echo off
+rem Mapped drive: Engineering share on the file server (IT, do not delete)
+net use F: \\ACMEE-FS1\Engineering /user:ACMEE-FS1\dprice Butter@46
+"@
+L 'fs mapped-drive script planted (Public Desktop\map-fs.cmd)'
+
 # Hit phish-lockout-ws1 (runsheet T+60): stamp-gated one-shot. If aturing is
 # STILL a local admin when the stamp passes, he secures the box his way:
 # changes the local Administrator password and blocks 3389. Blue gets back in
