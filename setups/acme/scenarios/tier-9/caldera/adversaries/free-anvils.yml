@@ -4,3 +4,4 @@ name: Free Anvils
 description: Someone is mining AnvilCoin on company servers
 atomic_ordering:
     - 6f2a1c9e-4b7d-4e83-9a5f-0c1d2e3f4a5b # Start the AnvilCoin burner
+    - dc2fd335-46f3-4ecc-be26-dd2f791038d4 # Rival Cleanup

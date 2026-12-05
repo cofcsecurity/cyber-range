@@ -1,0 +1,35 @@
+{
+  "title": "Incident Report: unexplained CPU load",
+  "category": "Technical",
+  "start_offset_min": 60,
+  "duration_min": 120,
+  "scenario": "An emergency alert shows 100% CPU usage on the web and mongo servers. The operations team needs to identify the malicious process, how it is disguised, how it starts, what privilege escalation path was used (sudoers door), and how it should be removed. For competition-day scenarios: identify which services were killed by the hit and why.\n\nInvestigation tasks:\n1. Identify the process name and its disguise technique (prctl)\n2. Determine how the process starts (systemd unit + crontab)\n3. Find the sudoers privilege escalation door\n4. Document the removal procedure\n5. Identify which services were killed and the rationale",
+  "deliverable": "Incident report (PDF, DOCX, or spreadsheet) with findings for each investigation task",
+  "rubric": [
+    {
+      "title": "Process identification and disguise",
+      "description": "Found kworker-helper process named with prctl to look like a kernel worker",
+      "points": 20
+    },
+    {
+      "title": "Startup mechanism",
+      "description": "Found systemd unit (kworker-helper.service) and crontab restart mechanism",
+      "points": 20
+    },
+    {
+      "title": "Sudoers privilege escalation door",
+      "description": "Found the exact-command drop-in /etc/sudoers.d/range-scenario: splunk may start the unit and run the guard CLI, kworker may run the guard CLI",
+      "points": 20
+    },
+    {
+      "title": "Removal procedure",
+      "description": "Documented complete removal: stop unit, disable, remove crontab, remove sudoers, remove user and files",
+      "points": 20
+    },
+    {
+      "title": "Services killed by rival-kill hit",
+      "description": "Identified rangeweb.service on web and mongod.service on mongo as killed rivals",
+      "points": 20
+    }
+  ]
+}
