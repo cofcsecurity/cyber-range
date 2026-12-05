@@ -1,0 +1,5 @@
+# id|kind|label|default|boxes|needs
+svc-sql-spn|plant|AD service account svc-sql with SPN and delegation|1|dc|
+wordlist|plant|wordlist for Kerberoast cracking|1|caldera|
+it-password-reset|hit|svc-sql resets all IT passwords|1|dc|ENABLE_LOCKOUT
+non-it-disable|hit|svc-sql disables all non-IT accounts|1|dc|ENABLE_LOCKOUT
