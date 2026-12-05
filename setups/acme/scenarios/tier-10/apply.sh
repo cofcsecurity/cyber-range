@@ -24,6 +24,7 @@ DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}"
 LOCKOUT="${ENABLE_LOCKOUT:-0}"
 REHITS="${ENABLE_REHITS:-0}"
 REHIT_MIN="${REHIT_MIN:-30}"
+SPREAD="${SPREAD:-hop}"
 
 MAIL_IP="10.0.10.20"
 CALDERA_IP="10.0.30.20"
@@ -94,8 +95,8 @@ sudo systemctl restart redis-server
 sudo systemctl enable redis-server"
 
 # Create guard.env
-printf '# tier-10 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\n' \
-    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" > "$STAGE/guard.env"
+printf '# tier-10 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\nSPREAD=%s\n' \
+    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" "$SPREAD" > "$STAGE/guard.env"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - guard.env | \
   bxin "$MAIL_IP" ubuntu 'tar -xf - -C /tmp && sudo install -m 644 /tmp/guard.env /etc/range-implants/guard.env'
 

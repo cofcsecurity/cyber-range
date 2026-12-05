@@ -55,6 +55,15 @@ $script:GuardLifelineUsers = @('ubuntu', 'ec2-user', 'admin', 'gold')
 # Protected IPs (hard-coded, white net - never lateral targets)
 $script:GuardProtectedIps = @('10.0.20.10', '10.0.30.20')  # scoring box, caldera
 
+# SPREAD (guard.env, plan decision 5): how far red may spread in one operation,
+# enforced by the lateral-ok verb.
+#   hop             one allowlisted hop: the destination must be in LATERAL_ALLOW
+#   chain           chained hops: any destination inside the range
+#   hop-then-chain  hop until SPREAD_CHAIN_AT_MIN minutes after T0 (the
+#                   event-start clock), then chain. No T0 clock = hop only.
+$script:GuardSpreadDefault = 'hop'
+$script:GuardSpreadChainAtMin = 180
+
 # Guard config paths
 $script:GuardEnvPath = 'C:\ProgramData\range-implants\guard.env'
 $script:GuardManifestDir = 'C:\ProgramData\range-implants\manifest.d'
@@ -307,6 +316,38 @@ function Test-GuardIPInNetworks {
     return $false
 }
 
+function Get-GuardSpreadMode {
+    param([hashtable]$Env)
+    <#
+    .SYNOPSIS
+        SPREAD value from guard.env or the default (hop).
+    #>
+    if ($Env -and $Env.ContainsKey('SPREAD') -and "$($Env['SPREAD'])".Trim()) {
+        return $Env['SPREAD'].Trim()
+    }
+    return $script:GuardSpreadDefault
+}
+
+function Test-GuardSpreadChainOpen {
+    param([hashtable]$Env)
+    <#
+    .SYNOPSIS
+        True when a hop-then-chain build has reached its chain time: the
+        chain window opens SPREAD_CHAIN_AT_MIN minutes after T0, read from
+        the event-start clock file. A missing or disarmed clock never opens
+        the window (fail toward hop).
+    #>
+    $t0 = Get-GuardClock -Name 'event-start'
+    if ($null -eq $t0) { return $false }
+    if ($t0 -eq 9999999999) { return $false }
+    $chainAt = $script:GuardSpreadChainAtMin
+    if ($Env -and $Env.ContainsKey('SPREAD_CHAIN_AT_MIN')) {
+        try { $chainAt = [int]$Env['SPREAD_CHAIN_AT_MIN'] } catch { }
+    }
+    $now = [int](Get-Date -UFormat '%s')
+    return $now -ge ($t0 + $chainAt * 60)
+}
+
 function Test-GuardLateralOk {
     param(
         [string]$DestIp,
@@ -330,14 +371,23 @@ function Test-GuardLateralOk {
         }
     }
 
-    # Get lateral allow list
-    $lateralAllow = @('10.0.10.0/24')
-    if ($Env -and $Env.ContainsKey('LATERAL_ALLOW')) {
-        $lateralAllow = $Env['LATERAL_ALLOW'] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+    # SPREAD enforcement (plan decision 5): hop = one allowlisted hop,
+    # chain = any destination in the range, hop-then-chain = hop until the
+    # chain window opens at the event clock, then chain.
+    $spreadMode = Get-GuardSpreadMode -Env $Env
+    if ($spreadMode -eq 'hop-then-chain') {
+        if (Test-GuardSpreadChainOpen -Env $Env) { $spreadMode = 'chain' } else { $spreadMode = 'hop' }
     }
+    if ($spreadMode -ne 'chain') {
+        # Get lateral allow list
+        $lateralAllow = @('10.0.10.0/24')
+        if ($Env -and $Env.ContainsKey('LATERAL_ALLOW')) {
+            $lateralAllow = $Env['LATERAL_ALLOW'] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+        }
 
-    if (-not (Test-GuardIPInNetworks $DestIp $lateralAllow)) {
-        return $false, 'destination not in LATERAL_ALLOW'
+        if (-not (Test-GuardIPInNetworks $DestIp $lateralAllow)) {
+            return $false, 'destination not in LATERAL_ALLOW (SPREAD={0})' -f (Get-GuardSpreadMode -Env $Env)
+        }
     }
 
     # Check user is not a lifeline user

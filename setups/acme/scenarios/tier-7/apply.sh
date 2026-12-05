@@ -24,6 +24,7 @@ DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}"
 LOCKOUT="${ENABLE_LOCKOUT:-0}"
 REHITS="${ENABLE_REHITS:-0}"
 REHIT_MIN="${REHIT_MIN:-30}"
+SPREAD="${SPREAD:-hop}"
 
 # wordlist for Kerberoast cracking (copy to caldera for Kali attacks)
 WORDLIST="$STAGE/wordlist.txt"
@@ -90,6 +91,7 @@ DESTRUCTIVE=$DESTRUCTIVE
 LOCKOUT=$LOCKOUT
 REHITS=$REHITS
 REHIT_MIN=$REHIT_MIN
+SPREAD=$SPREAD
 ' | sudo tee /etc/range-implants/guard.env >/dev/null"
 
 echo "[tier-7] done: svc-sql account created with SPN and delegation; wordlist copied to caldera"

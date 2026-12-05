@@ -85,6 +85,16 @@ SSH_UNIT_PATTERNS = ["ssh", "sshd", "sshd.socket", "sshd.service"]
 # Hard-coded protected IPs (white net, never lateral targets)
 PROTECTED_IPS = ["10.0.20.10", "10.0.30.20"]  # scoring box, caldera
 
+# SPREAD (guard.env, plan decision 5): how far red may spread in one
+# operation, enforced by the lateral-ok verb.
+#   hop             one allowlisted hop: the destination must be in
+#                   LATERAL_ALLOW (the default, and what a hop-only build gets)
+#   chain           chained hops: any destination inside the range
+#   hop-then-chain  hop until SPREAD_CHAIN_AT_MIN minutes after T0 (the
+#                   event-start clock), then chain. No T0 clock = hop only.
+SPREAD_DEFAULT = "hop"
+SPREAD_CHAIN_AT_MIN_DEFAULT = 180
+
 # Guard config paths
 GUARD_ENV_PATH = "/etc/range-implants/guard.env"
 MANIFEST_DIR = "/etc/range-implants/manifest.d"
@@ -316,6 +326,31 @@ def _lateral_allow(env):
     return default
 
 
+def _spread_mode(env):
+    """SPREAD value from env or the default (hop)."""
+    if env and env.get("SPREAD"):
+        return env["SPREAD"].strip()
+    return SPREAD_DEFAULT
+
+
+def _spread_chain_open(env):
+    """True when a hop-then-chain build has reached its chain time.
+
+    The chain window opens SPREAD_CHAIN_AT_MIN minutes after T0, read from
+    the event-start clock file on the Caldera box. A missing or disarmed
+    clock never opens the window (fail toward hop)."""
+    t0 = clock("event-start")
+    if t0 is None or t0 == 9999999999:
+        return False
+    chain_at = SPREAD_CHAIN_AT_MIN_DEFAULT
+    if env and env.get("SPREAD_CHAIN_AT_MIN"):
+        try:
+            chain_at = int(env["SPREAD_CHAIN_AT_MIN"])
+        except ValueError:
+            pass
+    return int(time.time()) >= t0 + chain_at * 60
+
+
 def _lifeline_refused(verb, args, env):
     """Check if action should be refused due to lifeline protection. Returns (refused, reason)."""
     users = _lifeline_users(env)
@@ -375,10 +410,16 @@ def _lateral_ok_check(dest_ip, user, env):
         if dest_addr == ipaddress.ip_address(pip):
             return False, "destination is protected (white-net box)"
 
-    # Check lateral allowlist
-    lateral_allow = _lateral_allow(env)
-    if not _ip_in_networks(dest, lateral_allow):
-        return False, "destination not in LATERAL_ALLOW"
+    # SPREAD enforcement (plan decision 5): hop = one allowlisted hop,
+    # chain = any destination in the range, hop-then-chain = hop until the
+    # chain window opens at the event clock, then chain.
+    mode = _spread_mode(env)
+    if mode == "hop-then-chain":
+        mode = "chain" if _spread_chain_open(env) else "hop"
+    if mode != "chain":
+        lateral_allow = _lateral_allow(env)
+        if not _ip_in_networks(dest, lateral_allow):
+            return False, "destination not in LATERAL_ALLOW (SPREAD=%s)" % _spread_mode(env)
 
     # Check user is not a lifeline user
     users = _lifeline_users(env)
