@@ -10,7 +10,8 @@ drop-in, reloads ssh, writes the new password into the ticket resolution
 or close doors - that is Blue's job (plan section 5.3).
 
 Config comes from /etc/helpdesk.env: BASTION_HOST + RECOVER_KEY (the SSH
-lifeline), RECOVERY_COST (points per applied ticket; >0 also appends to
+lifeline), HD_AUTO_RECOVERY (0 = Gold-manual, the timer does nothing),
+RECOVERY_COST (points per applied ticket; >0 also appends to
 /var/lib/helpdesk/recovery-cost.log). Without the bastion or the key the ticket
 stays open and the helper says so, for Gold to run the recovery by hand.
 
@@ -120,6 +121,9 @@ def apply_recovery(t, env, db):
 
 def main():
     env = load_env(HELPDESK_ENV)
+    if env.get("HD_AUTO_RECOVERY", "1") == "0":
+        print("recover: HD_AUTO_RECOVERY=0, Gold-manual mode; nothing applied")
+        return 0
     db_path = env.get("HELPDESK_DB", "/var/lib/helpdesk/helpdesk.db")
     try:
         db = sqlite3.connect(db_path)
