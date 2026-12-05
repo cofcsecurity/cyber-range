@@ -10,12 +10,15 @@
 75|caldera|Paper Trail|tier-5 collection
 90|trigger|rre-fire|tier-6: ransomware arms
 100|inject|tier-6/ceo-brief|
+105|caldera|Attack Surface|tier-10: Redis key write, mailadmin lockout
 120|hit|leaver-bomb|tier-4: bomb stops rangeweb, moves db.env
 120|hit|leaver-lockout|tier-4: IT admin lockout on web and mail
 135|caldera|Free Anvils|tier-9 rival kill
 150|inject|tier-8/phish-report|
 160|hit|paper-trail-wipe|tier-5: mongo collection wiped, intranet defaced
 180|inject|Initial Compromise Report|
+195|caldera|Domain Week|tier-7: Kerberoast svc-sql, IT password resets
 210|caldera|Collection|
+225|inject|tier-7/domain-week|
 240|inject|tier-5/timeline|
-315|inject|Incident Report|
+315|inject|tier-7/incident-report|
