@@ -5,7 +5,7 @@
 #   RANGE_SCENARIO=tier-8 setups/acme/scenarios/tier-8/apply.sh
 # Idempotent. Boxes are reached over the bastion, the same way range-ssh.sh does.
 set -euo pipefail
-REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
+REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"
 cd "$REPO"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }

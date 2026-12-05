@@ -2,7 +2,7 @@
 # tier-4 verify: read-only checks that the Leaver plants are in place and
 # nothing scored broke. Organizer runs against a live range; reads only.
 set -uo pipefail
-REPO="$(cd "$(dirname "$0")/../../.." && pwd)"; cd "$REPO"
+REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"; cd "$REPO"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip 2>/dev/null)}"
 KH="$(mktemp)"; trap 'rm -f "$KH"' EXIT
