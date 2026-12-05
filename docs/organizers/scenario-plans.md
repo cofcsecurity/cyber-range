@@ -54,6 +54,16 @@ Build these before the first scenario that plants anything outside the web site.
 Blue boxes keep internet access for packages and updates, so containment is in
 the implants themselves (see below), not in the network.
 
+Operational note from the live test (2026-12-04): the bastion sshd drops or
+delays the SSH banner when a burst of fresh connections arrives ("Connection
+timed out during banner exchange"), and failed attempts pile up pre-auth
+connections that make it worse. Every scenario script and the kill switch now
+multiplex: the first connection to a box opens a persistent master
+(`ControlMaster=auto`, socket under a per-run temp dir) and all later sessions
+ride it. If you add a new organizer script that reaches boxes through the
+bastion, give its `ProxyCommand` the same three `-o Control*` options (see any
+`verify.sh` for the pattern).
+
 ```mermaid
 flowchart LR
   base["Base provisioning<br/>(all green)"] --> apply["scenario apply.sh (Linux)<br/>+ windows/*.ps1 in user data"]

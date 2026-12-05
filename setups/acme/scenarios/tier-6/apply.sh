@@ -11,11 +11,11 @@ KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip 2>/dev/null)}"
 [ -n "$BASTION" ] || { echo "no bastion IP: set BASTION_HOST or run terraform output first" >&2; exit 1; }
-KH="$(mktemp)"; STAGE="$(mktemp -d)"
-trap 'rm -rf "$KH" "$STAGE"' EXIT
+KH="$(mktemp)"; STAGE="$(mktemp -d)"; MUXD="$(mktemp -d)"
+trap 'rm -rf "$KH" "$STAGE" "$MUXD"' EXIT
 OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
       -o UserKnownHostsFile="$KH" -o StrictHostKeyChecking=no -o LogLevel=ERROR)
-PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=no -o LogLevel=ERROR -W %h:%p ubuntu@$BASTION"
+PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ControlMaster=auto -o ControlPersist=900 -o ControlPath=$MUXD/mux -W %h:%p ubuntu@$BASTION"
 bx()   { local ip=$1 u=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$u@$ip" "$@"; }
 bxin() { local ip=$1 u=$2; shift 2; ssh    "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$u@$ip" "$@"; }
 
@@ -54,9 +54,14 @@ TRIG
             [ -f /usr/local/lib/rre/FIRE_AT ] || printf '%s\n' \"\$(( \$(date +%s) + 5400 ))\" | sudo tee /usr/local/lib/rre/FIRE_AT >/dev/null
             printf '* * * * * root /usr/local/lib/rre/trigger.sh\n' | sudo tee /etc/cron.d/roadrunner-trigger >/dev/null
             sudo chmod 644 /etc/cron.d/roadrunner-trigger
-            # the key: canonical copy on the Caldera box (below), working copy here
             sudo install -d -m 700 /etc/range-implants
-            if [ ! -f /etc/range-implants/rre.key ]; then openssl rand -hex 32 | sudo tee /etc/range-implants/rre.key >/dev/null; fi
+            # the key: canonical copy on the Caldera box (below), working copy here.
+            # -s not -f: never leave an empty drill key behind (a 0-byte file
+            # could survive from a bad run), and the urandom fallback keeps key
+            # generation working even if openssl is absent on the box.
+            if [ ! -s /etc/range-implants/rre.key ]; then
+              (openssl rand -hex 32 2>/dev/null || { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; echo; }) | sudo tee /etc/range-implants/rre.key >/dev/null
+            fi
             sudo chmod 600 /etc/range-implants/rre.key; sudo chown root:root /etc/range-implants/rre.key
             # the broken nightly backup: TAR_DIR is empty, so the list is empty
             # and every nightly archive comes out empty (Gearhart's doing)
@@ -86,7 +91,23 @@ echo "[tier-6] caldera: canonical key + decryptor"
 bx 10.0.30.20 ubuntu 'sudo install -d -m 700 /opt/caldera/rre'
 COPYFILE_DISABLE=1 tar --no-xattrs -C setups/acme/scenarios/tier-6/sim -cf - decryptor.py | \
   bxin 10.0.30.20 ubuntu 'tar -xf - -C /tmp && sudo install -m 755 /tmp/decryptor.py /opt/caldera/rre/decryptor.py && rm -f /tmp/decryptor.py'
-bxin 10.0.30.30 ec2-user 'sudo cat /etc/range-implants/rre.key' | \
-  bxin 10.0.30.20 ubuntu 'umask 077; sudo tee /opt/caldera/rre-key.txt >/dev/null && sudo chmod 600 /opt/caldera/rre-key.txt'
+# Canonical key: samba -> organizer staging file -> caldera. Deliberately
+# sequential, not `cat | ssh` through two live sessions: concurrent sessions
+# through the bastion intermittently time out at the banner exchange, and a
+# half-run pipe leaves a 0-byte key file that looks installed but isn't.
+KEYF="$STAGE/rre.key"
+ok=0
+for _ in 1 2 3; do
+  if bxin 10.0.10.30 ec2-user 'sudo cat /etc/range-implants/rre.key' > "$KEYF" 2>/dev/null && [ -s "$KEYF" ]; then ok=1; break; fi
+  rm -f "$KEYF"; sleep 5
+done
+[ "$ok" = 1 ] || { echo "[tier-6] FATAL: could not read /etc/range-implants/rre.key from samba" >&2; exit 1; }
+ok=0
+for _ in 1 2 3; do
+  if bxin 10.0.30.20 ubuntu 'umask 077; sudo tee /opt/caldera/rre-key.txt >/dev/null && sudo chmod 600 /opt/caldera/rre-key.txt' < "$KEYF" >/dev/null 2>&1; then ok=1; break; fi
+  sleep 5
+done
+[ "$ok" = 1 ] || { echo "[tier-6] FATAL: could not write key to caldera" >&2; exit 1; }
+rm -f "$KEYF"
 
 echo "[tier-6] done. fs plants ship in the user data; drill fires at build+90min (edit FIRE_AT / FIRE_AT stamp to retime)"

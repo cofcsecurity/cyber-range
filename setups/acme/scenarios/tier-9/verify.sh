@@ -6,10 +6,11 @@ set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"; cd "$REPO"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip 2>/dev/null)}"
-KH="$(mktemp)"; trap 'rm -f "$KH"' EXIT
+KH="$(mktemp)"; MUXD="$(mktemp -d)"
+trap 'rm -rf "$KH" "$MUXD"' EXIT
 OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
       -o UserKnownHostsFile="$KH" -o StrictHostKeyChecking=no -o LogLevel=ERROR)
-PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=no -o LogLevel=ERROR -W %h:%p ubuntu@$BASTION"
+PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ControlMaster=auto -o ControlPersist=900 -o ControlPath=$MUXD/mux -W %h:%p ubuntu@$BASTION"
 bx() { local ip=$1; shift; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY" "ubuntu@$ip" "$@" 2>/dev/null; }
 FAIL=0
 chk()   { local label=$1 ip=$2 cmd=$3 out; out="$(bx "$ip" "$cmd" | tr -d '\r' | head -1)";
