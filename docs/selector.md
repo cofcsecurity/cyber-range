@@ -12,7 +12,7 @@ A range build is three choices:
    scenario is just a list of one, so old single-scenario builds are unchanged.
 3. **Options**: on/off switches, listed in `scripts/range-options.tsv`.
 4. **Settings**: values that aren't on/off, in `scripts/range-settings.tsv`
-   (re-hit interval, recovery delay/cost, how far red spreads, when T0 is set,
+   (re-hit interval, recovery delay/cost/budget, auto-recovery switch, how far red spreads, when T0 is set,
    which runsheet).
 
 | Option | Default | Needs |

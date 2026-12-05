@@ -23,7 +23,7 @@ import sqlite3
 import subprocess
 import time
 
-from flask import (Flask, abort, flash, g, redirect, render_template, request, session, url_for)
+from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
@@ -53,6 +53,9 @@ BOX_ADMINS = {"web": "webdev", "mail": "mailadmin", "mysql": "dbadmin",
 ORGANIZER_ACCOUNTS = ("ubuntu", "ec2-user", "admin", "root")
 RECOVERY_DELAY_MIN = int(os.environ.get("RECOVERY_DELAY_MIN", "10"))
 RECOVERY_COST = int(os.environ.get("RECOVERY_COST", "0"))
+AUTO_RECOVERY = os.environ.get("HD_AUTO_RECOVERY", "1") != "0"
+RECOVERY_BUDGET = int(os.environ.get("RECOVERY_BUDGET", "0"))   # allowed recovery tickets per team; 0 = unlimited
+RECOVERY_COST_LOG = os.environ.get("RECOVERY_COST_LOG", "/var/lib/helpdesk/recovery-cost.log")
 REHIT_BUMP_MIN = 5      # extra delay per PRIOR recovery ticket for the same box
 REHIT_CAP_MIN = 30      # delay cap
 
@@ -191,6 +194,21 @@ def new_ticket():
         if not acct or acct in ORGANIZER_ACCOUNTS:
             flash("Name the account to recover (the box's IT admin, not an organizer account).", "err")
             return new_form(400)
+        # the budget: recovery tickets already spent (rejected ones do not count)
+        if RECOVERY_BUDGET > 0:
+            spent = db().execute("SELECT COUNT(*) FROM tickets WHERE category='access-recovery' "
+                                 "AND requester=? AND status!='rejected'", (session["hd_user"],)).fetchone()[0]
+            if spent >= RECOVERY_BUDGET:
+                cur = db().execute("INSERT INTO tickets (requester, category, subject, body, service, acct_user, status, handler, resolution) "
+                                   "VALUES (?,?,?,?,?,?,'rejected','auto',?)",
+                                   (session["hd_user"], cat, "Access recovery for %s (%s)" % (box, acct),
+                                    f.get("body", "").strip(), box, acct,
+                                    "[auto] Rejected: the recovery budget (%d tickets) is used up. "
+                                    "Ask the Gold team if you believe this is wrong." % RECOVERY_BUDGET))
+                db().commit()
+                log(session["hd_user"], "ticket %s" % cur.lastrowid, "ticket-over-budget")
+                flash("Ticket #%s rejected: your team has used all %d recovery tickets." % (cur.lastrowid, RECOVERY_BUDGET), "err")
+                return redirect(url_for("ticket", tid=cur.lastrowid))
         # the delay grows with each PRIOR recovery ticket for the same box, capped
         prior = db().execute("SELECT COUNT(*) FROM tickets WHERE category='access-recovery' AND service=?",
                              (box,)).fetchone()[0]
@@ -216,8 +234,11 @@ def new_ticket():
     log(session["hd_user"], "ticket %s" % cur.lastrowid, "ticket-new")
     tid = cur.lastrowid
     if cat == "access-recovery":
-        flash("Ticket #%s submitted. Recovery runs automatically once the delay expires "
-              "(%d min from now); the new password comes back in this ticket." % (tid, delay_min))
+        if AUTO_RECOVERY:
+            flash("Ticket #%s submitted. Recovery runs automatically once the delay expires "
+                  "(%d min from now); the new password comes back in this ticket." % (tid, delay_min))
+        else:
+            flash("Ticket #%s submitted. The Gold team will work it by hand." % tid)
     elif cat == "scoring-credential" and AUTO_APPLY:
         if len(pw) < 8:
             db().execute("UPDATE tickets SET status='rejected', handler='auto', resolution=?, new_password='' WHERE id=?",
@@ -322,6 +343,21 @@ def ticket_action(tid):
 def admin():
     logs = db().execute("SELECT ts, actor, target, action, ok, src FROM log ORDER BY id DESC LIMIT 25").fetchall()
     return render_template("admin.html", logs=[tuple(r) for r in logs], role=session["hd_role"], accounts=SCORING_ACCOUNTS)
+
+
+@app.route("/admin/recovery-cost.csv")
+@login_required(*STAFF)
+def recovery_cost_csv():
+    """The recovery-cost log as CSV for the scoring export: epoch,ticket,box,account,points."""
+    rows = ["epoch,ticket,box,account,points"]
+    try:
+        with open(RECOVERY_COST_LOG) as fh:
+            rows += [",".join(l.strip().split("|")) for l in fh if l.strip()]
+    except OSError:
+        pass
+    total = sum(int(r.rsplit(",", 1)[1]) for r in rows[1:] if r.rsplit(",", 1)[1].isdigit())
+    rows.append("total,,,,%d" % total)
+    return Response("\n".join(rows) + "\n", mimetype="text/csv")
 
 
 @app.route("/admin/reset", methods=["POST"])
