@@ -84,6 +84,10 @@ fi
 
 echo "T0 = $(date -r "$T0" '+%F %T' 2>/dev/null || echo "$T0")   (grace ${GRACE_MIN} min; scenarios: $RANGE_SCENARIOS)"
 ensure_clock_server
+# T0 itself, for consumers that need the event start (the guards'
+# SPREAD=hop-then-chain opens its chain window SPREAD_CHAIN_AT_MIN minutes
+# after this clock).
+write_clock event-start "$T0"
 
 # which scenarios' plants.tsv declare which triggers/hits, so we only arm those
 # selected and not switched off (PLANTS_OFF)

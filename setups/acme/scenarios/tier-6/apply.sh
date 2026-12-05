@@ -25,6 +25,7 @@ bxin() { local ip=$1 u=$2; shift 2; ssh    "${OPTS[@]}" -o "ProxyCommand=$PROXY"
 DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}"
 REHITS="${ENABLE_REHITS:-0}"
 REHIT_MIN="${REHIT_MIN:-30}"
+SPREAD="${SPREAD:-hop}"
 
 FIN=/srv/samba/shared_folder/Finance/2025
 
@@ -34,8 +35,8 @@ cp setups/acme/scenarios/tier-6/sim/encryptor.py "$STAGE/"
 cp setups/acme/scenarios/tier-6/sim/decryptor.py "$STAGE/"
 cp setups/acme/scenarios/tier-6/disrupt/samba.conf "$STAGE/samba.conf"
 cp sim/guard.py "$STAGE/"
-printf '# tier-6 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nREHITS=%s\nREHIT_MIN=%s\n' \
-    "$DESTRUCTIVE" "$REHITS" "$REHIT_MIN" > "$STAGE/guard.env"
+printf '# tier-6 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nREHITS=%s\nREHIT_MIN=%s\nSPREAD=%s\n' \
+    "$DESTRUCTIVE" "$REHITS" "$REHIT_MIN" "$SPREAD" > "$STAGE/guard.env"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | bxin 10.0.10.30 ec2-user \
   'umask 022; rm -rf /tmp/tier6 && mkdir -p /tmp/tier6 && tar -xf - -C /tmp/tier6'
 bx 10.0.10.30 ec2-user "sudo install -d -m 755 $FIN
