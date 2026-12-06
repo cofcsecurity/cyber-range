@@ -12,6 +12,14 @@ installs the Help Desk. Re-run it by hand any time; an existing `.env` and
 certificate are kept. It needs `~/Documents/range.pem` (or `SSH_KEY`) and
 `AWS_PROFILE` from the environment or `scripts/range.env`.
 
+The ScoringEngine images are pinned to release 3.1.0, not `latest`, which moves
+on every upstream release (3.0.0 was a breaking one). `deploy.sh` moves a kept
+`.env` that still says `SCORINGENGINE_IMAGE_TAG=latest` to the pin. To run
+another release, set `SCORINGENGINE_IMAGE_TAG` in `/opt/scoring/.env` on the
+box (deploy keeps it), or change the pin in `.env.example` and
+`docker-compose.yml` for every new build. Read the upstream release notes first:
+the injects export needs 3.1.0 or later.
+
 ```
 scoring/deploy.sh              # deploy or update
 scoring/deploy.sh --reset-db   # rebuild teams, services and logins
