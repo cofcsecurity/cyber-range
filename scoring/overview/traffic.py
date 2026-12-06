@@ -179,7 +179,14 @@ def summarize(records, boxes, bastion_ip=None, start=None, end=None, now=None):
         else:
             rows.append(c)
     rows += merged.values()
+    # every box's own totals, before the cap: a box whose rows were cut still says how busy it was
+    per = {}
+    for c in rows:
+        for me, other in ((c["from"], c["to"]), (c["to"], c["from"])):
+            b = per.setdefault(me, {"packets": 0, "bytes": 0, "peers": set()})
+            b["packets"] += c["packets"]; b["bytes"] += c["bytes"]; b["peers"].add(other)
+    per = {k: {"packets": v["packets"], "bytes": v["bytes"], "peers": len(v["peers"])} for k, v in per.items()}
     # Red's moves first (what spectators came for), then by volume
     rows.sort(key=lambda c: (c["kind"] != "red", -c["bytes"]))
     return {"ts": int(now or time.time()), "from": start, "to": end, "rows": rows[:KEEP], "more": max(0, len(rows) - KEEP),
-            "packets": total_p, "bytes": total_b}
+            "packets": total_p, "bytes": total_b, "boxes": per}

@@ -477,17 +477,37 @@ function trRow(c, here) {
   const blk = c.blocked ? `, <span class="blk">${icon("no")}${c.blocked >= c.packets ? "blocked" : "partly blocked"}</span>` : "";
   return `<div class="tr k-${esc(c.kind)}"><span class="dot"></span><span class="t"><b>${esc(SVC_UP(c.service))}</b> ${esc(other)}<br><span class="m">${esc(meta)}</span>${blk}</span><span class="v">${fmtBytes(c.bytes)}</span></div>`;
 }
-function trafficSection(here) {
+function trafficSection(n) {
   const T = state.traffic; if (!T) return "";
+  const here = n ? n.id : null;
   const rows = here ? T.rows.filter(c => c.from === here || c.to === here) : T.rows;
   const hm = ts => new Date(ts * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
   const span = T.from && T.to ? hm(T.from) + "–" + hm(T.to) : "";
+  const head = here ? `<h3>Traffic<span class="n">${esc(span)}</span></h3>` : `<h2>Traffic<span class="n">${esc(span)}</span></h2>`;
+  const note = t => `<div class="none">${t}</div>`;
+  // a stale list still shows, with a line saying so
+  const warn = T.error && !T.waiting && T.rows.length ? note("Could not read the newest traffic records; this is the last list that came in.") : "";
+  if (T.waiting) return head + note("Not observable yet: traffic records reach the overview a few minutes after the range starts.") + (here ? partial(n) : "");
+  if (T.error && !T.from) return head + note("Not observable right now: the overview could not read the traffic records. It keeps trying.") + (here ? partial(n) : "");
   // the board keeps room for the rest of the range: at most four of Red's rows, then the busiest others
   const red = rows.filter(c => c.kind === "red"), rest = rows.filter(c => c.kind !== "red");
   const shown = here ? rows.slice(0, 8) : red.slice(0, Math.max(4, 6 - rest.length)).concat(rest).slice(0, 6), more = rows.length - shown.length + (here ? 0 : T.more || 0);
-  return (here ? `<h3>Traffic<span class="n">${esc(span)}</span></h3>` : `<h2>Traffic<span class="n">${esc(span)}</span></h2>`) +
-    (shown.length ? shown.map(c => trRow(c, here)).join("") + (more > 0 ? `<div class="none">and ${more} more</div>` : "")
-                  : `<div class="none">${here ? "No traffic to or from this box" : "No traffic between boxes"} in these two minutes</div>`);
+  if (shown.length) return head + warn + shown.map(c => trRow(c, here)).join("") + (more > 0 ? note(`and ${more} more`) : "");
+  if (!here) return head + warn + note("No traffic captured between boxes in these two minutes.");
+  // a box with nothing listed: say why, then show what is known about it
+  const tot = (T.boxes || {})[here];
+  let why;
+  if (!n.ip) why = "Not observable from here: this box's address is not known yet.";
+  else if (tot) why = `${fmtBytes(tot.bytes)} with ${tot.peers} other ${tot.peers === 1 ? "box" : "boxes"}, ${tot.packets.toLocaleString()} packets: quieter than the conversations kept for this page.`;
+  else if (!n.up) why = "No traffic captured for this box in these two minutes. It is down.";
+  else why = "No traffic captured for this box in these two minutes.";
+  return head + warn + note(why) + partial(n);
+}
+// what else is known about a box's connections: its own report at the last health check
+function partial(n) {
+  const c = Object.entries(n.conns || {});
+  if (c.length) return `<div class="none">Open connections at its last health check:</div><table>${c.map(([k, v]) => { const o = state.nodes.find(x => x.id === k); return `<tr><td>${esc(o ? o.label : k)}</td><td>${v} connection${v > 1 ? "s" : ""}</td></tr>`; }).join("")}</table>`;
+  return n.up && !n.telemetry ? `<div class="none">This box sends no health report, so there is nothing more to show for it.</div>` : "";
 }
 
 function board() {
@@ -520,7 +540,7 @@ function detail(n) {
     <h2 class="box">${esc(n.label)}</h2><div class="ip">${esc(n.ip || "")}, ${n.os === "windows" ? "Windows" : "Linux"}, ${n.up ? '<span class="up-t">up</span>' : '<span class="down-t">down</span>'}</div>${alerts}
     <h3>Services</h3><div>${n.svcs.map(s => { const up = svcUp(n, s); return `<span class="pill ${up ? "up" : "down"}">${icon(up ? "ok" : "no")}<span class="nm">${esc(svcName(n, s))}</span> :${s.port}${up && s.ms !== null ? ", " + s.ms + " ms" : ""}</span>`; }).join("")}</div>
     ${n.up ? `<h3>Who is on it</h3>${ppl ? `<table>${ppl}</table>` : '<div class="none">Nobody signed in</div>'}` : ""}
-    ${health}${state.traffic ? trafficSection(n.id) : n.up && conns ? `<h3>Talking to</h3><table>${conns}</table>` : ""}${snap}`;
+    ${health}${state.traffic ? trafficSection(n) : n.up ? `<h3>Talking to</h3>${conns ? `<table>${conns}</table>` : `<div class="none">${n.telemetry ? "No connections to other boxes at its last health check." : "Not observable from here: this box sends no health report."}</div>`}` : ""}${snap}`;
 }
 
 let noiseTimer = null;

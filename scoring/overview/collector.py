@@ -301,7 +301,7 @@ def main():
     os.makedirs(DATA, exist_ok=True)
     ssm, ec2 = boto3.client("ssm", region_name=REGION), boto3.client("ec2", region_name=REGION)
     tele, last_tele, last_snap = {}, 0, 0
-    logs, traffic, last_traffic = None, None, 0
+    logs, traffic, last_traffic, traffic_err = None, None, 0, False
     if TRAFFIC_GROUP:
         import traffic as tr
         logs = boto3.client("logs", region_name=REGION)
@@ -321,8 +321,8 @@ def main():
         bastion_ip = cache.get("bastion_ip")   # its address is DHCP: found by its Name tag
         if logs and t0 - last_traffic >= TRAFFIC_SEC:
             end = int(t0 - max(DELAY_SEC, TRAFFIC_LAG_SEC)); start = end - TRAFFIC_WINDOW_SEC
-            try: traffic = tr.summarize(tr.fetch(logs, TRAFFIC_GROUP, start, end), BOXES, bastion_ip, start, end, t0)
-            except Exception as e: print("traffic failed:", e, file=sys.stderr)
+            try: traffic = tr.summarize(tr.fetch(logs, TRAFFIC_GROUP, start, end), BOXES, bastion_ip, start, end, t0); traffic_err = False
+            except Exception as e: print("traffic failed:", e, file=sys.stderr); traffic_err = True
             last_traffic = time.time()
         nodes, ip2id = [], {}
         for bid, label, ip, zone, osn, kind, ports in BOXES:
@@ -414,7 +414,10 @@ def main():
         out = dict(shown) if shown else {"starting": True, "delay": DELAY_SEC, "wait": int(DELAY_SEC - (t0 - history[0]["ts"]))}
         out["delay"] = DELAY_SEC
         # already older than the delay (its window ends TRAFFIC_LAG_SEC or more ago), so it is added as it is
-        if shown and traffic and traffic["to"] <= shown["ts"]: out["traffic"] = traffic
+        if shown and logs:
+            # the page says why a list is empty: not read yet, or the last read failed
+            if traffic and traffic["to"] <= shown["ts"]: out["traffic"] = dict(traffic, error=traffic_err)
+            else: out["traffic"] = {"rows": [], "boxes": {}, "waiting": not traffic_err, "error": traffic_err}
         tmp = os.path.join(DATA, "state.json.tmp")
         open(tmp, "w").write(json.dumps(out)); os.replace(tmp, os.path.join(DATA, "state.json"))
         time.sleep(max(1, CYCLE_SEC - (time.time() - t0)))

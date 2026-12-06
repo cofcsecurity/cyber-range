@@ -77,6 +77,19 @@ and roughly what it is. A box's detail lists its own traffic in place of "Talkin
   ports of one box is a single **PORT SCAN** row. The board shows six rows, at most four of them Red's.
   A box's detail shows eight. `state.json` keeps the top 40. Nothing moves or blinks, and nothing goes
   to the ticker.
+- **When there is nothing to show, it says why**, then shows what it can:
+  - *Not observable yet*: the first records arrive a few minutes after the range starts.
+  - *Not observable right now*: the last read of the records failed. A list that did come in stays up,
+    marked as the last one.
+  - *Not observable from here*: the box's address is not known yet.
+  - *No traffic captured for this box in these two minutes* (and *It is down* when it is).
+  - A box that was busy but quieter than the 40 kept conversations shows its own totals: bytes, packets
+    and how many other boxes it talked to.
+  - Under any of these, the box's open connections from its last health check, when it sent one.
+  Without the traffic view, "Talking to" also says when there were no connections, or when the box sends
+  no health report at all.
+
+  ![A box with no traffic](screenshots/overview-traffic-quiet.png)
 
 ### How it works
 

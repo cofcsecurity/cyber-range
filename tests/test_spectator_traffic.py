@@ -137,3 +137,24 @@ def test_option_is_off_by_default_and_needs_the_spectator():
     assert f[1] == "0" and f[4] == "ENABLE_SPECTATOR"
     tf = open(os.path.join(REPO, "variables.tf")).read()
     assert re.search(r'variable "spectator_traffic" \{[^}]*default\s*=\s*false', tf)
+
+
+def test_every_box_keeps_its_totals_past_the_cap(tr):
+    boxes = BOXES + [("h%d" % i, "Host %d" % i, "10.0.10.%d" % (100 + i), "blue", "linux", "pc", []) for i in range(60)]
+    lines = [line("10.0.10.%d" % (100 + i), "10.0.10.10", 40000, 80, nbytes=1000 + i) for i in range(60)]
+    t = tr.summarize([tr.parse(l) for l in lines], boxes, BASTION, 1000, 1120, now=5000)
+    assert t["boxes"]["h0"] == {"packets": 10, "bytes": 1000, "peers": 1}     # the quietest, cut from the rows
+    assert not any(c["from"] == "h0" for c in t["rows"])
+    assert t["boxes"]["web"]["peers"] == 60
+
+
+def test_page_says_why_a_box_has_no_traffic():
+    html = open(os.path.join(REPO, "scoring/overview/static/index.html")).read()
+    for words in ("Not observable yet", "Not observable from here", "No traffic captured for this box",
+                  "quieter than the conversations kept", "Open connections at its last health check"):
+        assert words in html
+
+
+def test_collector_tells_the_page_when_traffic_is_waiting_or_failing():
+    src = open(os.path.join(REPO, "scoring/overview/collector.py")).read()
+    assert '"waiting": not traffic_err' in src and "error=traffic_err" in src
