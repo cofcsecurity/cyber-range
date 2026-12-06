@@ -3,7 +3,7 @@
 almost nothing: it serves one page, the collector's latest state.json, and the collector's
 sanitised page snapshots. It has no way to reach a range box and takes no input beyond a fixed
 set of snapshot names. See collector.py for where the data comes from."""
-import json, os
+import json, os, re
 from flask import Flask, Response, abort, send_from_directory
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
@@ -44,14 +44,13 @@ def snapshot(name, ts):
         shown = json.load(open(os.path.join(DATA, "state.json"))).get("snaps", {})
     except (OSError, ValueError):
         abort(404)
-    if shown.get(name) != ts:
+    # a box id (the collector's own key) and nothing else; send_from_directory refuses any path outside DATA
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", name) or shown.get(name) != ts:
         abort(404)
-    try:
-        body = open(os.path.join(DATA, "snap-%s-%d.html" % (name, ts))).read()   # name is a key of the collector's own state
-    except OSError:
-        abort(404)
+    r = send_from_directory(DATA, "snap-%s-%d.html" % (name, ts), mimetype="text/html", max_age=0)
     # inert: no scripts (stripped by the collector, blocked again here), no forms, no outside loads
-    return Response(body, mimetype="text/html", headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'"})
+    r.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'"
+    return r
 
 
 @app.errorhandler(405)
