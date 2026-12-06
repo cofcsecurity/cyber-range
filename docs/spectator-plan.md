@@ -98,3 +98,47 @@ and the whole timeline. **Save as PDF** uses the browser's print dialog with a p
 image** draws the same summary on a canvas in the browser and downloads a PNG. Neither adds work on the
 scoring box, and both use the same delayed, scrubbed APIs as the page, so a summary is never newer than
 the map and never shows what the never-show list hides.
+
+## Stage 7: organizer view and health page
+
+**Where it runs.** Port 8090 is plain HTTP and open to people outside the range, so a password typed there
+would cross the internet in the clear, and the live view would sit one guess away from players. The
+organizer view is therefore a second copy of the web app, on **127.0.0.1:8091 only**:
+
+- it is a separate service, `overview-organizers`, run as its own user, `overview-org`;
+- organizers reach it through the same SSH tunnel as the help desk: `scripts/range-ssh.sh scoring -L
+  8091:localhost:8091`, then <http://localhost:8091>;
+- the public app on 8090 does not have the organizer routes at all, and its user cannot read the live
+  files.
+
+**Organizer view.** It is the same page, with no delay:
+
+- every cycle, the collector also writes `/var/lib/overview-org/live.json`, the newest state (directory 750,
+  `root:overview-org`);
+- the organizer app serves it under the same API names, so the map, story, replay and summary all run
+  live;
+- the header shows **Live: organizers only** and asks to keep the screen away from players;
+- the never-show list still applies, in case the screen is shown in the room.
+
+**Password.** It is HTTP Basic, user `organizers`, made only for this page, so no player and no other box
+has it:
+
+- `scoring/deploy.sh` generates a random password (96 bits) on first run or with `--reset-db`;
+- it stores only a hash, in `/etc/overview/organizers.hash` (640, `root:overview-org`);
+- it adds the password to the logins it prints at the end, like the help desk's;
+- after 10 wrong passwords in 5 minutes, the app refuses every login for 5 minutes;
+- a password that was checked is remembered, as a hash, for 10 minutes, so polling does not rerun the
+  slow check every 4 seconds.
+
+**Health page.** `/health` on the organizer app is for checking the overview itself during an event. The
+collector writes `/var/lib/overview-org/health.json` every cycle. The page refreshes every 10 seconds and
+shows:
+
+- **the collector:** when its last cycle ran, how long it took, and the configured delay;
+- **what spectators see:** how old the public picture is compared with the delay, and whether they still
+  see "Starting";
+- **each source:** box health (SSM), the scoring engine's API, page pictures and flow logs, with the last
+  success, the last error and the error count;
+- **boxes with no view:** each box spectators cannot see fully, and why: no address, no health report,
+  down, no picture, or no traffic captured;
+- **the shared feed:** the size of its files.

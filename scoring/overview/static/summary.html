@@ -65,7 +65,7 @@ async function load() {
   const svc = st.services || [], pass = svc.filter(x => x.passing).length, nodes = st.nodes || [];
   const owned = nodes.filter(n => n.zone === "blue" && n.people.some(q => q.role === "red")).length;
   const sc = st.score || {};
-  S = {title: st.title || "Range overview", ts: st.ts, delay: st.delay || 0, story, feed,
+  S = {title: st.title || "Range overview", ts: st.ts, delay: st.delay || 0, organizer: !!st.organizer, story, feed,
        nums: [[sc.total && sc.total[0] != null ? Number(sc.total[0]).toLocaleString() : "–", ((sc.labels && sc.labels[0]) || "Blue") + " score"],
               [svc.length ? pass + " of " + svc.length : "–", "Scored services up"],
               [nodes.filter(n => n.up).length + " of " + nodes.length, "Boxes up"],
@@ -99,7 +99,7 @@ function page() {
       <text x="6" y="${c.H - 1}">${esc(clock(c.t0))}</text><text x="${c.W - 6}" y="${c.H - 1}" text-anchor="end">${esc(clock(c.t1))}</text></svg>
       <div class="key"><span><svg viewBox="0 0 18 10"><path d="M0 5h18" stroke="var(--ink)" stroke-width="2"/></svg> Score</span><span><svg viewBox="0 0 18 10"><path d="M0 5h18" stroke="var(--ok)" stroke-width="2" stroke-dasharray="5 3"/></svg> Services up, %</span><span><svg viewBox="0 0 18 10"><path d="M9 1l4 8h-8z" fill="var(--red)"/></svg> Foothold</span><span><svg viewBox="0 0 18 10"><rect x="5" y="1" width="8" height="8" fill="var(--ink)"/></svg> Box down</span></div>` : `<p class="none">Not enough of the event yet to chart.</p>`;
   $("sum").innerHTML = `<h1>${esc(S.title)}: event summary</h1>
-    <p class="sub">${esc(S.covers)}.${S.delay ? ` As on the overview, this runs ${Math.round(S.delay / 60)} minutes behind the game.` : ""}</p>
+    <p class="sub">${esc(S.covers)}.${S.delay ? ` As on the overview, this runs ${Math.round(S.delay / 60)} minutes behind the game.` : ""}${S.organizer ? " Organizers' copy: not delayed. Keep it away from players until the event ends." : ""}</p>
     <div class="nums">${S.nums.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</div>
     <h2>Highlights</h2>${hl.length ? `<div class="hl">${hl.map(h => `<div><b>${esc(h.title)}</b>${esc(h.text)}</div>`).join("")}</div>` : `<p class="none">None yet.</p>`}
     <h2>Score over time</h2>${svg}

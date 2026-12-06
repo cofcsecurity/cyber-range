@@ -3,13 +3,21 @@
 almost nothing: it serves one page, the collector's latest state.json, and the collector's
 sanitised page snapshots. It has no way to reach a range box and takes no input beyond a fixed
 set of snapshot names. See collector.py for where the data comes from."""
-import json, os, re, sys
+import hashlib, json, os, re, sys, time
 from flask import Flask, Response, abort, request, send_from_directory
+from werkzeug.security import check_password_hash
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import feed, spoilers, story  # noqa: E402
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
+# The organizers' copy of this app (stage 7, docs/spectator-plan.md): OVERVIEW_ORGANIZERS=1, bound to 127.0.0.1:8091
+# by its own systemd unit and user. It serves the collector's live files instead of the delayed ones, behind a
+# password, and adds the health page. The public app (8090) never has these routes and never reads ORG_DIR.
+ORGANIZERS = os.environ.get("OVERVIEW_ORGANIZERS") == "1"
+ORG_DIR = os.environ.get("OVERVIEW_ORG_DIR", "/var/lib/overview-org")
+ORG_HASH = os.environ.get("OVERVIEW_ORG_HASH", "/etc/overview/organizers.hash")
+ORG_USER = "organizers"
 HERE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, static_folder=None)
 
@@ -27,6 +35,40 @@ def headers(r):
     return r
 
 
+# ---- the organizers' password: HTTP Basic, checked on every request; wrong guesses lock everyone out a while
+LOCK_AFTER, LOCK_WINDOW, LOCK_SEC, REMEMBER_SEC = 10, 300, 300, 600
+_auth = {"ok": {}, "fails": [], "locked": 0.0}
+
+
+@app.before_request
+def organizers_only():
+    if not ORGANIZERS:
+        return None
+    try:
+        h = open(ORG_HASH).read().strip()
+    except OSError:
+        h = ""
+    if not h:
+        return Response("The organizer view is not set up: it has no password yet.", 503, mimetype="text/plain")
+    now = time.time()
+    if now < _auth["locked"]:
+        return Response("Too many wrong passwords. Try again in a few minutes.", 429, {"Retry-After": str(int(_auth["locked"] - now) + 1)}, mimetype="text/plain")
+    a = request.authorization
+    if a and a.type == "basic" and a.username == ORG_USER and a.password:
+        # a password that already passed is remembered (as a hash, in memory) so polling skips the slow check
+        key = hashlib.sha256((h + "\0" + a.password).encode()).hexdigest()
+        if _auth["ok"].get(key, 0) > now:
+            return None
+        if check_password_hash(h, a.password):
+            _auth["ok"] = {k: v for k, v in _auth["ok"].items() if v > now}
+            _auth["ok"][key] = now + REMEMBER_SEC
+            return None
+        _auth["fails"] = [t for t in _auth["fails"] if now - t < LOCK_WINDOW] + [now]
+        if len(_auth["fails"]) >= LOCK_AFTER:
+            _auth["locked"], _auth["fails"] = now + LOCK_SEC, []
+    return Response("Organizers only.", 401, {"WWW-Authenticate": 'Basic realm="Range overview, organizers", charset="UTF-8"'}, mimetype="text/plain")
+
+
 @app.route("/")
 def index():
     return send_from_directory(os.path.join(HERE, "static"), "index.html")
@@ -38,9 +80,14 @@ def summary():
     return send_from_directory(os.path.join(HERE, "static"), "summary.html")
 
 
+def state_file():
+    """The delayed picture for spectators; the live one for the organizers' app."""
+    return os.path.join(ORG_DIR, "live.json") if ORGANIZERS else os.path.join(DATA, "state.json")
+
+
 def delayed():
     try:
-        return json.load(open(os.path.join(DATA, "state.json")))
+        return json.load(open(state_file()))
     except (OSError, ValueError):
         return None
 
@@ -85,7 +132,7 @@ def story_api():
     upto = s.get("ts") if s and not s.get("starting") else None
     if not upto:
         return Response(json.dumps({"upto": None, "timeline": [], "highlights": [], "caption": "", "paused_since": None}), mimetype="application/json")
-    key = (upto, os.path.getmtime(os.path.join(DATA, "state.json")))
+    key = (upto, os.path.getmtime(state_file()))
     if _story["key"] != key:            # one build per delayed picture, however many people are watching
         since = upto - feed.KEEP_SEC
         ev = feed.read(os.path.join(DATA, "feed.jsonl"), upto, since)
@@ -99,7 +146,7 @@ def story_api():
 def snapshot(name, ts):
     # only the picture the DELAYED state points at: nothing newer than what spectators are shown
     try:
-        shown = json.load(open(os.path.join(DATA, "state.json"))).get("snaps", {})
+        shown = json.load(open(state_file())).get("snaps", {})
     except (OSError, ValueError):
         abort(404)
     # a box id (the collector's own key) and nothing else; send_from_directory refuses any path outside DATA
@@ -110,6 +157,21 @@ def snapshot(name, ts):
     r.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     r.headers["Content-Disposition"] = "inline"
     return r
+
+
+if ORGANIZERS:
+    @app.route("/health")
+    def health_page():
+        return send_from_directory(os.path.join(HERE, "static"), "health.html")
+
+    @app.route("/api/health")
+    def health_api():
+        try:
+            body = json.load(open(os.path.join(ORG_DIR, "health.json")))
+        except (OSError, ValueError):
+            body = {"missing": True}
+        body["now"] = int(time.time())
+        return Response(json.dumps(body), mimetype="application/json")
 
 
 @app.errorhandler(405)

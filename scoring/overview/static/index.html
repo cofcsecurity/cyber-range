@@ -777,7 +777,7 @@ function projectorBoard() {
   return timelineSection(5) + highlightsSection() + chartSection() +
     `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + (explaining() ? introSection() : "");
 }
-const TOOLS = `<div class="tools"><button class="rbtn" id="proj" type="button">Projector mode</button><a class="rbtn" href="/summary">Save a summary</a></div>`;
+const tools = () => `<div class="tools"><button class="rbtn" id="proj" type="button">Projector mode</button><a class="rbtn" href="/summary">Save a summary</a>${state.organizer ? '<a class="rbtn" href="/health">Overview health</a>' : ""}</div>`;
 
 function board() {
   if (projector()) return projectorBoard();
@@ -788,7 +788,7 @@ function board() {
   const s = state.services;
   const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">No scored services yet</div>`;
   return (explaining() ? introSection() : "") + sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
-    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + (explaining() ? "" : LEGEND) + TOOLS +
+    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + (explaining() ? "" : LEGEND) + tools() +
     `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
 }
 
@@ -883,6 +883,8 @@ function header() {
   if (state.delay) { d.className = "badge delay"; d.textContent = Math.floor(state.delay / 60) + ":" + String(state.delay % 60).padStart(2, "0") + " behind"; }
   else { d.className = "badge live"; d.textContent = "Live, for testing"; }
   let sub = "Picture from " + clock(state.ts) + (state.delay ? ", held back so no team can use it" : "");
+  // the organizers' copy (stage 7): live, behind a password, on the scoring box's loopback only
+  if (state.organizer) { d.className = "badge stale"; d.textContent = "Live: organizers only"; sub = "Not delayed. Keep this screen away from players."; }
   const ps = !state.replay && story && story.paused_since;
   if (state.replay) { d.className = "badge live"; d.textContent = "Replay"; sub = "Replaying " + clock(state.ts); }
   if (ps) { d.className = "badge delay"; d.textContent = "Paused"; sub = "Clock stopped at " + clock(ps) + " while the organizers pause the event"; }
