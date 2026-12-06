@@ -46,3 +46,35 @@ variable "ssm_msi_url" {
   type        = string
   default     = ""
 }
+
+# Which optional boxes to build (scripts/range-up.sh sets these from the selection; docs/options.md).
+# A box that is not built costs nothing. Existing builds keep their boxes (the moved blocks below).
+variable "enable_kali" {
+  description = "The Kali box for red people"
+  type        = bool
+  default     = true
+}
+
+variable "enable_scoring" {
+  description = "The scoring and help desk box"
+  type        = bool
+  default     = true
+}
+
+variable "enable_caldera_box" {
+  description = "The Caldera box (also hosts the trigger clock)"
+  type        = bool
+  default     = true
+}
+
+variable "enable_windows" {
+  description = "The Windows boxes (dc, fs, ws1, ws2): the most expensive part of the range"
+  type        = bool
+  default     = true
+}
+
+variable "spectator_cidrs" {
+  description = "Who may open the spectator overview (port 8090). Default: anyone outside the range. Set it to the venue's address range to keep it local."
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}

@@ -52,10 +52,16 @@ resource "aws_network_interface" "caldera_nic" {
 }
 
 resource "aws_instance" "caldera" {
+  count             = var.enable_caldera_box ? 1 : 0
   ami               = data.aws_ami.scoring_ubuntu.id # stock Ubuntu 22.04 (Canonical)
   instance_type     = "t3.medium"                    # the UI build + plugins want ~4 GB
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
+
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
 
   network_interface {
     network_interface_id = aws_network_interface.caldera_nic.id

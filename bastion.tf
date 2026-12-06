@@ -66,6 +66,11 @@ resource "aws_instance" "bastion" {
   subnet_id              = aws_subnet.bastion_subnet.id
   key_name               = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {

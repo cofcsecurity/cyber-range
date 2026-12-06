@@ -48,6 +48,7 @@ scripts/range-up.sh --pick            # numbered toggles in the terminal
 scripts/range-up.sh --last            # previous choice, no questions
 scripts/range-up.sh --preset event            # tier-3, VPN, Caldera, 15 min grace
 scripts/range-up.sh --preset quick-practice
+scripts/range-up.sh --preset solo-explore    # just you: planted, nothing automatic; then scripts/range-smoke.sh
 scripts/range-select.sh --list        # what exists (setups, scenarios, options, settings, presets, runsheets)
 scripts/range-select.sh --setup acme --scenario baseline --set vpn=off --yes   # save only
 scripts/range-up.sh --preset competition-day          # all built tiers stacked, red takes services down

@@ -17,6 +17,10 @@ terraform {
 
 provider "aws" {
   region = var.aws_region
+  # lets the gold role's SSM permission name this project's instances only (iam.tf)
+  default_tags {
+    tags = { Project = "cyber-range" }
+  }
 }
 
 resource "aws_vpc" "range" {

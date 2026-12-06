@@ -119,15 +119,18 @@ def main(argv):
             return 2
         argv = argv[:i] + argv[i + 2:]
     deadline = time.time() + wait_min * 60
-    while any(o.get("state") in BUSY for o in api("GET", "operations")):
+    # A round is only skipped once the wait is used up: an operation still running or agents that
+    # have not beaconed yet (just after a build or restart) must not silently eat a scheduled slot.
+    while True:
+        busy = any(o.get("state") in BUSY for o in api("GET", "operations"))
+        agents = [] if busy else alive_agents()
+        if not busy and agents:
+            break
         if time.time() >= deadline:
-            print("attack: an operation is still running; skipping this round")
+            print("attack: %s; skipping this round" % ("an operation is still running" if busy
+                  else "no live agents in group %r" % GROUP))
             return 0
-        time.sleep(30)
-    agents = alive_agents()
-    if not agents:
-        print("attack: no live agents in group %r; skipping" % GROUP)
-        return 0
+        time.sleep(15 if not busy else 30)
     if "--next" in argv:  # an unknown adversary name is skipped, the next one in the rotation runs instead
         return 0 if any(launch(n) == 0 for n in next_names()) else 1
     names = [a for a in argv if not a.startswith("--")]

@@ -8,6 +8,7 @@ Start with the row that matches what you are doing.
 | Pick scenarios and options, understand the menus and timing | [selector.md](selector.md), and the full list in [options.md](options.md) |
 | Understand the network and the build flow | [architecture.md](architecture.md), [bluenet-services.md](bluenet-services.md) |
 | Hand the range to players (VPN, logins) | [vpn.md](vpn.md), [organizers/accounts.md](organizers/accounts.md), [organizers/discord-message.md](organizers/discord-message.md) |
+| Put the range on a screen for spectators | [spectator.md](spectator.md) |
 | Connect a Security Onion grid | [security-onion.md](security-onion.md) |
 | Learn what a tool on the range is and how professionals use it | [tools.md](tools.md) |
 | Set up the tools on your own machine | [setup-guides.md](setup-guides.md) |

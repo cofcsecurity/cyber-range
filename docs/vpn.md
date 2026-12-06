@@ -15,10 +15,11 @@ range (`10.0.0.0/16`) from their own laptop, as if they sat on the company LAN.
 ## For the organizer
 
 1. Build with the VPN on (`VPN (WireGuard)` in the menu, or `scripts/range-up.sh --vpn`).
-   The build fetches the configs into `vpn-configs/client1.conf` …
-   `clientN.conf`. To fetch them again: `scripts/vpn-configs.sh`.
-2. Give **one file to each person**. Two people on the same file knock each
-   other off: the server only knows one address per key.
+   The build fetches the configs into `vpn-configs/blue1.conf` …. To fetch them again: `scripts/vpn-configs.sh`.
+2. Give **one file to each person**, from the right role: `blueN.conf` for Blue, `redN.conf` for
+   Red, `goldN.conf` for Gold. Two people on the same file knock each other off: the server only
+   knows one address per key. `VPN_RED_CLIENTS` (default 3) and `VPN_GOLD_CLIENTS` (default 1)
+   set the split of `NUM_CLIENTS`; the rest are Blue.
 3. Send them privately (a direct message, a USB stick). The file holds a
    private key; anyone with it is on the range network.
 4. Every build makes new keys. After a rebuild, hand out the new files; the old
@@ -26,6 +27,18 @@ range (`10.0.0.0/16`) from their own laptop, as if they sat on the company LAN.
 
 `NUM_CLIENTS` (default 10, in the environment or `scripts/range.env`) sets how
 many configs a build makes.
+
+**What each role can reach** (the bastion firewall, `provision/vpn.sh`; the configs all say
+`10.0.0.0/16`, the firewall decides):
+
+| Role | Reaches | Does not reach |
+|---|---|---|
+| Blue | the blue boxes, the scoreboard and the help desk | Kali, Caldera, the white subnet beyond the scoring box |
+| Red | the red boxes, the blue boxes, the scoreboard | the help desk, the rest of the white subnet |
+| Gold | everything | |
+
+SSH tunnels through the jump box are split the same way: the `player` login is Blue, `redplayer` is Red
+(`provision/users.sh`). The help desk port (8080) is also closed to the internet in `scoring.tf`.
 
 What the configs do, so you can answer questions:
 
@@ -41,7 +54,7 @@ What the configs do, so you can answer questions:
 1. Install WireGuard from <https://www.wireguard.com/install/> (Windows 10 and 11).
    You need to be an administrator to install it.
 2. Open WireGuard, click **Import tunnel(s) from file**, and pick your
-   `clientN.conf`.
+   config file.
 3. Click **Activate**. The status turns to *Active* and *Latest handshake* shows
    a time within a few seconds.
 4. To stop: **Deactivate**.

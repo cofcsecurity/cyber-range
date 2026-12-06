@@ -66,6 +66,11 @@ resource "aws_instance" "blue_dns" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_dns_nic.id
     device_index         = 0
@@ -94,6 +99,11 @@ resource "aws_instance" "blue_web" {
   instance_type     = "t3.micro"
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
+
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
 
   network_interface {
     network_interface_id = aws_network_interface.blue_web_nic.id
@@ -124,6 +134,11 @@ resource "aws_instance" "blue_CODB" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_CODB_nic.id
     device_index         = 0
@@ -153,6 +168,11 @@ resource "aws_instance" "blue_centos_samba" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_COS_nic.id
     device_index         = 0
@@ -179,6 +199,7 @@ resource "aws_network_interface" "blue_win_ad_nic" {
 }
 
 resource "aws_instance" "blue_windows_ad" {
+  count             = var.enable_windows ? 1 : 0
   ami               = data.aws_ami.windows-ad.id
   instance_type     = "t3.medium"
   availability_zone = var.aws_availability_zone
@@ -219,6 +240,7 @@ resource "aws_network_interface" "blue_win_db_nic" {
 }
 
 resource "aws_instance" "blue_windows_db" {
+  count             = var.enable_windows ? 1 : 0
   ami               = data.aws_ami.windows-db.id
   instance_type     = "t3.small"
   availability_zone = var.aws_availability_zone
@@ -264,6 +286,11 @@ resource "aws_instance" "blue_ubuntu_mail" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_mail_nic.id
     device_index         = 0
@@ -293,6 +320,11 @@ resource "aws_instance" "blue_ubuntu" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_ubuntu_nic.id
     device_index         = 0
@@ -320,6 +352,7 @@ resource "aws_network_interface" "ws1" {
 }
 
 resource "aws_instance" "windows-server-1" {
+  count             = var.enable_windows ? 1 : 0
   ami               = data.aws_ami.windows-db.id
   instance_type     = "t3.small"
   availability_zone = var.aws_availability_zone
@@ -363,6 +396,7 @@ resource "aws_network_interface" "ws2" {
 }
 
 resource "aws_instance" "windows-server-2" {
+  count             = var.enable_windows ? 1 : 0
   ami               = data.aws_ami.windows-db.id
   instance_type     = "t3.small"
   availability_zone = var.aws_availability_zone

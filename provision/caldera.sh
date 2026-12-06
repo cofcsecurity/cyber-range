@@ -113,7 +113,7 @@ After=docker.service
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/caldera-attack.env
-ExecStart=/usr/bin/python3 /opt/caldera/attack.py --next
+ExecStart=/usr/bin/python3 /opt/caldera/attack.py --wait 10 --next
 UNIT
 [ "${ENABLE_ATTACKS:-1}" = 0 ] && CALDERA_ATTACK_INTERVAL_MIN=0
 [ -n "${GRACE_MIN:-}" ] && CALDERA_ATTACK_DELAY_MIN="$GRACE_MIN"   # grace period before the first scheduled attack
@@ -139,6 +139,7 @@ if [ "${CALDERA_ATTACK_INTERVAL_MIN:-0}" -gt 0 ]; then
 [Unit]
 Description=Scheduled Caldera attacks
 [Timer]
+AccuracySec=1s
 OnActiveSec=${CALDERA_ATTACK_DELAY_MIN:-10}min
 OnUnitActiveSec=${CALDERA_ATTACK_INTERVAL_MIN}min
 [Install]

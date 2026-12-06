@@ -207,6 +207,10 @@ enforce() {
   for c in $RANGE_SCENARIOS; do
     [ -f "$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env" ] && for n in $(meta "$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env" NEEDS); do eval "$n=1"; done
   done
+  # a scenario with Windows plants cannot be built without the Windows boxes
+  for c in $RANGE_SCENARIOS; do
+    ls "$REPO/setups/$RANGE_SETUP/scenarios/$c/windows/"*.ps1 >/dev/null 2>&1 && ENABLE_WINDOWS=1
+  done
   for _ in 1 2 3; do
     for k in $(opt_keys); do
       [ "$(getv "$k")" = 1 ] || continue
@@ -218,6 +222,12 @@ enforce() {
 cascade_off() { local k n; for _ in 1 2 3; do for k in $(opt_keys); do for n in $(opt_field "$k" 5); do [ "$(getv "$n")" = 0 ] && eval "$k=0"; done; done; done; }
 
 NL=$'\n'
+# one-line cost estimate for what is chosen right now (scripts/range-cost.sh; nothing saved needed)
+cost_line() {
+  RANGE_COST_ENV=1 PRACTICE_MIN="$PRACTICE_MIN" ENABLE_KALI="$(getv ENABLE_KALI)" ENABLE_SCORING="$(getv ENABLE_SCORING)" \
+    ENABLE_WINDOWS="$(getv ENABLE_WINDOWS)" ENABLE_CALDERA="$(getv ENABLE_CALDERA)" ENABLE_DESTRUCTIVE="$(getv ENABLE_DESTRUCTIVE)" \
+    "$REPO/scripts/range-cost.sh" --brief 2>/dev/null
+}
 . "$REPO/scripts/range-timing.sh"
 
 # back to the defaults (not the saved selection), keeping the chosen setup
@@ -373,6 +383,7 @@ if [ "$CHECK" = 1 ]; then
   diagnose
   p() { printf '%s\t%s\n' "$1" "$2"; }
   p SETUP "$RANGE_SETUP"; p SCENARIOS "$RANGE_SCENARIOS"; p PRACTICE_MIN "$PRACTICE_MIN"
+  p COST "$(cost_line)"
   p GRACE_MIN "$GRACE_MIN"; p GRACE_TYPED "$GRACE_TYPED"; p EFF_GRACE "$EFF_GRACE"; p REC_GRACE "$REC_GRACE"
   p LIMIT_MIN "$LIMIT_MIN"; p TEMPO_PCT "$TEMPO_PCT"; p LEVEL_AVG "$LEVEL_AVG"; p ATTACK_IV "$ATTACK_IV"; p N_ADV "$N_ADV"; p CONDENSED "$CONDENSED"
   p CADV "$CADV_UNION"; p PLANTS_OFF "$PLANTS_OFF"; p WEB_VULNS "$WEB_VULNS"
@@ -416,6 +427,7 @@ fi
 echo "Selection: setup=$RANGE_SETUP scenarios=\"$RANGE_SCENARIOS\""
 printf "  %-24s %s\n" "Grace period" "${GRACE_MIN} min"
 printf "  %-24s %s\n" "Practice length" "${PRACTICE_MIN} min"
+printf "  %-24s %s\n" "Cost" "$(cost_line | sed 's/^Estimated cost: //')"
 printf "  %-24s %s\n" "Red tempo" "${TEMPO_PCT}% of the base attack interval"
 printf "  %-24s %s\n" "Web extras" "$([ -n "$WEB_VULNS" ] && echo custom || echo "scenario default")"
 [ -n "$PLANTS_OFF" ] && printf "  %-24s %s\n" "Plants off" "$PLANTS_OFF"

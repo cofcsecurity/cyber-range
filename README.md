@@ -17,6 +17,20 @@ scripts/range-discord.sh              # announcement + player-credentials.txt
 scripts/range-down.sh                 # always tear down; must end with "No leaks found."
 ```
 
+### Where everything is on a running range
+
+The build prints these addresses at the end (and copies them to the clipboard);
+`terraform output` shows them again.
+
+| What | Who uses it | How to open it |
+|---|---|---|
+| Jump box | players without the VPN | `ssh player@<jump box IP>` (Blue) or `ssh redplayer@<jump box IP>` (Red); passwords from `scripts/range-discord.sh` |
+| VPN | players and Gold | WireGuard config from `vpn-configs/` (`blueN`, `redN`, `goldN`), one per person; setup for every system in [docs/vpn.md](docs/vpn.md) |
+| Scoreboard | everyone | `https://<scoring box IP>` in a browser (self-signed certificate) |
+| Help desk | Blue and Gold | `http://10.0.20.10:8080` over the VPN, or `ssh -L 8080:10.0.20.10:8080 player@<jump box IP>` then `http://localhost:8080` |
+| Spectator view | anyone watching | `http://<scoring box IP>:8090`, public, no login, 5 minutes behind ([docs/spectator.md](docs/spectator.md)) |
+| Caldera | organizers | `scripts/range-ssh.sh caldera -L 8888:localhost:8888`, then `http://localhost:8888` |
+
 Do not run `terraform apply` or `terraform destroy` by hand: the scripts also
 provision the boxes, deploy scoring, export the results and check for leftover
 resources.
@@ -101,6 +115,24 @@ From a terminal: `scripts/range-up.sh --pick` (numbered toggles),
 `--grace 30` for a 30 minute grace period before scheduled attacks,
 `--preset full-training`, or `scripts/range-select.sh --list`.
 
+## Spectator overview
+
+A public, read-only picture of the range for people watching, at
+`http://<scoring box>:8090` with no login and no tunnel (the build prints the address).
+It is a Packet Tracer style map built from the setup's box list. It shows every box and
+its services, Blue, Red and Gold presence (who is signed in where, with range addresses),
+the scoreboard, box health and live traffic, and a snapshot of what the website and
+webmail look like. A box that goes down turns to static, and a stock-ticker tape runs
+along the bottom with each new event popping in as it happens. The picture runs five
+minutes behind the range, so neither team can use it to watch the other. It is out of
+scope for Red and Blue. Details: [docs/spectator.md](docs/spectator.md).
+
+![Spectator overview](docs/screenshots/overview-map.png)
+
+![A box whose site is down shows static](docs/screenshots/overview-web.png)
+
+![Webmail as spectators see it](docs/screenshots/overview-mail.png)
+
 ## Reaching the boxes
 
 Without the VPN, every box is reached through the bastion:
@@ -111,8 +143,10 @@ scripts/range-ssh.sh web                         # shell on a box
 scripts/range-ssh.sh web -L 8080:10.0.10.10:80   # web service at http://localhost:8080
 ```
 
-With the VPN (`scripts/range-up.sh --vpn`), import `vpn-configs/clientN.conf`
-(N = 1..10) into the WireGuard app. The tunnel carries the range VPC
+With the VPN (`scripts/range-up.sh --vpn`), import your own config from
+`vpn-configs/` (`blueN.conf` for Blue, `redN.conf` for Red, `goldN.conf` for Gold) into the
+WireGuard app (<https://www.wireguard.com/install/>). Each role reaches only its part of the
+range. The tunnel carries the range VPC
 (`10.0.0.0/16`) only, with DNS at `10.0.10.5` for `range.internal` names such as
 `web.range.internal`. Turn it on or off on a running range with
 `ENABLE_VPN=1 scripts/provision-range.sh vpn && scripts/vpn-configs.sh` (or
@@ -169,7 +203,9 @@ in, copies it to the clipboard, and writes `player-credentials.txt`: every compa
 login and password, over a hundred, sorted by username, with no hint of which box
 each is for. Post the message and attach `player-credentials.txt`,
 [docs/acmee-brief.md](docs/acmee-brief.md) and
-[docs/acmee-staff.md](docs/acmee-staff.md).
+[docs/acmee-staff.md](docs/acmee-staff.md). The message tells players how to reach the
+jump box, the scoreboard, the help desk and (when on) the VPN and the spectator view.
+With the VPN on, send each player their own `vpn-configs/` file in a direct message.
 
 ## Organizer docs
 
@@ -188,6 +224,7 @@ From a live build. Every service starts green.
 
 | Service | Screenshot |
 |---|---|
+| Spectator overview (map) | ![Overview](docs/screenshots/overview-map.png) |
 | Scoreboard (12 checks) | ![Scoreboard](docs/screenshots/scoreboard-services.png) |
 | ACMEE company site | ![Site](docs/screenshots/acmee-home.png) |
 | ACMEE product catalog | ![Products](docs/screenshots/acmee-products.png) |

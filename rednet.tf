@@ -55,10 +55,16 @@ resource "aws_network_interface" "kalione_nic" {
 }
 
 resource "aws_instance" "kalione" {
+  count             = var.enable_kali ? 1 : 0
   ami               = data.aws_ami.kali.id
   instance_type     = "t2.micro"
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
+
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
 
   network_interface {
     network_interface_id = aws_network_interface.kalione_nic.id

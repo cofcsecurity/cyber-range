@@ -42,7 +42,7 @@ done
 #    (decision 2026-12-05 - SSM is the lifeline on all 14 boxes)
 export AWS_PAGER=""
 ssm="$(aws ssm describe-instance-information \
-        --query 'InstanceInformation[].[InstanceId,PingStatus]' --output text 2>/dev/null)"
+        --query 'InstanceInformationList[].[InstanceId,PingStatus]' --output text 2>/dev/null)"
 boxes="$(aws ec2 describe-instances \
           --query 'Reservations[].Instances[].[InstanceId,Tags[?Key==`Name`]|[0].Value,State.Name]' \
           --output text 2>/dev/null)"
@@ -50,11 +50,18 @@ if [ -z "$boxes" ]; then
   echo "  --   SSM audit skipped (no running instances / AWS unreachable)"
 else
   unhealthy=""
-  while read -r id name state; do
+  while IFS=$'\t' read -r id name state; do
     [ "$state" = running ] || continue
+    case "$name" in Kali*) continue;; esac   # Red's attack box: Gold never recovers it, no SSM agent by design
     st="$(printf '%s\n' "$ssm" | awk -v i="$id" '$1==i {print $2}')"
     case "$st" in Online|Ping|Active) ;; *) unhealthy="$unhealthy ${name:-$id}(${st:-missing})" ;; esac
   done <<<"$boxes"
+  stopped="$(aws ec2 describe-instances --filters Name=tag:Project,Values=cyber-range Name=instance-state-name,Values=stopped,stopping \
+              --query 'Reservations[].Instances[].Tags[?Key==`Name`]|[].Value' --output text 2>/dev/null | tr '\t' ',')"
+  if [ -n "$stopped" ]; then
+    echo "  FAIL range boxes are stopped: $stopped   (scripts/range-pause.sh start)"
+    FAIL=1
+  fi
   if [ -n "$unhealthy" ]; then
     echo "  FAIL boxes not healthy SSM instances:$unhealthy"
     echo "        (check the amazon-ssm-agent service and the IMDS route on each)"

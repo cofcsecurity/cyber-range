@@ -199,6 +199,8 @@ class Builder:
                 r["warnings"].append(v)
             elif k == "NOTE":
                 r["notes"].append(v)
+            elif k == "COST":   # the estimate leads the notes
+                r["notes"].insert(0, v)
             else:
                 r[k] = v
         num = lambda x: int(x) if str(x).isdigit() else None
