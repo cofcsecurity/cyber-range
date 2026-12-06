@@ -73,3 +73,18 @@ def test_blue_is_only_for_blue_players_and_grey_for_the_rest():
     assert 'return "gray"' in team and 'return "blue"' in team and 'q.role === "blue"' in team
     assert 'class:"flow " + team(e.a, e.b)' in HTML and ".flow.gray {" in HTML
     assert "Boxes talking to each other: grey dots" in HTML
+
+
+def test_the_tape_pages_instead_of_scrolling():
+    # no marquee: the tape shows the quotes that fit, holds them, then fades to the next set
+    assert "infinite" not in HTML.split("#track {")[1].split("}")[0]
+    assert "@keyframes tape" not in HTML
+    assert "function tapePages(html)" in HTML and "TAPE_HOLD = 7000" in HTML
+    assert 't.matches(":hover")' in HTML      # held while someone points at it
+    assert 'classList.contains("paused")' in HTML
+
+
+def test_small_labels_have_room_inside():
+    assert ".badge { display:inline-block; font-size:12px; font-weight:700; padding:4px 10px;" in HTML
+    assert "padding:4px 11px; border-radius:10px" in HTML
+    assert "background:#ffd666; padding:5px 9px;" in HTML
