@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Spectator overview: the story of the event in plain words, from the shared feed (feed.py). One place for the
+attack timeline, the "what just happened" caption, the highlights and the pause banner, so they agree.
+See docs/spectator-plan.md, stage 4.
+
+Everything here reads events and samples the web app already limited to the delayed picture and scrubbed of
+spoilers; it adds no new data, only wording.
+"""
+
+
+def mins(sec):
+    m = max(1, round(sec / 60))
+    return "1 min" if m == 1 else "%d min" % m
+
+
+def names(nodes):
+    """box id -> (label, zone) from the delayed state's nodes."""
+    return {n["id"]: (n.get("label", n["id"]), n.get("zone", "")) for n in nodes or []}
+
+
+def timeline(events, boxes, limit=40):
+    """What Red did and what it cost Blue, newest first: [{ts, kind, text}]."""
+    out, down_at, svc_down_at = [], {}, {}
+    for e in events:
+        box = e.get("box"); label, zone = boxes.get(box, (box or "", ""))
+        act, kind = e.get("act"), e.get("kind")
+        t = None
+        if act == "red_in":
+            t, k = "Red got a foothold on %s" % label, "red"
+        elif kind == "left" and e.get("role") == "red" and zone == "blue":
+            t, k = "Red is no longer signed in on %s" % label, "up"
+        elif act in ("paused", "resumed"):
+            t, k = e.get("text"), "info"
+        elif kind == "down" and box and not e.get("svc"):
+            down_at[box] = e["ts"]; t, k = "%s went down" % label, "down"
+        elif kind == "up" and box and not e.get("svc"):
+            since = down_at.pop(box, None)
+            t, k = ("%s is back after %s" % (label, mins(e["ts"] - since))) if since else "%s is back up" % label, "up"
+        elif kind == "down" and e.get("svc"):
+            svc_down_at[(box, e["svc"])] = e["ts"]; t, k = "%s %s stopped answering" % (label, e["svc"]), "down"
+        elif kind == "up" and e.get("svc"):
+            since = svc_down_at.pop((box, e["svc"]), None)
+            t, k = ("%s %s is back (down %s)" % (label, e["svc"], mins(e["ts"] - since))) if since else "%s %s is back" % (label, e["svc"]), "up"
+        if t:
+            out.append({"ts": e["ts"], "kind": k, "text": t})
+    return out[::-1][:limit]
+
+
+def outages(samples):
+    """[(box, start, end or None)] from the per-cycle samples: when each box was down."""
+    out, open_ = [], {}
+    for s in samples:
+        for box, b in (s.get("box") or {}).items():
+            if b.get("up") is False and box not in open_:
+                open_[box] = s["ts"]
+            elif b.get("up") and box in open_:
+                out.append((box, open_.pop(box), s["ts"]))
+    out += [(box, start, None) for box, start in open_.items()]
+    return out
+
+
+def highlights(events, samples, boxes, now):
+    """First blood, longest outage, fastest recovery, most boxes Red held at once."""
+    h = []
+    first = next((e for e in events if e.get("act") == "red_in"), None)
+    if first:
+        h.append({"key": "first", "title": "First foothold", "ts": first["ts"],
+                  "text": "Red on %s" % boxes.get(first.get("box"), (first.get("box"), ""))[0]})
+    outs = outages(samples)
+    if outs:
+        box, a, b = max(outs, key=lambda o: (o[2] or now) - o[1])
+        h.append({"key": "longest", "title": "Longest outage", "ts": a,
+                  "text": "%s, %s%s" % (boxes.get(box, (box, ""))[0], mins((b or now) - a), "" if b else " and counting")})
+        done = [o for o in outs if o[2]]
+        if done:
+            box, a, b = min(done, key=lambda o: o[2] - o[1])
+            h.append({"key": "fastest", "title": "Fastest recovery", "ts": b, "text": "%s, back in %s" % (boxes.get(box, (box, ""))[0], mins(b - a))})
+    most = max(samples, key=lambda s: (s.get("owned", 0), -s["ts"]), default=None)
+    if most and most.get("owned"):
+        held = [boxes.get(k, (k, ""))[0] for k, b in most["box"].items() if b.get("red")]
+        h.append({"key": "held", "title": "Most boxes Red held", "ts": most["ts"],
+                  "text": "%d at once (%s)" % (most["owned"], ", ".join(held))})
+    return h
+
+
+def paused_since(events, samples):
+    """When the current pause began, or None when the event is running."""
+    if not samples or not samples[-1].get("paused"):
+        return None
+    start = samples[-1]["ts"]
+    for s in reversed(samples):
+        if not s.get("paused"):
+            break
+        start = s["ts"]
+    ev = next((e["ts"] for e in reversed(events) if e.get("act") == "paused"), None)
+    return min(start, ev) if ev and ev <= samples[-1]["ts"] else start
+
+
+CAPTION_SEC = 600
+
+
+def caption(story, samples, now):
+    """One short sentence for someone who does not know the scenario."""
+    if story.get("paused_since"):
+        return "The organizers have paused the event; nothing is scored until it starts again."
+    recent = [t for t in story.get("timeline", []) if now - t["ts"] <= CAPTION_SEC]
+    if recent:
+        t = recent[0]["text"]
+        plain = {"down": " Blue loses points while it is down.", "red": " Red can now try to break things from inside.",
+                 "up": " Blue earns points for it again."}
+        return t + "." + plain.get(recent[0]["kind"], "")
+    s = samples[-1] if samples else None
+    if not s:
+        return "The event is starting."
+    own = s.get("owned", 0)
+    return "Blue is keeping %d of %d scored services up%s." % (
+        s.get("svc_up", 0), s.get("svc_total", 0), "; Red is inside %d of Blue's boxes" % own if own else " and Red is not inside any of Blue's boxes")
+
+
+def build(events, samples, nodes, now):
+    boxes = names(nodes)
+    st = {"timeline": timeline(events, boxes), "highlights": highlights(events, samples, boxes, now),
+          "paused_since": paused_since(events, samples)}
+    st["caption"] = caption(st, samples, now)
+    return st

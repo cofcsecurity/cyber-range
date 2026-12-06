@@ -57,6 +57,19 @@ scoring box).
   pops into the **Latest** slot on the left as it happens: a box or service going down or
   coming back, Red getting inside a Blue box, someone signing in or leaving, every fifth
   round. With reduced motion set, the tape stands still.
+- **The story**, worded by `scoring/overview/story.py` from the shared feed (as late as the map, with the
+  never-show list applied):
+  - **What Red did**: the newest six things, in plain words: "Red got a foothold on Web server", "Mail smtp
+    stopped answering", "Web server is back after 10 min".
+  - **Highlights**: first foothold, longest outage (marked "and counting" while it lasts), fastest recovery,
+    and the most boxes Red held at once.
+  - **A caption under the map**: one sentence for people who do not know the scenario. It explains the
+    latest thing from the last ten minutes, or else sums up ("Blue is keeping 13 of 14 scored services up").
+  - **Pause**: when the organizers pause the scoring engine, a banner says so and since when. The header
+    clock stops at that time and the tape stands still.
+
+  ![The story](screenshots/overview-story.png)
+  ![Paused](screenshots/overview-paused.png)
 - **Header**: the round, Blue's score, scored services up, boxes up, Blue boxes with Red
   inside, who is on, the delay badge (`5:00 behind`, or `Live, for testing` with no delay),
   and a warning when box health is more than a few minutes old. If the page loses the
