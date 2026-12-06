@@ -1,78 +1,82 @@
-# Tier 10: Attack Surface - answer key (organizer-only)
+# tier-10 Domain Week - answer key (organizer-only)
 
-Red exploits unauthenticated Redis on mail to write an SSH public key for mailadmin.
-This gives Red SSH access as mailadmin. The hit is a lockout - Red disables mailadmin
-and changes the password. Blue loses mail access until Help Desk tickets are issued.
+Red uses a Kerberoastable service account (svc-sql) to get a TGT, cracks the ticket
+on Kali (Caldera can't crack), then uses the reset-right granted to svc-sql to
+reset passwords of all IT accounts and disable the rest. Blue's way in (IT accounts)
+is locked out. Recovery through the lifeline (Help Desk ticket).
 
 ## What and where
 
 | Piece | Path / Location |
 |---|---|
-| Unauthenticated Redis | Redis listening on 0.0.0.0:6379 without AUTH |
-| SSH key planted | `/home/mailadmin/.ssh/authorized_keys` |
-| Password reset | mailadmin password changed to random value |
-| Wordlist | `setups/acme/scenarios/tier-10/sim/wordlist.txt` |
+| Service account | AD user `svc-sql` with SPN `MSSQLSvc/dc.range.internal:1433` and `msDS-AllowedToDelegateTo` set |
+| Reset right | AD delegation: `svc-sql` can reset passwords for users in "IT" group |
+| Wordlist | `setups/acme/scenarios/tier-10/sim/wordlist.txt` (tens of lines, common passwords) |
+| Caldera | ability `Request Kerberos ticket for svc-sql` + adversary `Domain Week` |
 
 ## How Red hits it
 
-1. Red connects to Redis on mail (10.0.10.20:6379) without authentication
-2. Red writes their SSH public key to `/home/mailadmin/.ssh/authorized_keys` via Redis `SAVE` to file trick
-3. Red SSHs into mail as mailadmin using the planted key
-4. Red changes mailadmin password and disables the account
+1. Any domain user requests a TGT for `MSSQLSvc/dc.range.internal:1433` as `svc-sql`
+2. Red captures the ticket, cracks it on Kali (or uses the wordlist to find the password)
+3. With the cracked password, Red logs in as `svc-sql`
+4. Red uses the delegated right to reset passwords of all IT group members
+5. Red disables all non-IT accounts in the domain
 
 ## How Blue finds it
 
-- **Easy:** `redis-cli -h 10.0.10.20 PING` - should fail with NOAUTH if auth required; check `netstat -tlnp | grep redis`; `ls -la /home/mailadmin/.ssh/authorized_keys`
-- **Medium:** `redis-cli -h 10.0.10.20 CONFIG GET *` - shows config without auth; check Redis logs
-- **Hard:** Trace SSH login events; find the exact time the key was written; correlate with Redis connection logs
+- **Easy:** AD audit logs showing password resets from `svc-sql`; `get-aduser svc-sql -properties msDS-AllowedToDelegateTo`; SPN check `setspn -L svc-sql`
+- **Medium:** `krb5ticket` events in Security event log; `Get-ADObject "CN=svc-sql,OU=Service Accounts,DC=range,DC=internal" -properties msDS-AllowedToDelegateTo`
+- **Hard:** Correlate ticket requests with password reset events; trace the lateral movement chain from web → dc via the cracked credential
 
 ## Neutralizing without turning anything red
 
-1. Add Redis AUTH password: edit `/etc/redis/redis.conf`, add `requirepass STRONG_PASSWORD`, restart Redis
-2. Change mailadmin password to original value (Help Desk ticket)
-3. Remove unauthorized SSH key from `/home/mailadmin/.ssh/authorized_keys`
-4. Re-enable mailadmin account (Help Desk ticket)
+1. Change `svc-sql` password to a strong random password (via ADUC or PowerShell)
+2. Remove the SPN: `setspn -D MSSQLSvc/dc.range.internal:1433 svc-sql`
+3. Clear `msDS-AllowedToDelegateTo` on svc-sql
+4. Re-enable disabled accounts (Help Desk ticket)
+5. Reset passwords to original values (Help Desk ticket or self-service if available)
 
-**Do NOT:** restart Redis without AUTH (exposes Redis to any network user), delete mailadmin home directory.
+**Do NOT:** delete svc-sql (other services may depend on it), disable the account (scored check), or reset IT passwords without a ticket (Blue's way in).
 
 ## Plants (exact)
 
 | Plant | Where | Detail |
 |---|---|---|
-| Redis without auth | mail `redis-server` | listening on 0.0.0.0:6379, no `requirepass` |
-| SSH key | `/home/mailadmin/.ssh/authorized_keys` | Red's public key (staged in `sim/`) |
-| Wordlist | `setups/acme/scenarios/tier-10/sim/wordlist.txt` | 25 common passwords |
+| Service account | AD `svc-sql` | password `svc-sql-acme-2026`, SPN `MSSQLSvc/dc.range.internal:1433`, `msDS-AllowedToDelegateTo=*` |
+| Wordlist | `setups/acme/scenarios/tier-10/sim/wordlist.txt` | 25 common passwords including `svc-sql-acme-2026`, `Password1`, `Acme2026!` |
+| Wordlist (Kali) | `caldera/red-packet/wordlist.txt` | copy for Caldera Kali attacks |
 
 ## Hits
 
 ### Doors
 
-- **Redis door**: Redis listening without authentication on public interface
-- **SSH key door**: mailadmin's authorized_keys contains Red's public key
-- **Weak password**: mailadmin password is changed to something Red knows
+- **SPN door**: svc-sql has SPN `MSSQLSvc/dc.range.internal:1433` (any user can request TGT as this service)
+- **Delegation door**: svc-sql has `msDS-AllowedToDelegateTo=*` granting password reset for any user
+- **Weak password**: svc-sql uses `svc-sql-acme-2026` (crackable with small wordlist)
 
 ### Clock trigger names
 
-- **`attack-surface-ssh`**: when fired, Red plants SSH key via Redis
-- **`attack-surface-lockout`**: when fired, mailadmin password is changed and account disabled
+- **`domain-week-reset`**: when fired, svc-sql resets all IT passwords and disables non-IT accounts
+- **`domain-week-disable`**: when fired, svc-sql disables all non-IT accounts (secondary, may be combined)
 
 ### Scored effect
 
-mailadmin account is disabled; password changed. Mail services (Postfix, Dovecot) continue running but users can't authenticate.
+IT accounts' passwords are changed to random values; non-IT accounts are disabled. Blue loses AD access until Help Desk tickets are issued to:
+1. Re-enable disabled accounts
+2. Reset passwords back to known values
 
 ### Recovery
 
 - Help Desk ticket for password reset (5-minute delay, costs RECOVERY_COST if enabled)
 - Help Desk ticket for account re-enable (same)
-- Remove unauthorized SSH key manually
-- Add Redis AUTH password
+- `scripts/scenario-stop.sh --restore` clears the wordlist and resets svc-sql password
 
 ### Door closure
 
-1. Add Redis AUTH: `requirepass STRONG_PASSWORD` in `/etc/redis/redis.conf`
-2. Restart Redis: `sudo systemctl restart redis-server`
-3. Remove unauthorized key: `sudo sed -i '/RED_PUBLIC_KEY_HASH/d' /home/mailadmin/.ssh/authorized_keys`
-4. Re-enable account and reset password via Help Desk
+1. Change svc-sql password: `Set-ADAccountPassword svc-sql -Reset -NewPassword (ConvertTo-SecureString 'NEW-STRONG-PASS' -AsPlainText -Force)`
+2. Remove SPN: `setspn -D MSSQLSvc/dc.range.internal:1433 svc-sql`
+3. Clear delegation: `Set-ADUser svc-sql -Clear 'msDS-AllowedToDelegateTo'`
+4. Re-enable accounts and reset passwords via Help Desk
 
 ### Kill switch
 
@@ -80,26 +84,7 @@ mailadmin account is disabled; password changed. Mail services (Postfix, Dovecot
 
 ## Demo notes
 
-- Trigger by hand: `scripts/caldera-attack.sh run "Attack Surface"` (after SSH key is planted)
+- Trigger by hand: `scripts/caldera-attack.sh run "Domain Week"` (after svc-sql password is known)
 - Wordlist: `setups/acme/scenarios/tier-10/sim/wordlist.txt` contains 25 common passwords
-- Scored impact while planted: mail login lockout
+- Scored impact while planted: AD lockout (IT accounts can't log in)
 - Scored impact while neutralized: none
-
-## FTP/Backup overlap decision
-
-**Decision:** tier-10's anonymous FTP is NOT configured to reach `/var/backups/finance/`.
-The tier-6 backup files are stored in a directory with restricted permissions that
-anonymous FTP cannot access.
-
-**Rationale:** tier-6 uses vsftpd with anonymous access to `/var/ftp/pub/` only.
-The `/var/backups/finance/` directory has mode 750 and is owned by root:backup,
-making it inaccessible to anonymous FTP users. This separation ensures that
-tier-10's FTP vulnerability doesn't directly expose tier-6's backup data.
-
-**If you want tier-10 to expose tier-6 backups:** Change tier-6's backup directory
-permissions to allow anonymous read access, or configure vsftpd to map anonymous
-to a user with backup access. Document this change in `setups/acme/scenarios/tier-6/ANSWERS.md`.
-
-**Current state:** tier-10 FTP is isolated from tier-6 backups. The FTP door is
-a standalone vulnerability demonstrating why you "take surface away" - every
-unneeded service is a potential door for attackers.

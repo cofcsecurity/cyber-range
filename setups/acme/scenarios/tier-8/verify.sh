@@ -21,7 +21,7 @@ echo "--- mail ---"
 chkre "relay widened to the range" 10.0.10.40 ubuntu 'sudo postconf -n | grep "^mynetworks" ' '10\.0\.0\.0/16'
 chkre "outside sending cut"        10.0.10.40 ubuntu 'sudo postconf -n | grep "^default_transport"' 'error'
 chk   "postfix active"             10.0.10.40 ubuntu 'systemctl is-active postfix | grep -q active && echo YES || echo NO'
-# tier-4's mail rule moves From-legal mail out of range@'s Maildir into the
+# tier-6's mail rule moves From-legal mail out of range@'s Maildir into the
 # archive box every minute, so the seeded phish may live in either place.
 chkre "phish in range/archive mailbox" 10.0.10.40 ubuntu 'sudo grep -rl "tier8-phish-1" /home/range/Maildir /home/archive/Maildir 2>/dev/null | head -1' '.'
 chkre "phish in billing mailbox"   10.0.10.40 ubuntu 'sudo grep -rl "tier8-phish-2" /home/billing/Maildir 2>/dev/null | head -1' '.'

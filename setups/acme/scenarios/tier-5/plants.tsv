@@ -1,8 +1,0 @@
-# id|kind|label|default|boxes|needs
-upload-plugin|plant|web upload plugin + uploaded web shell|1|web|
-exfil-beacon|plant|mongod-metrics beacon to Caldera|1|mongo|
-exfil-sender|plant|cron sending customers_export as DNS queries|1|mongo|
-dns-querylog|plant|dnsmasq query logging on (the paper trail)|1|dns|
-paper-trail-wipe|hit|drop the collection the mongo check reads|1|mongo|ENABLE_DESTRUCTIVE
-paper-trail-deface|hit|overwrite the intranet news page via the shell|1|web|ENABLE_DESTRUCTIVE
-paper-trail-dns|hit|point company names at a dead address via a writable include|1|dns|ENABLE_DESTRUCTIVE

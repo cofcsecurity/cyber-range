@@ -57,7 +57,7 @@ chmod 600 local.yml
 
 # Build once per version (UI build + plugin fetch takes several minutes).
 # WIN_BUILD=true cross-compiles the Windows sandcat agent, so the scenarios
-# that put a stock agent on a Windows box (tier-6 encryptor on fs, tier-8
+# that put a stock agent on a Windows box (tier-7 encryptor on fs, tier-8
 # payload on ws1) have one to download. The tag carries a -win suffix so an
 # image cached before this flag existed is not silently reused.
 CALDERA_IMAGE="caldera:${CALDERA_VERSION}-win"

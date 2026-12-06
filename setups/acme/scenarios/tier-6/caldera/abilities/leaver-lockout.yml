@@ -1,0 +1,24 @@
+---
+- id: 7b2e4a6c-8d1f-4b3e-9a5c-6d7e8f9a0b1c
+  name: Lock out the IT admin
+  description: Password change, SSH denial and session kill for the box's IT admin, through the svc-backup door
+  tactic: impact
+  technique:
+    attack_id: T1531
+    name: "Account Access Removal"
+  platforms:
+    linux:
+      sh:
+        command: |
+          # The box manifest carries the IT admin username (webdev on web,
+          # mailadmin on mail); the svc-backup door grants exactly these
+          # guard-CLI lines. Marker-gated on svc-backup existing: if Blue
+          # removed the account, the lockout has no door and does nothing.
+          MANIFEST=/etc/range-implants/manifest.d/tier-6.conf
+          ADMIN=$(awk '$1=="passwd" {print $2; exit}' "$MANIFEST" 2>/dev/null)
+          if id svc-backup >/dev/null 2>&1 && [ -n "$ADMIN" ]; then
+            echo 'svc-backup-acme-2026' | sudo -S -u svc-backup /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt passwd "$ADMIN"
+            echo 'svc-backup-acme-2026' | sudo -S -u svc-backup /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt deny-ssh "$ADMIN"
+            echo 'svc-backup-acme-2026' | sudo -S -u svc-backup /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt terminate-user "$ADMIN"
+          fi
+  timeout: 60

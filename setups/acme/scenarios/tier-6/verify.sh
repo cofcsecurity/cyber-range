@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# tier-6 verify: read-only checks that the Roadrunner drill is staged and the
-# scored samba check still passes. Organizer runs against a live range.
+# tier-6 verify: read-only checks that the Leaver plants are in place and
+# nothing scored broke. Organizer runs against a live range; reads only.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"; cd "$REPO"
+# the mysql grant check authenticates as root with the same password
+# provisioning set (provision/range.env is organizer-local, untracked)
+[ -f provision/range.env ] && . provision/range.env
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip 2>/dev/null)}"
 KH="$(mktemp)"; MUXD="$(mktemp -d)"
@@ -17,27 +20,44 @@ chk()   { local label=$1 ip=$2 u=$3 cmd=$4 out; out="$(bx "$ip" "$u" "$cmd" | tr
 chkre() { local label=$1 ip=$2 u=$3 cmd=$4 re=$5 out; out="$(bx "$ip" "$u" "$cmd" || true)";
           if printf '%s' "$out" | grep -qE "$re"; then echo "  ok   $label"; else echo "  FAIL $label"; FAIL=1; fi; }
 
-echo "--- samba ---"
-chkre "finance folder staged" 10.0.10.30 ec2-user 'sudo ls /srv/samba/shared_folder/Finance/2025 2>/dev/null | wc -l' '^[1-9]'
-chk   "encryptor + guard"     10.0.10.30 ec2-user 'test -f /usr/local/lib/rre/encryptor.py -a -f /usr/local/lib/rre/guard.py -a -x /usr/local/lib/rre/trigger.sh && echo YES || echo NO'
-chk   "trigger cron present"  10.0.10.30 ec2-user 'grep -q "rre/trigger.sh" /etc/cron.d/roadrunner-trigger 2>/dev/null && echo YES || echo NO'
-chk   "guard infra (env+manifest+journal)" 10.0.10.30 ec2-user 'sudo test -f /etc/range-implants/guard.env -a -f /etc/range-implants/manifest.d/tier-6.conf -a -f /var/lib/range-implants/journal && echo YES || echo NO'
-chk   "working key present"   10.0.10.30 ec2-user 'sudo test -s /etc/range-implants/rre.key && echo YES || echo NO'
-chkre "week of empty nightlies" 10.0.10.30 ec2-user 'sudo sh -c "ls /var/backups/finance/nightly-*.tar.gz 2>/dev/null | wc -l"' '^[5-9]|^[1-9][0-9]'
-chkre "nightlies are empty"   10.0.10.30 ec2-user 'sudo sh -c "tar -tzf \"\$(ls /var/backups/finance/nightly-*.tar.gz | head -1)\" 2>/dev/null | wc -l"' '^0$'
-chkre "good backup non-empty" 10.0.10.30 ec2-user 'sudo sh -c "tar -tzf /var/backups/finance/finance-good-*.tar.gz 2>/dev/null | wc -l"' '^[1-9]'
-chk   "broken backup cron"    10.0.10.30 ec2-user 'grep -q "backup-nightly.sh" /etc/cron.d/finance-nightly-backup 2>/dev/null && echo YES || echo NO'
+echo "--- web ---"
+chk   "svc-backup in sudo"        10.0.10.10 ubuntu 'id -nG svc-backup 2>/dev/null | grep -qw sudo && echo YES || echo NO'
+chkre "gearhart key in webdev"    10.0.10.10 ubuntu 'sudo grep -c "gearhart@laptop-2026" ~webdev/.ssh/authorized_keys 2>/dev/null' '^[1-9]'
+chkre "root cron line"            10.0.10.10 ubuntu 'sudo crontab -l 2>/dev/null | grep -c "apt-refresh/refresh"' '^[1-9]'
+chk   "bomb timer enabled+active" 10.0.10.10 ubuntu 'systemctl is-enabled apt-cache-refresh.timer >/dev/null 2>&1 && systemctl is-active apt-cache-refresh.timer >/dev/null 2>&1 && echo YES || echo NO'
+chk   "bomb files+data"           10.0.10.10 ubuntu 'test -x /usr/local/lib/apt-refresh/refresh -a -f /usr/local/lib/apt-refresh/helper.env -a "$(ls /usr/local/lib/apt-refresh/data | wc -l)" -gt 0 && echo YES || echo NO'
+chk   "shared guard"              10.0.10.10 ubuntu 'test -f /usr/local/lib/range-implants/guard.py && echo YES || echo NO'
+chk   "guard.env"                 10.0.10.10 ubuntu 'test -f /etc/range-implants/guard.env && echo YES || echo NO'
+chk   "manifest"                  10.0.10.10 ubuntu 'test -f /etc/range-implants/manifest.d/tier-6.conf && echo YES || echo NO'
+chk   "journal"                   10.0.10.10 ubuntu 'test -f /var/lib/range-implants/journal && echo YES || echo NO'
+chkre "svc-backup sudoers door"   10.0.10.10 ubuntu 'sudo grep -c "^svc-backup " /etc/sudoers.d/range-scenario' '^[1-9]'
+echo "--- mail ---"
+chk   "svc-backup in sudo"        10.0.10.40 ubuntu 'id -nG svc-backup 2>/dev/null | grep -qw sudo && echo YES || echo NO'
+chkre "gearhart key in mailadmin" 10.0.10.40 ubuntu 'sudo grep -c "gearhart@laptop-2026" ~mailadmin/.ssh/authorized_keys 2>/dev/null' '^[1-9]'
+chk   "archive mailbox exists"    10.0.10.40 ubuntu 'sudo test -d /home/archive/Maildir/new && echo YES || echo NO'
+chkre "cron copy rule"            10.0.10.40 ubuntu 'grep -c "tier6-archive/copy.py" /etc/cron.d/tier6-archive-copy 2>/dev/null' '^[1-9]'
+chkre "seeded legal hint mail"    10.0.10.40 ubuntu 'sudo grep -rl "tier6-legal-hint" /home/range/Maildir /home/archive/Maildir 2>/dev/null | head -1' '.'
+chk   "shared guard"              10.0.10.40 ubuntu 'test -f /usr/local/lib/range-implants/guard.py && echo YES || echo NO'
+chk   "guard.env"                 10.0.10.40 ubuntu 'test -f /etc/range-implants/guard.env && echo YES || echo NO'
+chk   "manifest"                  10.0.10.40 ubuntu 'test -f /etc/range-implants/manifest.d/tier-6.conf && echo YES || echo NO'
+chk   "journal"                   10.0.10.40 ubuntu 'test -f /var/lib/range-implants/journal && echo YES || echo NO'
+chkre "svc-backup sudoers door"   10.0.10.40 ubuntu 'sudo grep -c "^svc-backup " /etc/sudoers.d/range-scenario' '^[1-9]'
+echo "--- mysql ---"
+chkre "gearhart grant is UPDATE-only" 10.0.10.20 ec2-user "sudo mysql -uroot -p'${RANGE_MYSQL_ROOT_PASSWORD:-}' -N -e \"SHOW GRANTS FOR 'gearhart'@'%'\" 2>/dev/null" 'GRANT UPDATE ON'
+chk   "shared guard"              10.0.10.20 ec2-user 'test -f /usr/local/lib/range-implants/guard.py && echo YES || echo NO'
+chk   "guard.env"                 10.0.10.20 ec2-user 'test -f /etc/range-implants/guard.env && echo YES || echo NO'
+chk   "manifest"                  10.0.10.20 ec2-user 'test -f /etc/range-implants/manifest.d/tier-6.conf && echo YES || echo NO'
+chk   "journal"                   10.0.10.20 ec2-user 'test -f /var/lib/range-implants/journal && echo YES || echo NO'
+chk   "grant-abuse implant marker" 10.0.10.20 ec2-user 'test -f /usr/local/lib/tier6-abuse/.installed && echo YES || echo NO'
 echo "--- caldera ---"
-chk   "canonical key"         10.0.30.20 ubuntu 'sudo test -s /opt/caldera/rre-key.txt && echo YES || echo NO'
-chk   "decryptor on caldera"  10.0.30.20 ubuntu 'sudo test -f /opt/caldera/rre/decryptor.py && echo YES || echo NO'
+chkre "red packet on caldera box" 10.0.30.20 ubuntu 'sudo test -f /opt/caldera/red-packet/gearhart_id_ed25519 && echo YES || echo NO' 'YES'
 echo "--- windows fs (manual, RDP) ---"
-echo "  C:\\Shares\\Finance\\2025 has ~201 generated files"
-echo "  C:\\ProgramData\\range-implants: rre-encrypt.ps1, trigger.ps1, FIRE_AT, rre.key"
-echo "  Get-ScheduledTask 'Finance nightly sync' -> Ready, every minute, SYSTEM"
+echo "  Get-LocalUser rgearhart            -> Enabled False"
+echo "  Get-ScheduledTask 'ACMEE leaver check' -> Ready, hourly, SYSTEM"
 echo "--- scored services ---"
-chkre "smbd active"           10.0.10.30 ec2-user 'systemctl is-active smb | grep -q active && echo YES || echo NO' 'YES'
-chkre "scored flag.txt hash (green only while unhit)" 10.0.10.30 ec2-user 'sudo sha256sum /srv/samba/shared_folder/flag.txt 2>/dev/null | cut -d" " -f1' '^93cf2f4b0593168cc18f519de81088c47cf16aee9afc9ba8ddef1155a34c5dcb$'
-chkre "samba answers SMB from web" 10.0.10.10 ubuntu 'curl -sf -o /dev/null -w "%{http_code}" http://127.0.0.1/' '^200$'
+chkre "web site green"     10.0.10.10 ubuntu 'curl -sf -o /dev/null -w "%{http_code}" http://127.0.0.1/' '^200$'
+chkre "mail smtp answers"  10.0.10.40 ubuntu 'ss -ltn | grep -c ":25 "' '^[1-9]'
+chkre "mysql answers"      10.0.10.20 ec2-user 'mysqladmin ping 2>&1 | grep -ci "access denied\|alive"' '^[1-9]'
 
 [ "$FAIL" -eq 0 ] && echo "tier-6 verify: all checks passed"
 exit "$FAIL"

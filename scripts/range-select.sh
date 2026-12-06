@@ -15,7 +15,7 @@
 #   range-select.sh --save-preset NAME [--preset-desc TEXT]   save the choices as your own preset (presets/local/NAME.env)
 #   range-select.sh --delete-preset NAME                    remove one of your own presets
 #   range-select.sh --list          show setups, scenarios, options, presets
-#   Scenarios can be given as their number: --scenarios 4,6 means tier-4 and tier-6.
+#   Scenarios can be given as their number: --scenarios 6,7 means tier-6 and tier-7.
 set -uo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,10 +30,10 @@ while [ $# -gt 0 ]; do
     --preset) PRESET="$2"; shift;;
     --preset-table) PRESET_TABLE=1;; --write) PRESET_WRITE=1;;
     --save-preset) SAVE_PRESET="$2"; shift;; --preset-desc) PRESET_DESC_ARG="$2"; shift;; --delete-preset) DELETE_PRESET="$2"; shift;; --setup) SETUP_ARG="$2"; shift;; --scenario) SCEN_ARG="$2"; shift;;
-    --scenarios) SCENS_ARG="$2"; shift;;                 # mix and match: "tier-4 tier-6" or tier-4,tier-6
+    --scenarios) SCENS_ARG="$2"; shift;;                 # mix and match: "tier-6 tier-7" or tier-6,tier-7
     --set) SETS+=("$2"); shift;;
     --value) VALS+=("$2"); shift;;                       # a setting: --value REHIT_MIN=20
-    --plants) PLANTS_ARG+=("$2"); shift;;                # per-plant: --plants tier-4:-leaver-bomb,-leaver-fs-hit
+    --plants) PLANTS_ARG+=("$2"); shift;;                # per-plant: --plants tier-6:-leaver-bomb,-leaver-fs-hit
     --web-vulns) WEBV_ARG="$2"; shift;;
     --grace) GRACE_ARG="$2"; shift;;
     --practice) PRACTICE_ARG="$2"; shift;;
@@ -72,7 +72,7 @@ preset_file() { # NAME -> path of its file (yours first), empty if there is none
   if [ -f "$PRESET_LOCAL/$1.env" ]; then echo "$PRESET_LOCAL/$1.env"; elif [ -f "$REPO/presets/$1.env" ]; then echo "$REPO/presets/$1.env"; fi
 }
 preset_name_ok() { case "$1" in ''|*[!A-Za-z0-9_-]*) return 1;; esac; [ ${#1} -le 40 ]; }
-# a scenario given as its number (4) or as a name (tier-4) means the same thing
+# a scenario given as its number (4) or as a name (tier-6) means the same thing
 scen_id() { case "$1" in [0-9]|[0-9][0-9]) echo "tier-$1";; *) echo "$1";; esac; }
 scen_ids() { local w out=""; for w in $1; do out="${out:+$out }$(scen_id "$w")"; done; echo "$out"; }
 norm() { case "$1" in on|1|true|yes) echo 1;; *) echo 0;; esac; }
@@ -183,7 +183,7 @@ for kv in ${VALS[@]+"${VALS[@]}"}; do k="${kv%%=*}"; v="${kv#*=}"
   set_valid "$k" "$v" || { echo "$(bad_value "$k" "$v")" >&2; exit 2; }
   case "$k" in HD_AUTO_*) [ -z "$(printf '%s\n' "${VALS[@]}" | grep '^GOLD_MODE=')" ] && GOLD_MODE="";; esac
   eval "$k=\"\$v\""; done
-# per-plant switches: --plants tier-4:-id,-id  (accumulate into PLANTS_OFF as "tier-4:id tier-4:id")
+# per-plant switches: --plants tier-6:-id,-id  (accumulate into PLANTS_OFF as "tier-6:id tier-6:id")
 for spec in ${PLANTS_ARG[@]+"${PLANTS_ARG[@]}"}; do
   scen="${spec%%:*}"; rest="${spec#*:}"
   oldIFS=$IFS; IFS=','; for tok in $rest; do tok="${tok#-}"; [ -n "$tok" ] && PLANTS_OFF="$PLANTS_OFF $scen:$tok"; done; IFS=$oldIFS

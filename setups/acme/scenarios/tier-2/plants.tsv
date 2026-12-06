@@ -1,0 +1,6 @@
+# id|kind|label|default|boxes|needs   kind: plant (installed now) | hit (destructive, NEEDS a switch)
+anvil-unit|plant|kworker-helper systemd unit (installed, stopped)|1|web mongo|
+anvil-cron|plant|kworker user crontab that restarts the miner|1|web mongo|
+anvil-sudoers|plant|scoped sudoers drop-in for the miner|1|web mongo|
+anvil-rivalkill|hit|rival service kill + miner cleanup|1|web mongo|ENABLE_DESTRUCTIVE
+anvil-fullburn|hit|100% CPU escalation|1|web mongo|ENABLE_REHITS

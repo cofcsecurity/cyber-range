@@ -124,11 +124,11 @@ Load one with `scripts/range-up.sh --preset NAME`, or from the menu.
 
 | Preset | What it is |
 |---|---|
-| `audit-night` | Tier 4: accounts, keys, jobs and permissions across Linux and Windows. Red acts on a timer but nothing goes down. |
+| `audit-night` | Tier 6: accounts, keys, jobs and permissions across Linux and Windows. Red acts on a timer but nothing goes down. |
 | `budget-practice` | Cheapest useful range: web bugs only. No Windows, scoring, Kali, Caldera or VPN boxes. |
 | `cheapest-demo` | The smallest range that still works: a quiet network for thirty minutes, with no Windows, Kali, scoring or VPN. Test a change or a build. |
 | `competition-day` | The full day. Every tier at once, and red can take things down. |
-| `domain-day` | Tier 7: the Windows domain over a long day. The hardest single tier, with red automated. A full afternoon. |
+| `domain-day` | Tier 10: the Windows domain over a long day. The hardest single tier, with red automated. A full afternoon. |
 | `event` | A single tier, a short grace period, red on a timer. |
 | `first-look` | One easy web tier for a first session. Linux only, no VPN, nothing automated. The cheapest way to teach the basics. |
 | `full-training` | Everything switched on, with attacks on a timer. |
@@ -136,23 +136,23 @@ Load one with `scripts/range-up.sh --preset NAME`, or from the menu.
 | `half-day` | Four tiers stacked over four hours. Red is automated and can take services down. Between a night and the full day. |
 | `hard-mode` | Three of the hardest tiers at once with every red behaviour on: lockouts, spreading, repeat hits. For teams that have done a full day. |
 | `hunt` | Every scenario at once, but nothing goes down. Find it and write it up. |
-| `incident-response-night` | Tier 6: the Windows file server in trouble. Practise containing, tracing and recovering. Red is automated, nothing else goes down. |
+| `incident-response-night` | Tier 7: the Windows file server in trouble. Practise containing, tracing and recovering. Red is automated, nothing else goes down. |
 | `linux-warm-up` | Two easy Linux tiers stacked: odd processes and extra services. A good second session after the web tiers. |
 | `mail-night` | Tier 8: mail handling and a Windows workstation. Red is automated. |
 | `open-house` | A public demo: the spectator map on, a light tier planted, red on a timer but gentle. Good for showing the range off. |
 | `quick-practice` | SSH only. A quiet box to poke at. |
 | `red-vs-blue` | People on both sides. Red is a team with Kali, gold is the automated help desk, two tiers planted. Nothing fires by itself. |
-| `slow-burn` | Tier 5: quiet, long-running oddities that reward patience and log reading. A three hour session. |
+| `slow-burn` | Tier 9: quiet, long-running oddities that reward patience and log reading. A three hour session. |
 | `solo-explore` | Just you. Every tier planted, nothing fires by itself. Fire each hit by hand to see it work. |
 | `web-workshop` | Two web tiers back to back, for a workshop on finding and fixing web app flaws. Linux only, scoring on so fixes show. |
 | `weekly-night` | A one hour meeting-night range: the second web tier, VPN on, red is people, Windows left out to keep it cheap. |
 | `tier-1` | Tier 1 on its own (Web), with red able to take services down. |
-| `tier-2` | Tier 2 on its own (Web), with red able to take services down. |
+| `tier-2` | Tier 2 on its own (Linux, processes), with red able to take services down. |
 | `tier-3` | Tier 3 on its own (Web), with red able to take services down. |
-| `tier-4` | Tier 4 on its own (Linux, Windows, database), with red able to take services down. |
-| `tier-5` | Tier 5 on its own (Linux, network, logs), with red able to take services down. |
-| `tier-6` | Tier 6 on its own (Windows, files, recovery), with red able to take services down. |
-| `tier-7` | Tier 7 on its own (Windows domain), with red able to take services down. |
+| `tier-4` | Tier 4 on its own (Linux, services, network), with red able to take services down. |
+| `tier-5` | Tier 5 on its own (Web), with red able to take services down. |
+| `tier-6` | Tier 6 on its own (Linux, Windows, database), with red able to take services down. |
+| `tier-7` | Tier 7 on its own (Windows, files, recovery), with red able to take services down. |
 | `tier-8` | Tier 8 on its own (Mail, Windows), with red able to take services down. |
-| `tier-9` | Tier 9 on its own (Linux, processes), with red able to take services down. |
-| `tier-10` | Tier 10 on its own (Linux, services, network), with red able to take services down. |
+| `tier-9` | Tier 9 on its own (Linux, network, logs), with red able to take services down. |
+| `tier-10` | Tier 10 on its own (Windows domain), with red able to take services down. |

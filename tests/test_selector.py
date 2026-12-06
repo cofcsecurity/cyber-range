@@ -103,21 +103,21 @@ def test_preset_difficulty_and_cost_are_current():
 
 
 def test_scenarios_can_be_given_as_numbers():
-    r = _select("--check", "--scenarios", "4,6", "--yes")
+    r = _select("--check", "--scenarios", "6,7", "--yes")
     assert r.returncode == 0, r.stderr
-    assert "SCENARIOS\ttier-4 tier-6" in r.stdout
+    assert "SCENARIOS\ttier-6 tier-7" in r.stdout
 
 
 def test_save_and_delete_own_preset():
     name = "pytest-own-preset"
     path = os.path.join(REPO, "presets", "local", name + ".env")
     try:
-        r = _select("--scenarios", "2,3", "--practice", "90", "--save-preset", name, "--yes")
+        r = _select("--scenarios", "3,5", "--practice", "90", "--save-preset", name, "--yes")
         assert r.returncode == 0, r.stderr
         env = open(path).read()
-        assert 'RANGE_SCENARIOS="tier-2 tier-3"' in env and "PRACTICE_MIN=90" in env and "PRESET_GROUP=yours" in env
+        assert 'RANGE_SCENARIOS="tier-3 tier-5"' in env and "PRACTICE_MIN=90" in env and "PRESET_GROUP=yours" in env
         r = _select("--check", "--preset", name)
-        assert "SCENARIOS\ttier-2 tier-3" in r.stdout and "PRACTICE_MIN\t90" in r.stdout
+        assert "SCENARIOS\ttier-3 tier-5" in r.stdout and "PRACTICE_MIN\t90" in r.stdout
     finally:
         _select("--delete-preset", name)
     assert not os.path.exists(path)
