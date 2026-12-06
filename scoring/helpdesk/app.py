@@ -24,6 +24,7 @@ import secrets
 import sqlite3
 import subprocess
 import time
+from urllib.parse import urlsplit
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -164,9 +165,10 @@ def login():
             session["hd_user"], session["hd_role"] = name, row["role"]
             session["hd_team"] = row["team"] or name     # a person's team is the shared login they belong to
             log(name, name, "login")
-            nxt = request.args.get("next", "")
-            # only paths on this site: "//host" would leave it (an open redirect)
-            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("tickets"))
+            # only paths on this site: "//host" or "/\\host" would leave it (an open redirect)
+            nxt = request.args.get("next", "").replace("\\", "")
+            p = urlsplit(nxt)
+            return redirect(nxt if nxt.startswith("/") and not p.netloc and not p.scheme else url_for("tickets"))
         else:
             log(name, name, "login", False)
             flash("Invalid username or password.", "err")

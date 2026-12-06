@@ -15,7 +15,7 @@ PAGES = ["scoring/overview/static/index.html", "scripts/range-web.html"]
 @pytest.mark.parametrize("page", PAGES)
 def test_scripts_parse(page, tmp_path):
     html = open(os.path.join(REPO, page)).read()
-    blocks = [b for b in re.findall(r"<script[^>]*>(.*?)</script>", html, re.S) if b.strip()]
+    blocks = [b for b in re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html, re.S | re.I) if b.strip()]
     assert blocks, "no inline script in %s" % page
     for i, b in enumerate(blocks):
         f = tmp_path / ("block%d.js" % i)

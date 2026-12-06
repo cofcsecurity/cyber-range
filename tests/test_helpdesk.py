@@ -4,6 +4,7 @@ Passwords here are made up for each test run; nothing talks to a range.
 """
 import re
 import secrets
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -40,10 +41,18 @@ def test_sign_in(hd):
     assert r.status_code == 302 and r.headers["Location"].endswith("/tickets")
 
 
-def test_no_open_redirect(hd):
+@pytest.mark.parametrize("nxt", ["//example.com/x", "/%5Cexample.com", "https://example.com/", "/%5C%5Cexample.com"])
+def test_no_open_redirect(hd, nxt):
     c = hd().app.test_client()
-    r = signin(c, "blueteam", BLUE_PW, "//example.com/x")
-    assert r.headers["Location"].endswith("/tickets")
+    r = signin(c, "blueteam", BLUE_PW, nxt)
+    loc = urlsplit(r.headers["Location"])
+    assert r.status_code == 302 and loc.netloc in ("", "localhost") and "example.com" not in loc.netloc
+
+
+def test_next_keeps_a_local_path(hd):
+    c = hd().app.test_client()
+    r = signin(c, "blueteam", BLUE_PW, "/tickets/new")
+    assert r.headers["Location"].endswith("/tickets/new")
 
 
 def test_blue_cannot_reach_gold_pages(hd):
