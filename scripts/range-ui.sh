@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # The selector's menus: pick_tui (terminal), pick_gui (macOS dialogs) and
 # confirm_destructive. Sourced by range-select.sh, which supplies the helpers
 # they call (opt_keys, opt_field, set_keys, set_field, set_valid, getv, meta,

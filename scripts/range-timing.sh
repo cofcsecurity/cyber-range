@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared timing maths (sourced by range-select.sh and event-start.sh; the same
 # formula is repeated in provision/caldera.sh, which runs on the Caldera box).
 #
