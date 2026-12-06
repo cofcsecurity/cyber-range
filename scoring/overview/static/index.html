@@ -234,6 +234,20 @@
   .hl { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .hl div { border:1px solid var(--panel-line); border-radius:6px; padding:7px 9px; font-size:13px; }
   .hl b { display:block; font-size:12px; color:var(--mute); font-weight:600; margin-bottom:2px; }
+  /* replay (stage 5): a bar under the map, a small chart on the board */
+  .replay { flex:none; display:flex; justify-content:center; gap:8px; align-items:center; flex-wrap:wrap; margin:0 16px 8px; font-size:13px; }
+  .rbtn { border:1px solid var(--panel-line); background:var(--panel); color:var(--ink); border-radius:6px; padding:5px 10px; font:inherit; font-weight:600; cursor:pointer; }
+  .rbtn:hover { background:var(--hover); } .rbtn[aria-pressed="true"] { background:var(--ink); color:var(--panel); }
+  #rp-range { width:min(420px, 40vw); accent-color:var(--ink); }
+  #rp-time { font-weight:700; font-variant-numeric:tabular-nums; min-width:7em; }
+  #rp-link { width:16em; font:12px/1.2 "SF Mono", Menlo, Consolas, monospace; padding:4px 6px; border:1px solid var(--panel-line); border-radius:4px; background:var(--page); color:var(--ink); }
+  body.replaying #map { outline:3px solid var(--warn-bg); outline-offset:-3px; }
+  .chart svg { width:100%; height:auto; display:block; cursor:pointer; }
+  .chart .sc { fill:none; stroke:var(--ink); stroke-width:2; } .chart .sv { fill:none; stroke:var(--ok); stroke-width:2; stroke-dasharray:5 3; }
+  .chart .ax { stroke:var(--row-line); } .chart text { font-size:10px; fill:var(--mute); }
+  .chart .mk-red { fill:var(--disc-red); } .chart .mk-down { fill:var(--ink); } .chart .cur { stroke:var(--warn-bg); stroke-width:2; }
+  .chart .key { display:flex; gap:12px; font-size:12px; color:var(--mute); margin-top:4px; flex-wrap:wrap; }
+  .chart .key svg { width:18px; height:10px; display:inline-block; vertical-align:middle; cursor:default; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
   .skip { position:absolute; left:8px; top:-40px; z-index:5; background:#fff; color:#0f1720; padding:6px 12px; border-radius:6px; font-weight:700; }
   .skip:focus { top:8px; }
@@ -279,6 +293,17 @@
 <main>
   <div id="stage"><svg id="map" viewBox="0 0 1280 780" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Network map of the range. Each box is a button that opens its detail."></svg>
     <div id="offline"><p>Lost the connection to the overview. This picture is out of date; retrying.</p></div>
+    <div id="replay" class="replay">
+      <button id="rp-open" class="rbtn" type="button">Replay the last 2 hours</button>
+      <span id="rp-ctl" hidden style="display:contents">
+        <button id="rp-play" class="rbtn" type="button" aria-pressed="false">Play</button>
+        <input id="rp-range" type="range" step="10" aria-label="Replay time">
+        <span id="rp-time"></span>
+        <label class="sr" for="rp-link">Link to this moment</label><input id="rp-link" readonly>
+        <button id="rp-copy" class="rbtn" type="button">Copy link</button>
+        <button id="rp-live" class="rbtn" type="button">Back to live</button>
+      </span>
+    </div>
     <p id="caption" class="caption"></p></div>
   <aside id="panel" aria-live="off" tabindex="-1" aria-label="Board"></aside>
   <div id="say" class="sr" aria-live="polite" aria-atomic="true"></div>
@@ -301,7 +326,12 @@ const ICON = {
   gateway: '<circle cx="0" cy="-6" r="16"/><path d="M-9 -6h18M5 -11l5 5-5 5M-5 -1l-5-5 5-5" class="hw-ink" stroke-width="2"/>'
 };
 const CW = 150, CH = 96, GAPX = 24, ROWH = 158;   // card size, gap between cards, row pitch (room for the status tab and chips)
-let state = null, selected = (location.hash || "").slice(1) || null;   // /#web opens the web box's detail
+let state = null, selected = null, replayTs = null;   // /#web opens the web box's detail; /#t=<time> replays that moment
+function readHash() {
+  const h = (location.hash || "").slice(1), m = h.match(/^t=(\d+)$/);
+  if (m) { replayTs = +m[1]; selected = null; } else selected = h || null;
+}
+readHash();
 let POS = {}, ZONEOF = {}, lastEventKey = null, tapeKey = "", layoutKey = "", flowKey = "", panelKey = "";
 
 const still = () => document.documentElement.dataset.motion === "off";
@@ -571,8 +601,94 @@ async function loadStory() {
   if (!state || state.starting || storyFor === state.ts) return;
   try { story = await (await fetch("/api/story", {cache:"no-store"})).json(); storyFor = state.ts; render(); } catch (e) {}
 }
+// ---- replay, score chart and moment links (stage 5): all from /api/feed, never newer than the delayed picture
+let feedData = null, feedAt = 0;
+async function loadFeed() {
+  if (!state || state.starting || (feedData && Date.now() - feedAt < 60000 && !(replayTs && !feedData.samples.length))) return;
+  feedAt = Date.now();
+  try { feedData = await (await fetch("/api/feed?since=" + (state.ts - 7200), {cache:"no-store"})).json(); render(); } catch (e) {}
+}
+function sampleAt(ts) {
+  const S = feedData.samples; let best = S[0];
+  for (const x of S) { if (x.ts <= ts) best = x; else break; }
+  return best;
+}
+function replayed(live, ts) {
+  const s = sampleAt(ts), cap = r => r[0].toUpperCase() + r.slice(1);
+  const nodes = live.nodes.map(n => {
+    const b = (s.box || {})[n.id] || {}, fail = new Set(b.failing || []), up = b.up !== false;
+    const people = Object.entries(b.people || {}).flatMap(([r, c]) => Array.from({length:c}, (_, i) => ({user: cap(r) + " player" + (c > 1 ? " " + (i + 1) : ""), role:r, from:"", ip:""})));
+    return {...n, up, svcs: n.svcs.map(x => ({...x, up: up && !fail.has(x.name), ms:null})), people, conns:{}, telemetry:false, rate:{}};
+  });
+  const services = live.services.map(x => { const n = nodes.find(m => m.ip === x.host), sv = n && n.svcs.find(v => +v.port === +x.port); return {...x, passing: !!(n && n.up && (!sv || sv.up))}; });
+  return {...live, ts: s.ts, replay: true, nodes, services, edges: [], traffic: undefined, snaps: {}, snap_why: {}, vpn: {}, telemetry_age: 0,
+          score: {...(live.score || {}), total: [s.score]}, round: {number: s.round, engine_paused: s.paused},
+          events: feedData.events.filter(e => e.ts <= s.ts).slice(-60)};
+}
+function setReplay(ts) {
+  if (ts == null) { replayTs = null; history.replaceState(null, "", selected ? "#" + selected : location.pathname); }
+  else { replayTs = Math.min(ts, feedData ? feedData.upto : ts); history.replaceState(null, "", "#t=" + replayTs); }
+  tapeKey = ""; flowKey = ""; render();
+}
+function replayBar() {
+  const on = replayTs != null, S = feedData ? feedData.samples : [];
+  document.body.classList.toggle("replaying", on);
+  $("rp-open").hidden = on || S.length < 2; $("rp-ctl").hidden = !on;
+  if (S.length > 1) { const m = Math.round((feedData.upto - S[0].ts) / 60); $("rp-open").textContent = "Replay the last " + (m >= 90 ? Math.round(m / 60) + " hours" : m + " min"); }
+  $("rp-ctl").style.display = on ? "contents" : "none";
+  if (!on || !S.length) return;
+  const r = $("rp-range"); r.min = S[0].ts; r.max = feedData.upto;
+  if (+r.value !== replayTs) r.value = replayTs;
+  r.setAttribute("aria-valuetext", clock(replayTs));
+  $("rp-time").textContent = clock(replayTs);
+  $("rp-link").value = location.origin + location.pathname + "#t=" + replayTs;
+}
+let playTimer = null;
+function stopPlay() { clearInterval(playTimer); playTimer = null; $("rp-play").setAttribute("aria-pressed", "false"); $("rp-play").textContent = "Play"; }
+$("rp-open").addEventListener("click", () => { if (feedData && feedData.samples.length) { setReplay(feedData.samples[0].ts); $("rp-range").focus(); } });
+$("rp-range").addEventListener("input", e => { stopPlay(); setReplay(+e.target.value); });
+$("rp-live").addEventListener("click", () => { stopPlay(); setReplay(null); $("rp-open").focus(); });
+$("rp-play").addEventListener("click", () => {
+  if (playTimer) return stopPlay();
+  $("rp-play").setAttribute("aria-pressed", "true"); $("rp-play").textContent = "Pause";
+  playTimer = setInterval(() => { if (replayTs >= feedData.upto) return stopPlay(); setReplay(replayTs + 30); }, 400);
+});
+$("rp-copy").addEventListener("click", () => {
+  const l = $("rp-link"), done = () => { $("rp-copy").textContent = "Copied"; setTimeout(() => $("rp-copy").textContent = "Copy link", 1500); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(l.value).then(done, () => l.select());
+  else { l.focus(); l.select(); try { document.execCommand("copy") && done(); } catch (e) {} }
+});
+function chartSection() {
+  const S = feedData ? feedData.samples.filter(x => x.score != null) : [];
+  if (S.length < 2) return "";
+  const W = 300, H = 110, L = 4, R = 4, T = 8, B = 18, t0 = S[0].ts, t1 = feedData.upto;
+  const x = t => L + (W - L - R) * (t - t0) / Math.max(1, t1 - t0);
+  const lo = Math.min(...S.map(v => v.score)), hi = Math.max(...S.map(v => v.score)), span = Math.max(1, hi - lo);
+  const ys = v => T + (H - T - B) * (1 - (v - lo) / span), yp = p => T + (H - T - B) * (1 - p);
+  const sc = S.map((v, i) => (i ? "L" : "M") + x(v.ts).toFixed(1) + " " + ys(v.score).toFixed(1)).join("");
+  const sv = S.map((v, i) => (i ? "L" : "M") + x(v.ts).toFixed(1) + " " + yp(v.svc_total ? v.svc_up / v.svc_total : 1).toFixed(1)).join("");
+  const ev = (feedData.events || []).filter(e => e.ts >= t0 && (e.act === "red_in" || (e.kind === "down" && !e.svc)));
+  const mk = ev.map(e => e.act === "red_in" ? `<path class="mk-red" d="M${x(e.ts).toFixed(1)} ${H - B + 2}l4 7h-8z"><title>${esc(clock(e.ts) + " " + e.text)}</title></path>`
+                                            : `<rect class="mk-down" x="${(x(e.ts) - 3).toFixed(1)}" y="${H - B + 3}" width="6" height="6"><title>${esc(clock(e.ts) + " " + e.text)}</title></rect>`).join("");
+  const cur = replayTs ? `<line class="cur" x1="${x(replayTs)}" x2="${x(replayTs)}" y1="${T}" y2="${H - B}"/>` : "";
+  const pct = v => Math.round(100 * (v.svc_total ? v.svc_up / v.svc_total : 1));
+  const minP = Math.min(...S.map(pct));
+  const label = `Score from ${S[0].score.toLocaleString()} to ${S[S.length - 1].score.toLocaleString()} between ${clock(t0)} and ${clock(t1)}; scored services up never below ${minP}%; ${ev.filter(e => e.act === "red_in").length} footholds and ${ev.filter(e => e.act !== "red_in").length} boxes down marked. Use Replay under the map to go to a moment.`;
+  return `<h2>Score over time<span class="n">last ${Math.round((t1 - t0) / 60)} min</span></h2><div class="chart">
+    <svg id="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><line class="ax" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/>
+    <path class="sv" d="${sv}"/><path class="sc" d="${sc}"/>${mk}${cur}
+    <text x="${L}" y="${H - 2}">${esc(clock(t0).replace(/:\d\d(?= |$)/, ""))}</text><text x="${W - R}" y="${H - 2}" text-anchor="end">${esc(clock(t1).replace(/:\d\d(?= |$)/, ""))}</text></svg>
+    <div class="key"><span><svg viewBox="0 0 18 10"><path d="M0 5h18" stroke="var(--ink)" stroke-width="2"/></svg> Score</span><span><svg viewBox="0 0 18 10"><path d="M0 5h18" stroke="var(--ok)" stroke-width="2" stroke-dasharray="5 3"/></svg> Services up, %</span><span><svg viewBox="0 0 18 10"><path d="M9 1l4 8h-8z" fill="var(--disc-red)"/></svg> Foothold</span><span><svg viewBox="0 0 18 10"><rect x="6" y="2" width="6" height="6" fill="var(--ink)"/></svg> Box down</span></div></div>`;
+}
+// a click on the chart replays that moment
+$("panel").addEventListener("click", e => {
+  const c = e.target.closest("#chart"); if (!c || !feedData) return;
+  const r = c.getBoundingClientRect(), S = feedData.samples, f = (e.clientX - r.left) / r.width;
+  setReplay(Math.round(S[0].ts + f * (feedData.upto - S[0].ts)));
+});
+
 function timelineSection() {
-  const t = (story && story.timeline) || [];
+  const t = ((story && story.timeline) || []).filter(e => !state.replay || e.ts <= state.ts);
   if (!t.length) return `<h2>What Red did</h2><div class="none">Nothing yet: no footholds, no outages.</div>`;
   return `<h2>What Red did<span class="n">${t.length > 6 ? "newest 6 of " + t.length : ""}</span></h2>` +
     t.slice(0, 6).map(e => `<div class="tr tl k-${esc(e.kind)}"><span class="dot"></span><span class="t">${esc(e.text)}</span><span class="when">${clock(e.ts).replace(/:\d\d(?= |$)/, "")}</span></div>`).join("");
@@ -584,8 +700,10 @@ function highlightsSection() {
 }
 function storyChrome() {
   const p = story && story.paused_since;
-  $("caption").textContent = story && story.caption && !p ? story.caption : "";   // the banner says it while paused
-  document.body.classList.toggle("paused", !!p);
+  const at = replayTs && feedData ? ((story && story.timeline) || []).find(e => e.ts <= replayTs) : null;
+  $("caption").textContent = replayTs ? (at ? "At " + clock(replayTs) + ": " + at.text + " (" + clock(at.ts) + ")." : "At " + clock(replayTs) + ".")
+                           : story && story.caption && !p ? story.caption : "";   // the banner says it while paused
+  document.body.classList.toggle("paused", !!p && !replayTs);
   $("pausetext").textContent = p ? "Paused by the organizers since " + clock(p) + ". The clock has stopped and nothing is scored until it starts again." : "";
 }
 
@@ -597,7 +715,7 @@ function board() {
   const s = state.services;
   const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">No scored services yet</div>`;
   return sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
-    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + highlightsSection() + trafficSection(null) + LEGEND +
+    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + LEGEND +
     `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
 }
 
@@ -614,6 +732,11 @@ function detail(n) {
   const snap = dead && (st || /http|web/.test(n.svcs.map(s => s.name).join())) ? `<h3>What its site looks like</h3><div class="tv"><canvas id="tv" width="320" height="200"></canvas><span>NO SIGNAL</span></div>`
              : st ? `<h3>What its site looks like<span class="n">${clock(st)}</span></h3><img class="snap" draggable="false" alt="Picture of the ${esc(n.label)} page at ${clock(st)}" src="/api/snapshot/${esc(n.id)}/${st}"><div class="cap">A still picture taken by the organizers, as late as the rest of the page. Nothing on it can be clicked.</div>`
              : why ? `<h3>What its site looks like</h3><div class="none">No picture: ${esc(why)}.</div>` : "";
+  if (state.replay) return `<button class="back" id="back" type="button">${icon("back")}Everyone on the range</button>
+    <h2 class="box" tabindex="-1">${esc(n.label)}</h2><div class="ip">${esc(n.ip || "")}, at ${clock(state.ts)}, ${n.up ? '<span class="up-t">up</span>' : '<span class="down-t">down</span>'}</div>${alerts}
+    <h3>Services</h3><div>${n.svcs.map(s => { const up = svcUp(n, s); return `<span class="pill ${up ? "up" : "down"}">${icon(up ? "ok" : "no")}<span class="nm">${esc(svcName(n, s))}</span> :${s.port}</span>`; }).join("")}</div>
+    <h3>Who was on it</h3>${n.people.length ? `<table>${n.people.map(q => `<tr><td>${esc(q.user)}</td><td></td></tr>`).join("")}</table>` : '<div class="none">Nobody signed in</div>'}
+    <p class="none">Replay keeps who was where by team, which boxes and services were up, and the events. Health, traffic and site pictures are only shown live.</p>`;
   const health = n.telemetry && n.up ? `<h3>Health</h3><table><tr><td>Load</td><td>${n.load ?? "–"}${n.os === "windows" && n.load != null ? " %" : ""}</td></tr><tr><td>Memory used</td><td>${n.mem ?? "–"}${n.mem != null ? " %" : ""}</td></tr><tr><td>Uptime</td><td>${fmtUp(n.uptime)}</td></tr><tr><td>Network in / out</td><td>${fmtRate(n.rate.rx)} / ${fmtRate(n.rate.tx)}</td></tr>${+n.failed ? `<tr><td>Failed system services</td><td>${n.failed}</td></tr>` : ""}</table>`
              : n.up ? `<h3>Health</h3><div class="none">This box reports no health data.</div>` : "";
   return `<button class="back" id="back" type="button">${icon("back")}Everyone on the range</button>
@@ -684,7 +807,8 @@ function header() {
   if (state.delay) { d.className = "badge delay"; d.textContent = Math.floor(state.delay / 60) + ":" + String(state.delay % 60).padStart(2, "0") + " behind"; }
   else { d.className = "badge live"; d.textContent = "Live, for testing"; }
   let sub = "Picture from " + clock(state.ts) + (state.delay ? ", held back so no team can use it" : "");
-  const ps = story && story.paused_since;
+  const ps = !state.replay && story && story.paused_since;
+  if (state.replay) { d.className = "badge live"; d.textContent = "Replay"; sub = "Replaying " + clock(state.ts) + ". Nothing here is newer than the delayed picture."; }
   if (ps) { d.className = "badge delay"; d.textContent = "Paused"; sub = "Clock stopped at " + clock(ps) + " while the organizers pause the event"; }
   if (state.telemetry_age > 240) sub = "Box health is " + Math.round(state.telemetry_age / 60) + " minutes old. " + sub;
   $("sub").textContent = sub;
@@ -705,6 +829,12 @@ function header() {
 
 function render() {
   if (!state) return;
+  const live = state;
+  if (replayTs && feedData && !state.starting && feedData.samples.length) state = replayed(live, replayTs);
+  try { draw(); } finally { state = live; }
+  replayBar();
+}
+function draw() {
   if (state.starting) {
     $("delay").className = "badge delay"; $("delay").textContent = "Starting";
     $("sub").textContent = "Delayed broadcast: the first picture comes in about " + Math.max(0, state.wait || 0) + " seconds";
@@ -730,8 +860,8 @@ function pick(id, moveFocus) {
   // keyboard and screen-reader users land on what they opened
   if (moveFocus) { const h = $("panel").querySelector("h2.box") || $("panel"); h.focus({preventScroll: innerWidth > 900}); }
 }
-addEventListener("popstate", () => { selected = (location.hash || "").slice(1) || null; render(); });
-addEventListener("hashchange", () => { selected = (location.hash || "").slice(1) || null; render(); });
+addEventListener("popstate", () => { readHash(); render(); });
+addEventListener("hashchange", () => { readHash(); render(); });
 svg.addEventListener("click", e => { const c = e.target.closest(".card"); if (c) pick(c.dataset.id); });
 svg.addEventListener("keydown", e => { const c = e.target.closest(".card"); if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(c.dataset.id, true); } });
 $("panel").addEventListener("click", e => {
@@ -790,7 +920,7 @@ async function tick() {
     const body = await (await fetch("/api/state", {cache:"no-store"})).text();
     document.body.classList.remove("offline");
     if (body === lastBody) return;          // nothing new: no redraw
-    lastBody = body; state = JSON.parse(body); serverDefault(); render(); loadStory();
+    lastBody = body; state = JSON.parse(body); serverDefault(); render(); loadStory(); loadFeed();
   }
   catch (e) { document.body.classList.add("offline"); $("delay").className = "badge stale"; $("delay").textContent = "Offline"; $("sub").textContent = "Lost the connection to the overview, retrying"; }
 }
