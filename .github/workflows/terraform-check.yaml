@@ -2,6 +2,9 @@ name: Terraform-Check
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
