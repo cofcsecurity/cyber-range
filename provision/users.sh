@@ -18,6 +18,9 @@ passwd -l root >/dev/null 2>&1 && echo "users: root password locked"
 ADMINGRP=sudo; getent group sudo >/dev/null || ADMINGRP=wheel
 id gold >/dev/null 2>&1 || { useradd -m -s /bin/bash gold; echo "users: created gold"; }
 usermod -aG "$ADMINGRP" gold
+# gold logs in with the organizer key only: the image bakes the same gold password into every box,
+# and no login may work on two boxes. sudo is NOPASSWD, so nothing needs the password.
+passwd -l gold >/dev/null 2>&1 && echo "users: gold password locked (key only)"
 echo 'gold ALL=(root) NOPASSWD: ALL' > /etc/sudoers.d/gold
 chmod 440 /etc/sudoers.d/gold && visudo -cf /etc/sudoers.d/gold >/dev/null
 # This image's sshd_config has no Include line, so drop-ins in sshd_config.d are never read
@@ -47,14 +50,30 @@ echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pas
   echo "users: $user ($([ "$admin" = yes ] && echo admin || echo standard))"
 done
 if [ "${USERS_BOX:-}" = bastion ]; then
-  command -v nmap >/dev/null || { apt-get update -qq; apt-get install -y -qq nmap; }
+  # the VPC resolver is the range DNS box, which may not answer yet: retry instead of failing once
+  for _ in 1 2 3 4 5 6; do command -v nmap >/dev/null && break; apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq nmap >/dev/null 2>&1 || sleep 10; done
   rm -f /etc/ssh/sshd_config.d/10-player.conf
-  # a Match block must come last in the main file to apply to the rest correctly
-  grep -q '^Match User player' /etc/ssh/sshd_config || cat >> /etc/ssh/sshd_config <<'SSHD'
+  # Tunnels (ssh -L) are held to the role's part of the range with PermitOpen, the same split as the
+  # VPN (provision/vpn.sh): `player` is Blue, `redplayer` is Red. The Match blocks must come last in
+  # the main file; an older one is replaced.
+  BLUE_IPS="10.0.10.5:* 10.0.10.10:* 10.0.10.15:* 10.0.10.20:* 10.0.10.25:* 10.0.10.30:* 10.0.10.40:* 10.0.10.50:* 10.0.10.60:* 10.0.10.80:*"
+  sed -i '/^Match User player/,$d' /etc/ssh/sshd_config
+  sed -i '/^Match User redplayer/,$d' /etc/ssh/sshd_config
+  cat >> /etc/ssh/sshd_config <<SSHD
 
 Match User player
     PasswordAuthentication yes
     AllowTcpForwarding local
+    PermitOpen $BLUE_IPS 10.0.20.10:80 10.0.20.10:443 10.0.20.10:8080
+    GatewayPorts no
+    PermitTunnel no
+    X11Forwarding no
+    AllowAgentForwarding no
+
+Match User redplayer
+    PasswordAuthentication yes
+    AllowTcpForwarding local
+    PermitOpen $BLUE_IPS 10.0.30.10:* 10.0.30.20:* 10.0.20.10:80 10.0.20.10:443
     GatewayPorts no
     PermitTunnel no
     X11Forwarding no

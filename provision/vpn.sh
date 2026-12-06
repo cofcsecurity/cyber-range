@@ -5,8 +5,9 @@
 # source/dest-check changes are needed. UDP 51820 is already open via the
 # default SG. Needs ENDPOINT (bastion public IP) from the caller.
 #
-# Creates NUM_CLIENTS client configs in /etc/wireguard/clients/ (fetch with
-# scripts/vpn-configs.sh). Idempotent: keys/configs are created once.
+# Creates NUM_CLIENTS client configs (blueN, redN, goldN; VPN_RED_CLIENTS and VPN_GOLD_CLIENTS
+# set the split) in /etc/wireguard/clients/ (fetch with scripts/vpn-configs.sh). Idempotent: keys/
+# configs are created once; the role firewall is rewritten every run.
 set -euo pipefail
 . /tmp/range.env
 # ENABLE_VPN=0: the VPN is optional. Turn it off (and keep it off) so a quick
@@ -18,6 +19,15 @@ if [ "${ENABLE_VPN:-1}" = 0 ]; then
 fi
 : "${ENDPOINT:?ENDPOINT (bastion public IP) required}"
 NUM_CLIENTS="${NUM_CLIENTS:-10}"
+# Each config belongs to a role, and the bastion firewall holds it to that role's part of the range
+# (rules in /etc/wireguard/range-vpn-rules.sh). All VPN traffic is masqueraded behind the bastion,
+# so the security groups cannot tell people apart; the bastion can, by the VPN address:
+#   blue  10.200.0.2-62     blue boxes, the scoreboard and the help desk. NOT Kali, Caldera or SSH to white.
+#   red   10.200.0.65-126   red boxes and blue boxes, the scoreboard. NOT the help desk or the white subnet.
+#   gold  10.200.0.129-190  the whole range.
+VPN_RED_CLIENTS="${VPN_RED_CLIENTS:-3}"; VPN_GOLD_CLIENTS="${VPN_GOLD_CLIENTS:-1}"
+VPN_BLUE_CLIENTS=$(( NUM_CLIENTS - VPN_RED_CLIENTS - VPN_GOLD_CLIENTS )); [ "$VPN_BLUE_CLIENTS" -lt 1 ] && VPN_BLUE_CLIENTS=1
+[ "$VPN_BLUE_CLIENTS" -gt 60 ] || [ "$VPN_RED_CLIENTS" -gt 60 ] || [ "$VPN_GOLD_CLIENTS" -gt 60 ] && { echo "vpn: at most 60 configs per role" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 dpkg -s wireguard >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq wireguard; }
 
@@ -27,41 +37,71 @@ cd /etc/wireguard
 [ -f server.key ] || { wg genkey > server.key; wg pubkey < server.key > server.pub; }
 IFACE=$(ip -o -4 route show to default | awk '{print $5}' | head -1)
 
-if [ ! -f wg0.conf ]; then
-  # clients reach the range VPC only; the bastion is not an internet exit
+cat > range-vpn-rules.sh <<RULES
+#!/bin/bash
+# $1 = up | down. Called by wg-quick (PostUp / PostDown). Holds each VPN role to its part of the range.
+IFACE=${IFACE}
+T() { iptables "\$@"; }
+if [ "\$1" = up ]; then
+  sysctl -w net.ipv4.ip_forward=1 >/dev/null
+  T -t nat -A POSTROUTING -s 10.200.0.0/24 -d 10.0.0.0/16 -o \$IFACE -j MASQUERADE
+  T -N RANGE_VPN 2>/dev/null; T -F RANGE_VPN
+  # blue: blue boxes; scoreboard (80/443) and help desk (8080) on the scoring box
+  T -A RANGE_VPN -s 10.200.0.0/26 -d 10.0.10.0/24 -j ACCEPT
+  T -A RANGE_VPN -s 10.200.0.0/26 -d 10.0.20.10 -p tcp -m multiport --dports 80,443,8080 -j ACCEPT
+  T -A RANGE_VPN -s 10.200.0.0/26 -j DROP
+  # red: red boxes, blue boxes, the scoreboard only (never the help desk)
+  T -A RANGE_VPN -s 10.200.0.64/26 -d 10.0.30.0/24 -j ACCEPT
+  T -A RANGE_VPN -s 10.200.0.64/26 -d 10.0.10.0/24 -j ACCEPT
+  T -A RANGE_VPN -s 10.200.0.64/26 -d 10.0.20.10 -p tcp -m multiport --dports 80,443 -j ACCEPT
+  T -A RANGE_VPN -s 10.200.0.64/26 -j DROP
+  # gold: everything in the range
+  T -A RANGE_VPN -s 10.200.0.128/26 -d 10.0.0.0/16 -j ACCEPT
+  T -A RANGE_VPN -j DROP
+  T -I FORWARD 1 -i wg0 ! -d 10.0.0.0/16 -j DROP
+  T -I FORWARD 2 -i wg0 -j RANGE_VPN
+  T -A FORWARD -o wg0 -j ACCEPT
+else
+  T -t nat -D POSTROUTING -s 10.200.0.0/24 -d 10.0.0.0/16 -o \$IFACE -j MASQUERADE
+  T -D FORWARD -i wg0 ! -d 10.0.0.0/16 -j DROP; T -D FORWARD -i wg0 -j RANGE_VPN; T -D FORWARD -o wg0 -j ACCEPT
+  T -F RANGE_VPN; T -X RANGE_VPN
+fi
+RULES
+chmod 700 range-vpn-rules.sh
+# rules are rewritten on every run, so an older bastion picks up the role firewall too; the
+# peers/keys below are created once
+if [ ! -f wg0.conf ] || ! grep -q range-vpn-rules wg0.conf; then
+  rm -f wg0.conf clients/*   # an old flat config has no roles: start the peers over (hand out the new files)
   {
     echo "[Interface]"
     echo "Address = 10.200.0.1/24"
     echo "ListenPort = 51820"
     echo "PrivateKey = $(cat server.key)"
-    echo "PostUp = sysctl -w net.ipv4.ip_forward=1; iptables -t nat -A POSTROUTING -s 10.200.0.0/24 -d 10.0.0.0/16 -o ${IFACE} -j MASQUERADE; iptables -A FORWARD -i wg0 ! -d 10.0.0.0/16 -j DROP; iptables -A FORWARD -i wg0 -j ACCEPT; iptables -A FORWARD -o wg0 -j ACCEPT"
-    echo "PostDown = iptables -t nat -D POSTROUTING -s 10.200.0.0/24 -d 10.0.0.0/16 -o ${IFACE} -j MASQUERADE; iptables -D FORWARD -i wg0 ! -d 10.0.0.0/16 -j DROP; iptables -D FORWARD -i wg0 -j ACCEPT; iptables -D FORWARD -o wg0 -j ACCEPT"
+    echo "PostUp = /etc/wireguard/range-vpn-rules.sh up"
+    echo "PostDown = /etc/wireguard/range-vpn-rules.sh down"
   } > wg0.conf
-  for i in $(seq 1 "$NUM_CLIENTS"); do
-    wg genkey > clients/client$i.key
-    wg pubkey < clients/client$i.key > clients/client$i.pub
-    wg genpsk > clients/client$i.psk
-    {
-      echo; echo "[Peer]  # client$i"
-      echo "PublicKey = $(cat clients/client$i.pub)"
-      echo "PresharedKey = $(cat clients/client$i.psk)"
-      echo "AllowedIPs = 10.200.0.$((i+1))/32"
-    } >> wg0.conf
-    cat > clients/client$i.conf <<CONF
+  mkclient() { # name address
+    n="$1"; addr="$2"
+    wg genkey > clients/$n.key; wg pubkey < clients/$n.key > clients/$n.pub; wg genpsk > clients/$n.psk
+    { echo; echo "[Peer]  # $n"; echo "PublicKey = $(cat clients/$n.pub)"; echo "PresharedKey = $(cat clients/$n.psk)"; echo "AllowedIPs = $addr/32"; } >> wg0.conf
+    cat > clients/$n.conf <<CONF
 [Interface]
-PrivateKey = $(cat clients/client$i.key)
-Address = 10.200.0.$((i+1))/32
+PrivateKey = $(cat clients/$n.key)
+Address = $addr/32
 DNS = 10.0.10.5
 
 [Peer]
 PublicKey = $(cat server.pub)
-PresharedKey = $(cat clients/client$i.psk)
+PresharedKey = $(cat clients/$n.psk)
 Endpoint = ${ENDPOINT}:51820
-# the whole range VPC; nothing else is routed through the VPN
+# the whole range VPC; the bastion firewall limits what this role can actually reach
 AllowedIPs = 10.0.0.0/16
 PersistentKeepalive = 25
 CONF
-  done
+  }
+  for i in $(seq 1 "$VPN_BLUE_CLIENTS"); do mkclient "blue$i" "10.200.0.$((i+1))"; done
+  for i in $(seq 1 "$VPN_RED_CLIENTS");  do mkclient "red$i"  "10.200.0.$((64+i))"; done
+  for i in $(seq 1 "$VPN_GOLD_CLIENTS"); do mkclient "gold$i" "10.200.0.$((128+i))"; done
 fi
 systemctl enable wg-quick@wg0 >/dev/null 2>&1
 systemctl restart wg-quick@wg0

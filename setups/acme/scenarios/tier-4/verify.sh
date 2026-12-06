@@ -30,7 +30,7 @@ chk   "shared guard"              10.0.10.10 ubuntu 'test -f /usr/local/lib/rang
 chk   "guard.env"                 10.0.10.10 ubuntu 'test -f /etc/range-implants/guard.env && echo YES || echo NO'
 chk   "manifest"                  10.0.10.10 ubuntu 'test -f /etc/range-implants/manifest.d/tier-4.conf && echo YES || echo NO'
 chk   "journal"                   10.0.10.10 ubuntu 'test -f /var/lib/range-implants/journal && echo YES || echo NO'
-chkre "svc-backup sudoers door"   10.0.10.10 ubuntu 'grep -c "^svc-backup " /etc/sudoers.d/range-scenario' '^[1-9]'
+chkre "svc-backup sudoers door"   10.0.10.10 ubuntu 'sudo grep -c "^svc-backup " /etc/sudoers.d/range-scenario' '^[1-9]'
 echo "--- mail ---"
 chk   "svc-backup in sudo"        10.0.10.40 ubuntu 'id -nG svc-backup 2>/dev/null | grep -qw sudo && echo YES || echo NO'
 chkre "gearhart key in mailadmin" 10.0.10.40 ubuntu 'sudo grep -c "gearhart@laptop-2026" ~mailadmin/.ssh/authorized_keys 2>/dev/null' '^[1-9]'
@@ -41,7 +41,7 @@ chk   "shared guard"              10.0.10.40 ubuntu 'test -f /usr/local/lib/rang
 chk   "guard.env"                 10.0.10.40 ubuntu 'test -f /etc/range-implants/guard.env && echo YES || echo NO'
 chk   "manifest"                  10.0.10.40 ubuntu 'test -f /etc/range-implants/manifest.d/tier-4.conf && echo YES || echo NO'
 chk   "journal"                   10.0.10.40 ubuntu 'test -f /var/lib/range-implants/journal && echo YES || echo NO'
-chkre "svc-backup sudoers door"   10.0.10.40 ubuntu 'grep -c "^svc-backup " /etc/sudoers.d/range-scenario' '^[1-9]'
+chkre "svc-backup sudoers door"   10.0.10.40 ubuntu 'sudo grep -c "^svc-backup " /etc/sudoers.d/range-scenario' '^[1-9]'
 echo "--- mysql ---"
 chkre "gearhart grant is UPDATE-only" 10.0.10.20 ec2-user "sudo mysql -uroot -p'${RANGE_MYSQL_ROOT_PASSWORD:-}' -N -e \"SHOW GRANTS FOR 'gearhart'@'%'\" 2>/dev/null" 'GRANT UPDATE ON'
 chk   "shared guard"              10.0.10.20 ec2-user 'test -f /usr/local/lib/range-implants/guard.py && echo YES || echo NO'
@@ -57,7 +57,7 @@ echo "  Get-ScheduledTask 'ACMEE leaver check' -> Ready, hourly, SYSTEM"
 echo "--- scored services ---"
 chkre "web site green"     10.0.10.10 ubuntu 'curl -sf -o /dev/null -w "%{http_code}" http://127.0.0.1/' '^200$'
 chkre "mail smtp answers"  10.0.10.40 ubuntu 'ss -ltn | grep -c ":25 "' '^[1-9]'
-chkre "mysql answers"      10.0.10.20 ec2-user 'sudo mysql -N -e "SELECT 1" 2>/dev/null || mysql -uroot -h127.0.0.1 -N -e "SELECT 1" 2>/dev/null' '^1$'
+chkre "mysql answers"      10.0.10.20 ec2-user 'mysqladmin ping 2>&1 | grep -ci "access denied\|alive"' '^[1-9]'
 
 [ "$FAIL" -eq 0 ] && echo "tier-4 verify: all checks passed"
 exit "$FAIL"

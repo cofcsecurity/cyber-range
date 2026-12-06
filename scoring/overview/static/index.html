@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Range overview</title>
+<style>
+  :root { --ink:#1b2430; --mute:#6b7785; --line:#9aa7b5; --ok:#1f9d55; --bad:#d6342c; --warn:#d19a00;
+          --blue:#2563eb; --red:#dc2626; --gold:#c08a00; --night:#111a24; --night2:#1a2633; --dim:#9fb0c3; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; font:14px/1.35 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--ink); background:#e9eef4; }
+  body { display:flex; flex-direction:column; }
+
+  /* header: what this is, how late it is, the numbers that matter */
+  header { display:flex; align-items:center; gap:clamp(12px, 1.6vw, 26px); padding:10px 20px; background:var(--night); color:#fff; }
+  .title { flex:1 1 auto; min-width:0; }
+  .title .sub { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .title h1 { font-size:18px; margin:0; font-weight:700; letter-spacing:.2px; }
+  .title .sub { color:var(--dim); font-size:12px; margin-top:2px; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.8px; padding:2px 8px; border-radius:4px; margin-right:6px; vertical-align:1px; }
+  .badge.delay { background:#3b2f0b; color:#ffd666; border:1px solid #6b5412; }
+  .badge.live { background:#3b0b0b; color:#ff9a9a; border:1px solid #6b1212; }
+  .badge.stale { background:#3b0b0b; color:#ff9a9a; border:1px solid #6b1212; }
+  .stat { display:flex; flex-direction:column; flex:none; }
+  .stat b { font-size:clamp(17px, 1.5vw, 22px); font-variant-numeric:tabular-nums; line-height:1.1; }
+  .stat span { white-space:nowrap; font-size:10.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.7px; }
+  .stat .bar { height:4px; background:#2c3a4a; border-radius:2px; margin-top:3px; overflow:hidden; }
+  .stat .bar i { display:block; height:100%; background:var(--ok); }
+  .stat.blue b { color:#8ab4ff; } .stat.red b { color:#ff9a9a; } .stat.gold b { color:#ffd666; }
+  .spacer { flex:0 0 8px; }
+
+  main { display:flex; flex:1; min-height:0; }
+  #stage { flex:1; position:relative; min-width:0; }
+  svg#map { width:100%; height:100%; display:block; }
+
+  /* right-hand board: who is where, then a box's detail when one is picked */
+  aside { width:340px; max-width:40vw; background:#fff; border-left:1px solid #cfd8e3; overflow:auto; padding:14px 16px; }
+  aside h2 { margin:0 0 2px; font-size:17px; }
+  aside h3 { font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--mute); margin:16px 0 6px; display:flex; align-items:center; gap:6px; }
+  aside h3 .n { margin-left:auto; color:var(--ink); font-size:12px; letter-spacing:0; }
+  aside .ip { color:var(--mute); font-size:12px; margin-bottom:10px; }
+  aside table { width:100%; border-collapse:collapse; font-size:13px; }
+  aside td { padding:4px 0; border-bottom:1px solid #eef1f5; vertical-align:top; }
+  aside td:last-child { text-align:right; color:var(--mute); }
+  .who { display:flex; gap:8px; align-items:baseline; padding:5px 0; border-bottom:1px solid #eef1f5; font-size:13px; cursor:pointer; }
+  .who:hover { background:#f5f8fc; }
+  .who .u { font-weight:600; } .who .b { color:var(--ink); } .who .f { margin-left:auto; color:var(--mute); font-size:12px; font-variant-numeric:tabular-nums; text-align:right; }
+  .none { color:var(--mute); font-size:12.5px; padding:4px 0; }
+  .role { display:inline-block; width:18px; height:18px; flex:none; border-radius:50%; color:#fff; font-size:11px; font-weight:700; text-align:center; line-height:18px; }
+  .role.blue { background:var(--blue); } .role.red { background:var(--red); } .role.gold { background:var(--gold); }
+  .pill { display:inline-block; padding:2px 9px; border-radius:10px; font-size:12px; color:#fff; margin:0 4px 4px 0; }
+  .pill.up { background:var(--ok); } .pill.down { background:var(--bad); }
+  .svcgrid { display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; font-size:12.5px; }
+  .svcgrid span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ok { color:var(--ok); font-weight:700; } .bad { color:var(--bad); font-weight:700; }
+  .tv { position:relative; border-radius:6px; overflow:hidden; border:1px solid #333; }
+  .tv canvas { width:100%; height:240px; display:block; image-rendering:pixelated; }
+  .tv span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 22px/1 "SF Mono", Menlo, monospace; letter-spacing:4px; color:#fff; text-shadow:0 0 6px #000, 0 0 2px #000; }
+  iframe.snap { width:100%; height:320px; border:1px solid #cfd8e3; border-radius:6px; background:#fff; }
+  .back { border:0; background:none; color:var(--blue); cursor:pointer; font-size:13px; padding:0; margin-bottom:8px; }
+  .hint { color:var(--mute); font-size:12px; margin-top:14px; line-height:1.45; }
+
+  /* stock-market ticker: the newest event pops in on the left, everything scrolls past on the right */
+  footer { height:46px; background:#05080c; color:#d7e2ee; display:flex; align-items:stretch; overflow:hidden; border-top:2px solid #233042;
+           font:600 14px/46px "SF Mono", Menlo, Consolas, "Roboto Mono", monospace; }
+  #latest { flex:none; min-width:360px; max-width:42vw; padding:0 16px; background:#0c131c; border-right:2px solid #233042; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #latest .tag { font-size:10.5px; letter-spacing:1.5px; color:#05080c; background:#ffd666; padding:2px 6px; border-radius:3px; margin-right:10px; vertical-align:2px; }
+  #latest.pop { animation:pop 1.2s ease-out; }
+  @keyframes pop { 0% { transform:translateY(46px); background:#3b2f0b; } 18% { transform:translateY(0); } 60% { background:#3b2f0b; } 100% { background:#0c131c; } }
+  #tape { flex:1; overflow:hidden; position:relative; mask-image:linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+  #track { position:absolute; white-space:nowrap; will-change:transform; animation:tape var(--dur, 60s) linear infinite; }
+  @keyframes tape { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+  .q { margin:0 22px 0 0; } .q .s { color:#7f8ea0; margin-right:6px; }
+  .q.up { color:#4ade80; } .q.down { color:#ff6b6b; } .q.blue { color:#8ab4ff; } .q.red { color:#ff9a9a; } .q.gold { color:#ffd666; }
+  .q.left, .q.round, .q.info { color:#cbd6e2; } .q.sep { color:#3a4a5c; }
+
+  /* the map */
+  .zone { stroke-width:2; }
+  .halo { paint-order:stroke; stroke:#fff; stroke-width:5px; stroke-linejoin:round; }
+  .zlabel { font-size:13px; font-weight:800; letter-spacing:1.2px; }
+  .zsub { font-size:11px; font-weight:500; letter-spacing:.3px; }
+  .link { stroke:var(--line); stroke-width:2; fill:none; }
+  .flow { fill:none; stroke-linecap:round; stroke-dasharray:3 9; animation:dash 1.2s linear infinite; opacity:.8; }
+  @keyframes dash { to { stroke-dashoffset:-24; } }
+  .card { cursor:pointer; }
+  .card rect.body { fill:#fff; stroke:#aab6c4; stroke-width:1.5; }
+  .card:hover rect.body { stroke:var(--blue); stroke-width:2.5; }
+  .card.sel rect.body { stroke:var(--blue); stroke-width:3; }
+  .card.down rect.body { stroke:var(--bad); stroke-width:3; fill:#fff1f0; }
+  .card.down .icon { animation:pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity:.45; } }
+  .name { font-size:13px; font-weight:700; text-anchor:middle; }
+  .ipt { font-size:10.5px; fill:var(--mute); text-anchor:middle; font-variant-numeric:tabular-nums; }
+  .chip { font-size:10px; fill:#fff; text-anchor:middle; font-weight:600; }
+  .ptext { font-size:10px; font-weight:600; paint-order:stroke; stroke:#eff6ff; stroke-width:3px; }
+  .downlbl { font-size:10px; font-weight:800; fill:#fff; text-anchor:middle; letter-spacing:1px; }
+  .small { font-size:10.5px; fill:var(--mute); }
+  @media (max-width: 900px) {
+    html, body { height:auto; min-height:100%; overflow-x:hidden; }
+    main { flex-direction:column; } #stage { height:62vh; flex:none; width:100%; } svg#map { max-width:100%; }
+    footer { position:sticky; bottom:0; } aside { width:auto; max-width:none; border-left:0; border-top:1px solid #cfd8e3; }
+    header { flex-wrap:wrap; gap:10px 16px; } .title { flex-basis:100%; } .stat { min-width:0; } #latest { min-width:0; max-width:55vw; } .spacer { display:none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .flow, .card.down .icon, #track, #latest.pop { animation:none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1 id="title">Range overview</h1>
+    <div class="sub"><span id="delay" class="badge delay">CONNECTING</span><span id="sub">spectators only · white-team service, out of scope for Red and Blue</span></div>
+  </div>
+  <div class="stat"><b id="round">–</b><span>Round</span></div>
+  <div class="stat"><b id="score">–</b><span id="scorelbl">Score</span></div>
+  <div class="stat"><b id="svcup">–</b><span>Services up</span><div class="bar"><i id="svcbar" style="width:0"></i></div></div>
+  <div class="stat"><b id="boxup">–</b><span>Boxes up</span></div>
+  <div class="spacer"></div>
+  <div class="stat blue"><b id="pblue">0</b><span>Blue presence</span></div>
+  <div class="stat red"><b id="pred">0</b><span>Red presence</span></div>
+  <div class="stat gold"><b id="pgold">0</b><span>Gold presence</span></div>
+</header>
+<main>
+  <div id="stage"><svg id="map" viewBox="0 0 1280 780" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Network map of the range"></svg></div>
+  <aside id="panel"></aside>
+</main>
+<footer><div id="latest"><span class="tag">LATEST</span>watching the range…</div><div id="tape"><div id="track"></div></div></footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const svg = $("map"), NS = "http://www.w3.org/2000/svg";
+const ROLE = {blue:"#2563eb", red:"#dc2626", gold:"#c08a00"};
+const ZSTYLE = {
+  edge:  {c:"#fff7e6", s:"#e6b34a", tc:"#9a6b06", t:"EDGE", d:"jump box + VPN"},
+  white: {c:"#f1f5f9", s:"#94a3b8", tc:"#475569", t:"WHITE TEAM", d:"scoring + support"},
+  red:   {c:"#fef2f2", s:"#f08c8c", tc:"#b91c1c", t:"RED TEAM", d:"attack network"},
+  blue:  {c:"#eff6ff", s:"#8db3f5", tc:"#1d4ed8", t:"BLUE TEAM", d:"defended network"}
+};
+const ICON = {
+  server: '<rect x="-17" y="-22" width="34" height="11" rx="2"/><rect x="-17" y="-9" width="34" height="11" rx="2"/><rect x="-17" y="4" width="34" height="11" rx="2"/><circle cx="-11" cy="-16.5" r="1.8" class="led"/><circle cx="-11" cy="-3.5" r="1.8" class="led"/><circle cx="-11" cy="9.5" r="1.8" class="led"/>',
+  pc: '<rect x="-19" y="-22" width="38" height="25" rx="3"/><rect x="-15" y="-18" width="30" height="17" rx="1" fill="#dbeafe" stroke="none"/><rect x="-4" y="4" width="8" height="5"/><rect x="-12" y="9" width="24" height="4" rx="2"/>',
+  gateway: '<circle cx="0" cy="-8" r="16"/><path d="M-9 -8h18M5 -13l5 5-5 5M-5 -3l-5-5 5-5" fill="none" stroke="#1b2430" stroke-width="2"/>'
+};
+const CW = 132, CH = 100, GAPX = 22, ROWH = 168;   // card size, gap, row pitch (room for chips and two people lines)
+let state = null, selected = (location.hash || "").slice(1) || null;   // /#web opens the web box's detail
+let POS = {}, ZONEOF = {}, lastEventKey = null, tapeKey = "";
+
+function el(tag, attrs, parent, html) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (html !== undefined) e.innerHTML = html;
+  (parent || svg).appendChild(e); return e;
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function fmtRate(b) { if (!b && b !== 0) return "–"; const u = ["B/s","kB/s","MB/s"]; let i = 0; while (b >= 1024 && i < 2) { b /= 1024; i++; } return b.toFixed(i ? 1 : 0) + " " + u[i]; }
+function fmtUp(s) { s = +s; if (!s) return "–"; const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60); return d ? d+"d "+h+"h" : h ? h+"h "+m+"m" : m+"m"; }
+function clock(ts) { return new Date(ts * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"}); }
+// a port can answer while the service behind it is broken (a 502): the scoring engine's check decides
+function svcUp(n, s) {
+  const sc = (state.services || []).find(x => x.host === n.ip && +x.port === +s.port);
+  return s.up && (!sc || sc.passing);
+}
+function subnet(nodes) { const n = nodes.find(x => x.ip); return n ? n.ip.split(".").slice(0, 3).join(".") + ".0/24" : ""; }
+
+// ---- layout: computed from the setup's box list, so any setup draws without editing this page ----
+function layout(nodes) {
+  const st = $("stage"), sw = st.clientWidth || 1280, sh = st.clientHeight || 780;
+  let best = null;
+  for (let W = 1000; W <= 2000; W += 50) {
+    const L = layoutAt(nodes, W), sc = Math.min(sw / L.W, sh / L.H);
+    if (!best || sc > best.sc + 1e-6) best = {W, sc};
+  }
+  const L = layoutAt(nodes, best.W);
+  svg.setAttribute("viewBox", `0 0 ${L.W} ${L.H}`);
+  return L;
+}
+function layoutAt(nodes, W) {
+  const by = {edge:[], white:[], red:[], blue:[]};
+  nodes.forEach(n => (by[n.zone] || by.blue).push(n));
+  const zones = [];
+  const rowOf = (list, x0, y0, cols) => list.forEach((n, i) => { POS[n.id] = [x0 + (i % cols) * (CW + GAPX) + CW / 2, y0 + Math.floor(i / cols) * ROWH + 62]; ZONEOF[n.id] = n.zone; });
+  POS = {}; ZONEOF = {};
+  // edge: top centre
+  const ew = Math.max(340, by.edge.length * (CW + GAPX) + 60);
+  zones.push({id:"edge", x:(W - ew) / 2, y:14, w:ew, h:ROWH + 30, list:by.edge});
+  rowOf(by.edge, (W - by.edge.length * (CW + GAPX) + GAPX) / 2, 44, 99);
+  // white left, red right, at the same height
+  const midY = 14 + ROWH + 30 + 24;
+  const side = (list, left) => { const cols = Math.max(1, Math.min(2, list.length)); const w = cols * (CW + GAPX) + 40, h = Math.ceil(Math.max(1, list.length) / cols) * ROWH + 40;
+    const x = left ? 24 : W - 24 - w; rowOf(list, x + 20, midY + 24, cols); return {x, y:midY, w, h}; };
+  const wz = side(by.white, true), rz = side(by.red, false);
+  zones.push({id:"white", ...wz, list:by.white}, {id:"red", ...rz, list:by.red});
+  // blue: full width, as many rows as it needs
+  const bTop = midY + Math.max(wz.h, rz.h) + 34, cols = Math.max(1, Math.min(12, Math.floor((W - 80) / (CW + GAPX))));
+  const nb = by.blue.length, rows = Math.max(1, Math.ceil(nb / cols)), used = Math.min(nb, cols) * (CW + GAPX) - GAPX;
+  zones.push({id:"blue", x:24, y:bTop, w:W - 48, h:rows * ROWH + 50, list:by.blue});
+  rowOf(by.blue, (W - used) / 2, bTop + 30, cols);
+  const H = bTop + rows * ROWH + 66;
+  return {zones, core:[W / 2, midY + Math.max(wz.h, rz.h) / 2], W, H};
+}
+
+function drawStatic(L) {
+  svg.innerHTML = "";
+  for (const z of L.zones) {
+    if (!z.list.length && z.id !== "blue") continue;
+    const st = ZSTYLE[z.id];
+    el("rect", {x:z.x, y:z.y, width:z.w, height:z.h, rx:16, class:"zone", fill:st.c, stroke:st.s});
+  }
+  const core = L.core, sw = {};
+  for (const z of L.zones) {
+    if (z.id === "edge" || !z.list.length) continue;
+    sw[z.id] = z.id === "white" ? [z.x + z.w, core[1]] : z.id === "red" ? [z.x, core[1]] : [core[0], z.y];
+  }
+  for (const n of L.zones.find(z => z.id === "edge").list) el("line", {x1:POS[n.id][0], y1:POS[n.id][1] + 30, x2:core[0], y2:core[1], class:"link"});
+  for (const [zid, p] of Object.entries(sw)) {
+    el("line", {x1:core[0], y1:core[1], x2:p[0], y2:p[1], class:"link"});
+    for (const n of L.zones.find(z => z.id === zid).list) el("line", {x1:p[0], y1:p[1], x2:POS[n.id][0], y2:POS[n.id][1] - CH / 2, class:"link"});
+  }
+  el("g", {transform:`translate(${core[0]},${core[1]})`}, null, '<circle r="26" fill="#cbd5e1" stroke="#64748b" stroke-width="2"/><path d="M-15 0h30M8-6l7 6-7 6M-8 6l-7-6 7-6" fill="none" stroke="#334155" stroke-width="2.2"/><text y="44" class="name">Router</text>');
+  for (const [zid, p] of Object.entries(sw)) {
+    const g = el("g", {transform:`translate(${p[0]},${p[1]})`});
+    el("rect", {x:-24, y:-9, width:48, height:18, rx:4, fill:"#cbd5e1", stroke:"#64748b", "stroke-width":1.5}, g);
+    el("path", {d:"M-15 0h30M9 -4l5 4-5 4M-9 4l-5-4 5-4", fill:"none", stroke:"#334155", "stroke-width":1.6}, g);
+  }
+  // TV static for boxes that are down (seed animated, so it crawls; still frame with reduced motion)
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el("defs", {}, null, `<filter id="static" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="1" stitchTiles="stitch">${still ? "" : '<animate attributeName="seed" values="1;7;3;9;5;2;8;4;6" dur="0.45s" repeatCount="indefinite"/>'}</feTurbulence><feColorMatrix type="matrix" values="0 0 0 1.3 -.15  0 0 0 1.3 -.15  0 0 0 1.3 -.15  0 0 0 0 1"/></filter>`);
+  el("g", {id:"flows"}); el("g", {id:"cards"});
+  const lab = el("g", {id:"zlabels"});
+  for (const z of L.zones) {
+    if (!z.list.length && z.id !== "blue") continue;
+    const st = ZSTYLE[z.id], sn = subnet(z.list);
+    el("text", {x:z.x + 16, y:z.y + 22, class:"zlabel halo", fill:st.tc}, lab, `${st.t} <tspan class="zsub" dx="6">${esc(st.d)}${sn && z.id !== "edge" ? "  ·  " + sn : ""}</tspan>`);
+  }
+}
+
+function card(n) {
+  const p = POS[n.id]; if (!p) return;
+  const g = el("g", {class:"card" + (n.up ? "" : " down") + (selected === n.id ? " sel" : ""), transform:`translate(${p[0]},${p[1]})`, tabindex:0, role:"button",
+                     "aria-label":`${n.label}, ${n.up ? "up" : "down"}`}, $("cards"));
+  const pick = () => { selected = n.id; history.replaceState(null, "", "#" + n.id); render(); };
+  g.addEventListener("click", pick); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") pick(); });
+  el("rect", {class:"body", x:-CW/2, y:-CH/2, width:CW, height:CH, rx:10}, g);
+  const ic = el("g", {class:"icon", fill:"#e2e8f0", stroke:"#1b2430", "stroke-width":1.5, transform:"translate(0,-6)"}, g, ICON[n.kind] || ICON.server);
+  ic.querySelectorAll(".led").forEach(l => { l.setAttribute("fill", n.up ? "#1f9d55" : "#d6342c"); l.setAttribute("stroke", "none"); });
+  el("text", {x:0, y:28, class:"name"}, g, esc(n.label));
+  el("text", {x:0, y:41, class:"ipt"}, g, esc(n.ip || "") + (n.os === "windows" ? " · Windows" : ""));
+  if (!n.up) {
+    el("rect", {x:-CW/2 + 5, y:-CH/2 + 5, width:CW - 10, height:56, rx:6, fill:"#222", filter:"url(#static)", class:"static"}, g);
+    el("rect", {x:-38, y:-CH/2 + 24, width:76, height:18, rx:3, fill:"rgba(0,0,0,.7)"}, g);
+    el("text", {x:0, y:-CH/2 + 37, class:"downlbl"}, g, "NO SIGNAL");
+  }
+  if (!n.up) { el("rect", {x:CW/2 - 50, y:-CH/2 + 6, width:44, height:15, rx:3, fill:"#d6342c"}, g); el("text", {x:CW/2 - 28, y:-CH/2 + 17, class:"downlbl"}, g, "DOWN"); }
+  else el("circle", {cx:CW/2 - 11, cy:-CH/2 + 11, r:5.5, fill:"#1f9d55", stroke:"#fff", "stroke-width":1.5}, g);
+  if (!n.telemetry && n.up) el("text", {x:CW/2 - 22, y:-CH/2 + 15, class:"small", "text-anchor":"end"}, g, "no data");
+  // services: tick or cross, not colour alone
+  const sv = n.svcs.slice(0, 3), gap = 3;
+  const lbl = sv.map(s => (svcUp(n, s) ? "✓ " : "✕ ") + (s.name.length > 10 ? s.name.slice(0, 10) : s.name));
+  const ws = lbl.map(t => Math.max(34, t.length * 5.9 + 10));
+  let x = -(ws.reduce((a, b) => a + b, 0) + gap * (sv.length - 1)) / 2;
+  sv.forEach((s, i) => { const up = svcUp(n, s); el("rect", {x, y:CH/2 + 5, width:ws[i], height:15, rx:7.5, fill: up ? "#1f9d55" : "#d6342c"}, g);
+    el("text", {x:x + ws[i] / 2, y:CH/2 + 16, class:"chip"}, g, esc(lbl[i])); x += ws[i] + gap; });
+  // presence: count discs on the card, then who and from where under it
+  const cnt = {blue:0, red:0, gold:0}; n.people.forEach(q => cnt[q.role]++);
+  let ox = -CW/2 + 11;
+  for (const r of ["blue","red","gold"]) if (cnt[r]) { el("circle", {cx:ox, cy:-CH/2 + 11, r:8, fill:ROLE[r], stroke:"#fff", "stroke-width":1.5}, g); el("text", {x:ox, y:-CH/2 + 14.5, class:"chip", style:"font-weight:800"}, g, cnt[r]); ox += 18; }
+  n.people.slice(0, 2).forEach((q, i) => {
+    const y = CH/2 + 33 + i * 12;
+    el("circle", {cx:-CW/2 + 6, cy:y - 3.5, r:3.5, fill:ROLE[q.role]}, g);
+    el("text", {x:-CW/2 + 13, y, class:"ptext", fill:ROLE[q.role]}, g, esc((q.user + " · " + src(q)).slice(0, 26)));
+  });
+  if (n.people.length > 2) el("text", {x:-CW/2 + 13, y:CH/2 + 57, class:"small"}, g, "+" + (n.people.length - 2) + " more");
+  if (n.load !== null && n.load !== undefined) { const l = Math.min(100, +n.load * (n.os === "windows" ? 1 : 50));
+    el("rect", {x:-CW/2 + 10, y:CH/2 - 7, width:CW - 20, height:3, rx:1.5, fill:"#e5eaf0"}, g);
+    el("rect", {x:-CW/2 + 10, y:CH/2 - 7, width:Math.max(2, l / 100 * (CW - 20)), height:3, rx:1.5, fill: l > 80 ? "#d6342c" : l > 50 ? "#d19a00" : "#1f9d55"}, g); }
+}
+
+function flows(edges) {
+  const f = $("flows"); f.innerHTML = "";
+  for (const e of edges) {
+    const a = POS[e.a], b = POS[e.b]; if (!a || !b) continue;
+    const mx = (a[0] + b[0]) / 2, my = Math.min(a[1], b[1]) - 60 - Math.min(80, Math.abs(a[0] - b[0]) / 8);
+    const w = Math.min(7, 1.5 + Math.log2(1 + e.n));
+    const red = ZONEOF[e.a] === "red" || ZONEOF[e.b] === "red";
+    el("path", {d:`M${a[0]},${a[1]-30} Q${mx},${my} ${b[0]},${b[1]-30}`, class:"flow", stroke: red ? ROLE.red : ROLE.blue, "stroke-width":w,
+                style:`animation-duration:${Math.max(.35, 1.6 - Math.log2(1 + e.n) / 4)}s`}, f);
+  }
+}
+
+// everyone signed in, by team; VPN peers that are connected but not on a box yet still count
+function src(q) { return q.from === "via jump box" ? "via jump box" : (q.ip || q.from); }
+function presence() {
+  const out = {blue:[], red:[], gold:[]};
+  for (const n of state.nodes) for (const q of n.people) out[q.role].push({...q, box:n.label, id:n.id});
+  const online = (state.vpn && state.vpn.online) || [];
+  for (const v of online) if (!out[v.role].some(q => q.ip === v.ip)) out[v.role].push({user:v.name, from:"VPN", ip:v.ip, box:"connected to the VPN", id:null});
+  return out;
+}
+
+function board() {
+  const a = $("panel"), P = presence();
+  const sec = (r, label) => `<h3><span class="role ${r}">${label[0]}</span>${label} presence<span class="n">${P[r].length}</span></h3>` +
+    (P[r].length ? P[r].map(q => `<div class="who" ${q.id ? `data-id="${esc(q.id)}"` : ""}><span class="u" style="color:${ROLE[r]}">${esc(q.user)}</span><span class="b">${esc(q.box)}</span><span class="f">${esc(src(q))}${q.ip && q.from !== q.ip && q.from !== "via jump box" ? "<br>" + esc(q.from) : ""}</span></div>`).join("")
+                 : `<div class="none">nobody right now</div>`);
+  const s = state.services;
+  const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span><span class="${x.passing ? "ok" : "bad"}">${x.passing ? "✓" : "✕"}</span> ${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">no scored services yet</div>`;
+  a.innerHTML = sec("blue", "Blue") + sec("red", "Red") + sec("gold", "Gold") + `<h3>Scored services<span class="n">${s.filter(x => x.passing).length} / ${s.length}</span></h3>${svc}` +
+    `<p class="hint">Click a box for its health, who is on it and what its site looks like. Addresses are range addresses; players' own networks are never shown.</p>`;
+  a.querySelectorAll(".who[data-id]").forEach(w => w.addEventListener("click", () => { selected = w.dataset.id; history.replaceState(null, "", "#" + selected); render(); }));
+}
+
+function detail(n) {
+  const a = $("panel");
+  const ppl = n.people.length ? n.people.map(q => `<tr><td><span class="role ${q.role}">${q.role[0].toUpperCase()}</span> ${esc(q.user)}</td><td>${esc(src(q))}${q.ip && q.from !== q.ip && q.from !== "via jump box" ? " · " + esc(q.from) : ""}</td></tr>`).join("") : '<tr><td colspan="2" class="none">nobody signed in right now</td></tr>';
+  const conns = Object.entries(n.conns).map(([k, c]) => { const o = state.nodes.find(x => x.id === k); return `<tr><td>${esc(o ? o.label : k)}</td><td>${c} connection${c > 1 ? "s" : ""}</td></tr>`; }).join("") || '<tr><td colspan="2" class="none">no live connections to other range boxes</td></tr>';
+  const st = state.snaps && state.snaps[n.id];
+  const dead = !n.up || n.svcs.some(s => !svcUp(n, s) && /http|web/.test(s.name));
+  const snap = dead && (st || /http|web/.test(n.svcs.map(s => s.name).join())) ? `<h3>What it looks like</h3><div class="tv"><canvas id="tv" width="320" height="200"></canvas><span>NO SIGNAL</span></div>` : st ? `<h3>What it looks like <span class="n">${clock(st)}</span></h3><iframe class="snap" sandbox="" title="Snapshot of ${esc(n.label)}" src="/api/snapshot/${esc(n.id)}/${st}"></iframe>` : "";
+  a.innerHTML = `<button class="back" id="back">← everyone on the range</button>
+    <h2>${esc(n.label)}</h2><div class="ip">${esc(n.ip || "")} · ${n.os === "windows" ? "Windows" : "Linux"} · ${n.up ? '<b class="ok">✓ up</b>' : '<b class="bad">✕ DOWN</b>'}${n.telemetry ? "" : " · no health data"}</div>
+    <h3>Services</h3>${n.svcs.map(s => `<span class="pill ${svcUp(n, s) ? "up" : "down"}">${svcUp(n, s) ? "✓" : "✕"} ${esc(s.name)} :${s.port}${s.ms !== null ? " · " + s.ms + " ms" : ""}</span>`).join("")}
+    <h3>Who is on it</h3><table>${ppl}</table>
+    <h3>Health</h3><table><tr><td>Load</td><td>${n.load ?? "–"}${n.os === "windows" && n.load != null ? " %" : ""}</td></tr><tr><td>Memory used</td><td>${n.mem ?? "–"}${n.mem != null ? " %" : ""}</td></tr><tr><td>Uptime</td><td>${fmtUp(n.uptime)}</td></tr><tr><td>Network in / out</td><td>${fmtRate(n.rate.rx)} / ${fmtRate(n.rate.tx)}</td></tr>${+n.failed ? `<tr><td>Failed services</td><td class="bad">${n.failed}</td></tr>` : ""}</table>
+    <h3>Talking to</h3><table>${conns}</table>${snap}`;
+  if ($("tv")) noise($("tv"));
+  $("back").addEventListener("click", () => { selected = null; history.replaceState(null, "", location.pathname); render(); });
+}
+
+let noiseTimer = null;
+function noise(c) {
+  clearInterval(noiseTimer);
+  const x = c.getContext("2d"), img = x.createImageData(c.width, c.height);
+  const draw = () => { if (!document.body.contains(c)) { clearInterval(noiseTimer); return; }
+    for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255 | 0; img.data[i] = img.data[i+1] = img.data[i+2] = v; img.data[i+3] = 255; }
+    x.putImageData(img, 0, 0); };
+  draw(); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) noiseTimer = setInterval(draw, 70);
+}
+
+// ---- ticker -----------------------------------------------------------------------------------
+function ticker() {
+  const ev = state.events || [];
+  const newest = ev[ev.length - 1];
+  const key = newest ? newest.ts + newest.text : "";
+  if (newest && key !== lastEventKey) {
+    const l = $("latest");
+    l.innerHTML = `<span class="tag">LATEST</span><span class="q ${esc(newest.kind)}">${arrow(newest.kind)} ${esc(newest.text)}</span>`;
+    if (lastEventKey !== null) { l.classList.remove("pop"); void l.offsetWidth; l.classList.add("pop"); }
+    lastEventKey = key;
+  }
+  // the tape: every scored service like a stock quote, the score, then recent events
+  const items = [];
+  const sc = state.score || {};
+  (sc.labels || []).forEach((t, i) => items.push(`<span class="q info"><span class="s">${esc(t).toUpperCase()}</span>${Number(sc.total[i] || 0).toLocaleString()}</span>`));
+  if (state.round && state.round.number != null) items.push(`<span class="q info"><span class="s">ROUND</span>${state.round.number}</span>`);
+  for (const s of state.services) items.push(`<span class="q ${s.passing ? "up" : "down"}"><span class="s">${esc(s.name.replace(/^range-/, "").toUpperCase())}</span>${s.passing ? "▲ UP" : "▼ DOWN"}</span>`);
+  items.push('<span class="q sep">│</span>');
+  for (const e of ev.slice(-10).reverse()) items.push(`<span class="q ${esc(e.kind)}"><span class="s">${clock(e.ts)}</span>${arrow(e.kind)} ${esc(e.text)}</span>`);
+  const html = items.join("");
+  if (html === tapeKey) return;             // rebuilding restarts the scroll: only when something changed
+  tapeKey = html;
+  const t = $("track"); t.innerHTML = html + html;   // two copies: the loop is seamless at -50%
+  requestAnimationFrame(() => t.style.setProperty("--dur", Math.max(25, t.scrollWidth / 2 / 70) + "s"));   // ~70 px/s
+}
+function arrow(k) { return k === "up" ? "▲" : k === "down" ? "▼" : k === "left" ? "◁" : k === "round" ? "◆" : "●"; }
+
+function header() {
+  $("title").textContent = state.title || "Range overview";
+  document.title = (state.title || "Range overview") + " · spectators";
+  const d = $("delay");
+  if (state.delay) { d.className = "badge delay"; d.textContent = "DELAYED " + Math.floor(state.delay / 60) + ":" + String(state.delay % 60).padStart(2, "0"); }
+  else { d.className = "badge live"; d.textContent = "LIVE · TESTING"; }
+  let sub = "picture from " + clock(state.ts) + " · spectators only · white-team service, out of scope for Red and Blue";
+  if (state.telemetry_age > 240) sub = "box health is " + Math.round(state.telemetry_age / 60) + " min old · " + sub;
+  $("sub").textContent = sub;
+  const up = state.nodes.filter(n => n.up).length;
+  $("boxup").textContent = up + " / " + state.nodes.length;
+  const s = state.services, pass = s.filter(x => x.passing).length;
+  $("svcup").textContent = s.length ? pass + " / " + s.length : "–";
+  $("svcbar").style.width = (s.length ? 100 * pass / s.length : 0) + "%";
+  $("svcbar").style.background = !s.length || pass === s.length ? "var(--ok)" : pass / s.length > .6 ? "var(--warn)" : "var(--bad)";
+  $("round").textContent = state.round && state.round.number != null ? state.round.number + (state.round.engine_paused ? " ⏸" : "") : "–";
+  const sc = state.score || {};
+  $("scorelbl").textContent = (sc.labels && sc.labels[0] ? sc.labels[0] : "Blue") + " score";
+  $("score").textContent = sc.total && sc.total[0] != null ? Number(sc.total[0]).toLocaleString() : "–";
+  const P = presence(); $("pblue").textContent = P.blue.length; $("pred").textContent = P.red.length; $("pgold").textContent = P.gold.length;
+}
+
+function render() {
+  if (!state) return;
+  if (state.starting) {
+    $("delay").className = "badge delay"; $("delay").textContent = "STARTING";
+    $("sub").textContent = "delayed broadcast: the first picture comes in about " + Math.max(0, state.wait || 0) + " s";
+    return;
+  }
+  const L = layout(state.nodes);
+  drawStatic(L);
+  state.nodes.forEach(card);
+  flows(state.edges);
+  header();
+  const n = selected && state.nodes.find(x => x.id === selected);
+  n ? detail(n) : board();
+  ticker();
+}
+
+async function tick() {
+  try { state = await (await fetch("/api/state", {cache:"no-store"})).json(); render(); }
+  catch (e) { $("delay").className = "badge stale"; $("delay").textContent = "OFFLINE"; $("sub").textContent = "lost the connection to the overview, retrying…"; }
+}
+let rz = null; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 150); });
+tick(); setInterval(tick, 4000);
+</script>
+</body>
+</html>

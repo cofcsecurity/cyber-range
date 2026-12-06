@@ -123,7 +123,7 @@ def windows_recovery_commands(acct, pw):
             " Set-ADAccountPassword -Identity '%s' -Reset -NewPassword $p; Enable-ADAccount -Identity '%s'; Unlock-ADAccount -Identity '%s' }"
             " elseif (Get-LocalUser -Name '%s' -ErrorAction SilentlyContinue) { Set-LocalUser -Name '%s' -Password $p; Enable-LocalUser -Name '%s' }"
             " else { New-LocalUser -Name '%s' -Password $p -FullName 'Recovered account' | Out-Null }" % ((acct,) * 7),
-            "Get-NetFirewallRule -DisplayName 'Lockout RDP' -ErrorAction SilentlyContinue | Remove-NetFirewallRule",
+            "Get-NetFirewallRule -DisplayName 'Lockout RDP','range lockout' -ErrorAction SilentlyContinue | Remove-NetFirewallRule",
             "Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue",
             "'recovered %s'" % acct]
 

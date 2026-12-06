@@ -36,6 +36,16 @@ RANGE_SCENARIOS="${RANGE_SCENARIOS:-$RANGE_SCENARIO}"; RANGE_SCENARIO="${RANGE_S
 export WEB_VULNS ENABLE_CALDERA ENABLE_BEACONS ENABLE_ATTACKS ENABLE_SO RANGE_SETUP RANGE_SCENARIO RANGE_SCENARIOS
 # red-behaviour switches, settings and plant toggles reach provision-range.sh -> each apply.sh
 export PLANTS_OFF="${PLANTS_OFF:-}" CALDERA_ADVERSARIES="${CALDERA_ADVERSARIES:-}"
+# optional boxes: a box that is not built costs nothing (docs/options.md). The Caldera box also hosts the
+# trigger clock, so it stays whenever Caldera or any destructive hit is on.
+export ENABLE_SPECTATOR="${ENABLE_SPECTATOR:-1}"
+export ENABLE_KALI="${ENABLE_KALI:-1}" ENABLE_SCORING="${ENABLE_SCORING:-1}" ENABLE_WINDOWS="${ENABLE_WINDOWS:-1}"
+export TF_VAR_enable_kali="$([ "$ENABLE_KALI" = 0 ] && echo false || echo true)"
+export TF_VAR_enable_scoring="$([ "$ENABLE_SCORING" = 0 ] && echo false || echo true)"
+# who may open the spectator overview (port 8090): space-separated CIDRs, default anyone outside the range
+[ -n "${SPECTATOR_CIDRS:-}" ] && export TF_VAR_spectator_cidrs="[\"$(echo "$SPECTATOR_CIDRS" | sed 's/  */","/g')\"]"
+export TF_VAR_enable_windows="$([ "$ENABLE_WINDOWS" = 0 ] && echo false || echo true)"
+export TF_VAR_enable_caldera_box="$([ "$ENABLE_CALDERA" = 0 ] && [ "${ENABLE_DESTRUCTIVE:-0}" = 0 ] && echo false || echo true)"
 export ENABLE_DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}" ENABLE_LOCKOUT="${ENABLE_LOCKOUT:-0}" ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
 export ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}" ENABLE_LATERAL="${ENABLE_LATERAL:-0}" ENABLE_REHITS="${ENABLE_REHITS:-0}"
 export REHIT_MIN="${REHIT_MIN:-30}" RECOVERY_DELAY_MIN="${RECOVERY_DELAY_MIN:-10}" RECOVERY_COST="${RECOVERY_COST:-0}" RECOVERY_BUDGET="${RECOVERY_BUDGET:-0}" HD_AUTO_RECOVERY="${HD_AUTO_RECOVERY:-1}" HD_AUTO_APPLY="${HD_AUTO_APPLY:-1}" HD_AUTO_REPLY="${HD_AUTO_REPLY:-1}"
@@ -91,7 +101,8 @@ if [ "$STATUS" -eq 0 ]; then
   fi
   "$REPO_DIR/scripts/vpn-configs.sh" 2>&1 | tee -a "$LOG_FILE" || true
   # Bring up the scoring engine (non-fatal: the range itself is already built).
-  if ! "$REPO_DIR/scoring/deploy.sh" 2>&1 | tee -a "$LOG_FILE"; then
+  if [ "$ENABLE_SCORING" = 0 ]; then echo "scoring box not built (ENABLE_SCORING=0): skipping the scoring deploy" | tee -a "$LOG_FILE"
+  elif ! "$REPO_DIR/scoring/deploy.sh" 2>&1 | tee -a "$LOG_FILE"; then
     echo "WARN: scoring deploy failed; re-run scoring/deploy.sh" | tee -a "$LOG_FILE"
     osascript -e "display notification \"Range built, but scoring deploy failed - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
   fi
@@ -115,10 +126,12 @@ if [ "$STATUS" -eq 0 ]; then
     echo "SSH command:            ssh -i ~/Documents/range.pem ubuntu@${BASTION_IP:-<jumpbox>}"
     echo "Scoreboard:             ${SCORING_IP:+https://$SCORING_IP}  (IP ${SCORING_IP:-unavailable}, self-signed cert)"
     echo "Scoreboard logins:      ssh to the scoring box, cat /opt/scoring/credentials.txt"
+    [ "${ENABLE_SPECTATOR:-1}" != 0 ] && echo "Spectator overview:     ${SCORING_IP:+http://$SCORING_IP:8090}  (public, no login, ${SPECTATOR_DELAY_SEC:-300} s behind the range; closed to Red and Blue inside the range)"
     echo "$SEL_LINE"
     echo "$VPN_LINE"
     echo "$CALDERA_LINE"
     echo "$HELP_LINE"
+    [ "${CLOCK_START:-manual}" != build ] && echo "Clock:                  NOT started. Hits stay disarmed and injects keep build-time dates until you run scripts/event-start.sh (T0 = that moment)."
     # Security Onion: say plainly whether the clients were set up or left for Blue
     if [ "${ENABLE_SO:-0}" = 1 ]; then
       if [ "${SO_CLIENTS:-install}" = manual ]; then echo "Security Onion:         ${SO_MANAGER_IP:-?} (clients NOT installed: Blue sets them up, docs/security-onion.md)"

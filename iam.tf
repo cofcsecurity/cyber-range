@@ -74,12 +74,19 @@ resource "aws_iam_role_policy" "range_gold_run_command" {
         Resource = [
           "arn:aws:ssm:${var.aws_region}::document/AWS-RunShellScript",
           "arn:aws:ssm:${var.aws_region}::document/AWS-RunPowerShellScript",
-          "arn:aws:ec2:${var.aws_region}:*:instance/*",
         ]
       },
       {
+        # only this project's instances (tag set by the provider's default_tags), not whatever
+        # else the account runs
+        Effect    = "Allow"
+        Action    = "ssm:SendCommand"
+        Resource  = "arn:aws:ec2:${var.aws_region}:*:instance/*"
+        Condition = { StringEquals = { "ssm:resourceTag/Project" = "cyber-range" } }
+      },
+      {
         Effect   = "Allow"
-        Action   = ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations", "ec2:DescribeInstances"]
+        Action   = ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations", "ssm:DescribeInstanceInformation", "ec2:DescribeInstances"]
         Resource = "*"
       },
     ]

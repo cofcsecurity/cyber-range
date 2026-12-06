@@ -9,14 +9,18 @@ text. How to use them: [selector.md](selector.md).
 | Switch | Name in files | Default | Needs | What it does |
 |---|---|---|---|---|
 | VPN (WireGuard) | `ENABLE_VPN` | on |  | Per-teammate VPN configs. Off = SSH only through the bastion. |
+| Kali box (red toolkit) | `ENABLE_KALI` | on |  | Kali Linux on the red subnet for people on red. Off = not built (saves money; red people have no attack box). |
+| Scoring and help desk | `ENABLE_SCORING` | on |  | The scoreboard, injects and the help desk. Off = not built (saves money): no scores, no tickets, no Run recovery button; Gold recovers by hand with scripts/gold-revive.sh. |
+| Windows boxes | `ENABLE_WINDOWS` | on |  | The domain controller, file server and two workstations: the most expensive part of the range. Off = not built. Scenarios with Windows plants turn it back on. |
+| Spectator overview | `ENABLE_SPECTATOR` | on | Scoring and help desk | A read-only network map for people watching: boxes, services, who is where, scores. Shown a few minutes late, closed to Red and Blue. Needs the scoring box. |
 | Caldera server | `ENABLE_CALDERA` | on |  | Red-team automation server on the red subnet. |
 | Beacons (agents) | `ENABLE_BEACONS` | on | Caldera server | Caldera foothold agents on web, mail and mongo. |
 | Scheduled attacks | `ENABLE_ATTACKS` | on | Beacons (agents) | Caldera starts the next attack on a timer. Off = Caldera only acts when someone on red tells it to. |
 | Security Onion | `ENABLE_SO` | off |  | A Security Onion grid comes with this event. Below you choose who sets up the log forwarding on the boxes. |
-| Destructive red | `ENABLE_DESTRUCTIVE` | off | Caldera server | Hits run: red takes scored services down through doors Blue can close. Off = plants only, the guard refuses every manifest action. Hits read their timer from the Caldera box, so this needs it. |
+| Destructive red | `ENABLE_DESTRUCTIVE` | off |  | Hits run: red takes scored services down through doors Blue can close. Off = plants only, the guard refuses every manifest action. Hits read their timer from the clock on the Caldera box (the box is always built; people-only red can fire them with event-start.sh --fire). |
 | Lockouts | `ENABLE_LOCKOUT` | off | Destructive red, Access-recovery desk | Hits may change Blue's passwords, end sessions, deny SSH/RDP. The harshest hits; needs the recovery desk. |
-| Access-recovery desk | `ENABLE_RECOVERY` | off |  | Lets players file tickets to get back into a locked box. Lockouts need it. |
-| Windows lifeline | `ENABLE_WIN_LIFELINE` | off | Access-recovery desk | Lets the help desk recover Windows boxes too (over SSM). Off = Windows tickets are not offered; Gold can still recover them by hand. |
+| Access-recovery desk | `ENABLE_RECOVERY` | off | Scoring and help desk | Lets players file tickets to get back into a locked box. Lockouts need it. |
+| Windows lifeline | `ENABLE_WIN_LIFELINE` | off | Access-recovery desk, Windows boxes | Lets the help desk recover Windows boxes too (over SSM). Off = Windows tickets are not offered; Gold can still recover them by hand. |
 | Lateral movement | `ENABLE_LATERAL` | off | Beacons (agents) | Caldera collect+move abilities and spawned agents: red spreads box to box through found credentials. |
 | Re-hits | `ENABLE_REHITS` | off | Destructive red | Hits fire again on a timer for as long as their door stays open. The interval is under Settings. |
 
@@ -120,11 +124,13 @@ Load one with `scripts/range-up.sh --preset NAME`, or from the menu.
 
 | Preset | What it is |
 |---|---|
+| `budget-practice` | Cheapest useful range: web bugs only. No Windows, scoring, Kali, Caldera or VPN boxes. |
 | `competition-day` | The full day. Every tier at once, and red can take things down. |
 | `event` | A single tier, a short grace period, red on a timer. |
 | `full-training` | Everything switched on, with attacks on a timer. |
 | `hunt` | Every scenario at once, but nothing goes down. Find it and write it up. |
 | `quick-practice` | SSH only. A quiet box to poke at. |
+| `solo-explore` | Just you. Every tier planted, nothing fires by itself. Fire each hit by hand to see it work. |
 | `tier-1` | Tier 1 web bugs only, no red automation |
 | `tier-2` | Tier 2 web bugs only, no red automation |
 | `tier-3` | Tier 3 web bugs, VPN + Caldera, 15 min grace |

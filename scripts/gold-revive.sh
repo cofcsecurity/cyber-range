@@ -10,7 +10,7 @@
 #
 # What it does: sets a fresh random password on the account (creates it on a Windows
 # member box if missing), removes the lockout (Linux: the sshd DenyUsers drop-in; Windows:
-# the "Lockout RDP" block rule; accounts are re-enabled, and on the domain
+# the "Lockout RDP" and the guard's "range lockout" block rules; accounts are re-enabled, and on the domain
 # controller the AD account is used) and prints the new password for you to hand to Blue.
 # It does not fix the service the hit broke. That stays Blue's job.
 #
@@ -48,7 +48,7 @@ elif [ "$os" = linux ]; then
   cmds="[\"set -e\",\"echo '$acct:$pw' | chpasswd\",\"rm -f /etc/ssh/sshd_config.d/50-range-lockout.conf\",\"systemctl reload ssh || systemctl reload sshd\"]"
 else
   doc=AWS-RunPowerShellScript
-  cmds="[\"\$ErrorActionPreference='Stop'\",\"\$p = ConvertTo-SecureString '$pw' -AsPlainText -Force\",\"if ((Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4) { Set-ADAccountPassword -Identity '$acct' -Reset -NewPassword \$p; Enable-ADAccount -Identity '$acct'; Unlock-ADAccount -Identity '$acct' } elseif (Get-LocalUser -Name '$acct' -ErrorAction SilentlyContinue) { Set-LocalUser -Name '$acct' -Password \$p; Enable-LocalUser -Name '$acct' } else { New-LocalUser -Name '$acct' -Password \$p | Out-Null }\",\"Get-NetFirewallRule -DisplayName 'Lockout RDP' -ErrorAction SilentlyContinue | Remove-NetFirewallRule\",\"Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue\"]"
+  cmds="[\"\$ErrorActionPreference='Stop'\",\"\$p = ConvertTo-SecureString '$pw' -AsPlainText -Force\",\"if ((Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4) { Set-ADAccountPassword -Identity '$acct' -Reset -NewPassword \$p; Enable-ADAccount -Identity '$acct'; Unlock-ADAccount -Identity '$acct' } elseif (Get-LocalUser -Name '$acct' -ErrorAction SilentlyContinue) { Set-LocalUser -Name '$acct' -Password \$p; Enable-LocalUser -Name '$acct' } else { New-LocalUser -Name '$acct' -Password \$p | Out-Null }\",\"Get-NetFirewallRule -DisplayName 'Lockout RDP','range lockout' -ErrorAction SilentlyContinue | Remove-NetFirewallRule\",\"Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue\"]"
 fi
 
 cid="$(aws ssm send-command --instance-ids "$id" --document-name "$doc" --timeout-seconds 60 \

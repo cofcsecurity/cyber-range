@@ -36,6 +36,8 @@ You need macOS or Linux with these installed: `terraform`, `aws` (AWS CLI v2),
 |---|---|
 | A full event (tier-3 web bugs, VPN, Caldera attacking after 15 minutes) | `scripts/range-up.sh --preset event` |
 | Quick practice, SSH only, nothing planted, cheapest | `scripts/range-up.sh --preset quick-practice` |
+| Cheapest useful range: web bugs only, no Windows, scoring, Kali, Caldera or VPN | `scripts/range-up.sh --preset budget-practice` |
+| Just you, exploring: tiers 3, 4 and 6 planted, nothing fires by itself, you fire each hit by hand | `scripts/range-up.sh --preset solo-explore`, then `scripts/range-smoke.sh` |
 | Everything on, nothing planted | `scripts/range-up.sh --preset full-training` |
 | Choose each setting yourself | `scripts/range-up.sh --pick` |
 | The same as last time | `scripts/range-up.sh --last` |
@@ -57,6 +59,7 @@ You should see, at the end:
 =============== Range is up ===============
 Jumpbox (SSH, ubuntu):  <IP>
 Scoreboard:             https://<IP>
+Spectator overview:     http://<IP>:8090
 ```
 
 The summary is also on your clipboard. Logs are in
@@ -69,9 +72,11 @@ The summary is also on your clipboard. Logs are in
    `scripts/range-ssh.sh scoring sudo cat /opt/scoring/credentials.txt`.
 2. Wait for two scoring rounds. **Every service should be green.** Windows
    checks can take 15 minutes to turn green.
-3. If you turned Caldera on: `scripts/caldera-attack.sh list` should show three
+3. Open the spectator view (`http://<scoring IP>:8090`). The header should say
+   `DELAYED 5:00` and, after five minutes, show every box with green services.
+4. If you turned Caldera on: `scripts/caldera-attack.sh list` should show three
    agents.
-4. **Competition mode** (a stacked, destructive build, e.g. `--preset
+5. **Competition mode** (a stacked, destructive build, e.g. `--preset
    competition-day`): run `scripts/event-verify.sh` — it runs every selected
    scenario's verify, then the stack checks (duplicate Caldera ids, Windows
    user-data size, triggers disarmed). All green and no FAIL before players
@@ -90,8 +95,14 @@ It prints the announcement (also on your clipboard) and writes
 - `docs/acmee-brief.md`
 - `docs/acmee-staff.md`
 
-If the VPN is on, give each teammate one file from `vpn-configs/` (client1.conf,
-client2.conf, ...). Never give the same file to two people.
+The message already tells players where the scoreboard, the help desk and the
+spectator view are, and how to install the VPN. If the VPN is on, send each player
+their own file from `vpn-configs/` in a direct message: `blueN.conf` for Blue, `redN.conf`
+for Red, `goldN.conf` for Gold. Never give the same file to two people. Player setup for
+every system: [vpn.md](vpn.md).
+
+Share the spectator view (`http://<scoring IP>:8090`) with anyone watching: a screen at
+the venue, friends and family. It needs no login and runs five minutes behind the range.
 
 **Competition mode:** set T0 at the moment of handover with
 `scripts/event-start.sh`. Timed plants stay disarmed until then, so the build
@@ -146,3 +157,16 @@ A range left running costs money every hour.
 | Windows checks still red after 20 minutes | `scripts/range-up.sh --last` again; if still red, rebuild |
 | The build stopped halfway | run the same command again; every step is safe to repeat |
 | Anything else | tear it down (step 7) and build again; it is cheaper than debugging a live range |
+
+## Cost
+
+- `scripts/range-cost.sh` prices the saved selection: every box that would be built, its hourly
+  price and a total for the build plus the practice. The selector shows the same estimate in one line.
+- Boxes you do not need are not built: **Kali**, **Scoring and help desk**, **Windows boxes** and
+  **Caldera** are options (`docs/options.md`). Windows is the biggest saving; scenarios with Windows
+  plants switch it back on, and hits keep the Caldera box (it hosts the clock).
+- `scripts/range-pause.sh stop` / `start` stops the instances overnight (about a fifth of the running
+  price) and starts them again with the same addresses.
+- `scripts/event-start.sh --end` stops red; it also runs by itself at the end of the practice length.
+  Nothing destroys the range for you: `scripts/range-down.sh` does, and `scripts/check-leaks.sh` confirms.
+- Provisioning configures the boxes in stages, several at once (`PROVISION_JOBS`, default 5).

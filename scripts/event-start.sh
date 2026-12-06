@@ -22,6 +22,7 @@
 #   scripts/event-start.sh --fire leaver-bomb        # set one trigger's clock to now
 #   scripts/event-start.sh --disarm leaver-bomb      # set one trigger's clock to never
 #   scripts/event-start.sh --show                    # print the clock as wall-clock times
+#   scripts/event-start.sh --end                     # stop red now: no more attacks, every trigger disarmed
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
 export AWS_PAGER=""
@@ -42,10 +43,10 @@ SCHEDULE_FIT="${SCHEDULE_FIT:-fit}"
 NEVER=9999999999
 CALDERA_IP=10.0.30.20
 
-AT=""; FIRE=""; DISARM=""; SHOW=0
+AT=""; FIRE=""; DISARM=""; SHOW=0; END=0
 while [ $# -gt 0 ]; do case "$1" in
   --at) AT="$2"; shift;; --fire) FIRE="$2"; shift;; --disarm) DISARM="$2"; shift;;
-  --show) SHOW=1;; -h|--help) sed -n 2,20p "$0"; exit 0;;
+  --show) SHOW=1;; --end) END=1;; -h|--help) sed -n 2,20p "$0"; exit 0;;
   *) echo "unknown option: $1" >&2; exit 2;; esac; shift; done
 
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
@@ -63,9 +64,10 @@ ensure_clock_server() {
   # root is a small directory holding only a `clock` link to the clock files (serving
   # /opt/caldera itself would expose the Caldera install). The files have no extension, which
   # python serves as application/octet-stream; Windows PowerShell then returns the body as
-  # bytes and the plants' .Trim() fails, so the handler below answers text/plain.
+  # bytes and the plants' .Trim() fails, so the handler below answers text/plain. It also refuses
+  # directory listings: GET /clock/ must not hand a Blue player the whole schedule.
   cal 'sudo install -d -m 755 /opt/caldera/clock /opt/caldera/www && sudo ln -sfn /opt/caldera/clock /opt/caldera/www/clock && \
-    printf "import functools, http.server, sys\nH = http.server.SimpleHTTPRequestHandler\nH.extensions_map[\"\"] = \"text/plain\"\nhttp.server.ThreadingHTTPServer((sys.argv[1], 8899), functools.partial(H, directory=\"/opt/caldera/www\")).serve_forever()\n" | sudo tee /opt/caldera/clock-server.py >/dev/null && \
+    printf "import functools, http.server, sys\nclass H(http.server.SimpleHTTPRequestHandler):\n    extensions_map = dict(http.server.SimpleHTTPRequestHandler.extensions_map, **{\"\": \"text/plain\"})\n    def list_directory(self, path):\n        self.send_error(404)\n    def log_message(self, *a): pass\nhttp.server.ThreadingHTTPServer((sys.argv[1], 8899), functools.partial(H, directory=\"/opt/caldera/www\")).serve_forever()\n" | sudo tee /opt/caldera/clock-server.py >/dev/null && \
     printf "[Unit]\nDescription=Range trigger clock (read-only)\nAfter=network.target\n[Service]\nExecStart=/usr/bin/python3 /opt/caldera/clock-server.py '"$CALDERA_IP"'\nRestart=always\n[Install]\nWantedBy=multi-user.target\n" | sudo tee /etc/systemd/system/range-clock.service >/dev/null && \
     sudo systemctl daemon-reload && sudo systemctl enable range-clock.service >/dev/null 2>&1 && sudo systemctl restart range-clock.service; true'
 }
@@ -95,14 +97,37 @@ rotation_interval() { # -> minutes
   n="$(echo "${CALDERA_ADVERSARIES:-Discovery}" | tr ',' '\n' | grep -c '[^[:space:]]')"
   range_interval "$PRACTICE_MIN" "$GRACE_MIN" "$n" "${TEMPO_PCT:-100}" "$base"
 }
-caldera_stop_ops() { cal "sudo systemctl stop 'range-op-*.timer' 2>/dev/null; true" || true; }
+# Runsheet operations are real unit files (not systemd-run transients) so a reboot of the
+# Caldera box does not lose the rest of the schedule; a time already past runs at boot.
+caldera_stop_ops() { cal "sudo systemctl stop 'range-op-*.timer' 2>/dev/null; sudo rm -f /etc/systemd/system/range-op-*.timer /etc/systemd/system/range-op-*.service; sudo systemctl daemon-reload; true" || true; }
 caldera_schedule_op() { # name at_epoch tmin
-  local name="$1" at="$2" secs unit
+  local name="$1" at="$2" unit when now
   case "$name" in *[!A-Za-z0-9\ _-]*|'') echo "  skip caldera row with odd name: $name" >&2; return 1;; esac
-  secs=$(( at - $(date +%s) )); [ "$secs" -lt 1 ] && secs=1
+  now="$(date +%s)"; [ "$at" -le "$now" ] && at=$(( now + 2 ))
+  when="$(date -u -r "$at" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date -u -d "@$at" '+%Y-%m-%d %H:%M:%S')"
   unit="range-op-$3-$(echo "$name" | tr 'A-Z ' 'a-z-')"   # the offset keeps two rows for one adversary apart
   # --wait: if an earlier operation is still running, retry for up to 25 min instead of dropping this one
-  cal "sudo systemd-run --quiet --unit='$unit' --on-active=${secs}s --property=EnvironmentFile=/etc/caldera-attack.env /usr/bin/python3 /opt/caldera/attack.py --wait 25 '$name'"
+  calin "sudo bash -s" <<REMOTE
+cat > /etc/systemd/system/$unit.service <<UNIT
+[Unit]
+Description=Caldera operation $name
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/caldera-attack.env
+ExecStart=/usr/bin/python3 /opt/caldera/attack.py --wait 25 '$name'
+UNIT
+cat > /etc/systemd/system/$unit.timer <<UNIT
+[Unit]
+Description=Caldera operation $name
+[Timer]
+OnCalendar=$when UTC
+AccuracySec=1s
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload && systemctl enable --now $unit.timer >/dev/null 2>&1
+REMOTE
 }
 # Restart the rotation timer so the grace period counts from T0 (plus the wait
 # if T0 is in the future), at the adaptive interval.
@@ -112,10 +137,12 @@ caldera_rearm_rotation() {
   iv="$(rotation_interval)"; delay=$(( (T0 - $(date +%s)) / 60 )); [ "$delay" -lt 0 ] && delay=0; delay=$(( delay + GRACE_MIN ))
   calin "sudo bash -s" <<REMOTE || { echo "  caldera rotation: could not re-arm the timer (is the Caldera box up?)" >&2; return 1; }
 test -f /etc/systemd/system/caldera-attack.service || { echo "no caldera-attack.service on the box" >&2; exit 1; }
+sed -i 's|attack.py --next|attack.py --wait 10 --next|' /etc/systemd/system/caldera-attack.service
 cat > /etc/systemd/system/caldera-attack.timer <<TIMER
 [Unit]
 Description=Scheduled Caldera attacks
 [Timer]
+AccuracySec=1s
 OnActiveSec=${delay}min
 OnUnitActiveSec=${iv}min
 [Install]
@@ -128,13 +155,41 @@ REMOTE
   echo "  caldera rotation: first attack ${delay} min from now, then every ${iv} min"
 }
 
+# End of the event: no new attacks, no re-hits. Stops the rotation and every operation timer and
+# sets every clock file to never. It does not undo anything a hit already did, and it does not
+# stop the range: destroy it with scripts/range-down.sh when you are done.
+END_CMD='systemctl stop caldera-attack.timer range-end.timer "range-op-*.timer" 2>/dev/null; systemctl disable caldera-attack.timer >/dev/null 2>&1; for f in /opt/caldera/clock/*; do [ -f "$f" ] && printf "9999999999\n" > "$f"; done; true'
+if [ "$END" = 1 ]; then
+  cal "sudo bash -c '$END_CMD'" && echo "event ended: attacks stopped, every trigger disarmed. Destroy the range with scripts/range-down.sh when you are done." || { echo "could not reach the Caldera box" >&2; exit 1; }
+  exit 0
+fi
 # single-trigger operations
-if [ -n "$FIRE" ];  then ensure_clock_server; write_clock "$FIRE" "$(date +%s)"; echo "armed $FIRE to fire now"; exit 0; fi
-if [ -n "$DISARM" ]; then ensure_clock_server; write_clock "$DISARM" "$NEVER"; echo "disarmed $DISARM"; exit 0; fi
+# a typo must not "arm" a trigger nothing reads: only names the selection (or the runsheet) declares
+known_triggers() {
+  local sc
+  for sc in $RANGE_SCENARIOS; do
+    [ -f "$REPO/setups/$SETUP/scenarios/$sc/plants.tsv" ] && awk -F'|' '!/^#/ && ($2=="hit"||$2=="trigger"){print $1}' "$REPO/setups/$SETUP/scenarios/$sc/plants.tsv"
+  done
+  echo event-start
+  [ -n "${RUNSHEET:-}" ] && [ -f "$REPO/setups/$SETUP/runsheets/$RUNSHEET.tsv" ] && awk -F'|' '!/^#/ && ($2 ~ /trigger|hit/){gsub(/ /,"",$3); print $3}' "$REPO/setups/$SETUP/runsheets/$RUNSHEET.tsv"
+}
+check_trigger() { # name -> exit 2 with the valid list when unknown
+  case "$1" in *[!A-Za-z0-9_-]*|'') echo "not a trigger name: $1" >&2; exit 2;; esac
+  local all; all="$(known_triggers | sort -u)"   # a variable, not grep -q on a pipe: pipefail would turn grep's early exit into a failure
+  printf '%s\n' "$all" | grep -qx "$1" && return 0
+  echo "unknown trigger '$1' for this selection ($RANGE_SCENARIOS). Valid names:" >&2
+  printf '%s\n' "$all" | sed 's/^/  /' >&2; exit 2
+}
+if [ -n "$FIRE" ];  then check_trigger "$FIRE"; ensure_clock_server; write_clock "$FIRE" "$(date +%s)"; echo "armed $FIRE to fire now"; exit 0; fi
+if [ -n "$DISARM" ]; then check_trigger "$DISARM"; ensure_clock_server; write_clock "$DISARM" "$NEVER"; echo "disarmed $DISARM"; exit 0; fi
 if [ "$SHOW" = 1 ]; then
   echo "Clock on $CALDERA_IP:"; cal 'for f in /opt/caldera/clock/*; do [ -f "$f" ] && printf "  %-22s %s\n" "$(basename "$f")" "$(cat "$f")"; done' 2>/dev/null \
     | while read -r name epoch; do
-        case "$epoch" in ''|"$NEVER") when="disarmed";; *) when="$(date -r "$epoch" '+%F %T' 2>/dev/null || echo "$epoch")";; esac
+        case "$epoch" in ''|"$NEVER") when="disarmed";;
+          *[!0-9]*) when="$epoch";;
+          *) now="$(date +%s)"; d=$(( epoch - now ))
+             if [ "$d" -gt 0 ]; then st="due in $(( d / 60 )) min $(( d % 60 )) s"; else st="clock passed $(( -d / 60 )) min ago (fired if its door was open)"; fi
+             when="$(date -r "$epoch" '+%F %T' 2>/dev/null || echo "$epoch")  $st";; esac
         printf "  %-22s %s\n" "$name" "$when"
       done
   exit 0
@@ -162,6 +217,36 @@ ensure_clock_server
 # SPREAD=hop-then-chain opens its chain window SPREAD_CHAIN_AT_MIN minutes
 # after this clock).
 write_clock event-start "$T0"
+if [ "$PRACTICE_MIN" -gt 0 ] 2>/dev/null; then
+  # the end of the practice, as a persistent unit so a reboot of the box does not lose it
+  END_AT=$(( T0 + PRACTICE_MIN * 60 )); [ "$END_AT" -le "$(date +%s)" ] && END_AT=$(( $(date +%s) + 2 ))
+  END_WHEN="$(date -u -r "$END_AT" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date -u -d "@$END_AT" '+%Y-%m-%d %H:%M:%S')"
+  calin "sudo bash -s" <<REMOTE && echo "  event end: attacks stop and triggers disarm at T+${PRACTICE_MIN} min ($END_WHEN UTC)" || echo "  (could not schedule the event end; run event-start.sh --end by hand)" >&2
+cat > /opt/caldera/range-end.sh <<'SCRIPT'
+#!/bin/bash
+$END_CMD
+SCRIPT
+chmod 755 /opt/caldera/range-end.sh
+cat > /etc/systemd/system/range-end.service <<UNIT
+[Unit]
+Description=End of the practice: stop red
+[Service]
+Type=oneshot
+ExecStart=/opt/caldera/range-end.sh
+UNIT
+cat > /etc/systemd/system/range-end.timer <<UNIT
+[Unit]
+Description=End of the practice
+[Timer]
+OnCalendar=$END_WHEN UTC
+AccuracySec=1s
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload && systemctl enable --now range-end.timer >/dev/null 2>&1
+REMOTE
+fi
 
 # which scenarios' plants.tsv declare which triggers/hits, so we only arm those
 # selected and not switched off (PLANTS_OFF)

@@ -75,11 +75,11 @@ REHIT_CAP_MIN = 30      # delay cap
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS staff (username TEXT PRIMARY KEY, pw_hash TEXT NOT NULL, role TEXT NOT NULL,
-  fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0);
+  fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, team TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
   updated TEXT DEFAULT CURRENT_TIMESTAMP, requester TEXT, category TEXT, subject TEXT, body TEXT,
   status TEXT DEFAULT 'open', service TEXT, acct_user TEXT, new_password TEXT, handler TEXT, resolution TEXT,
-  due_at INTEGER);
+  due_at INTEGER, author TEXT);
 CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT CURRENT_TIMESTAMP,
   actor TEXT, target TEXT, action TEXT, ok INTEGER, src TEXT);
 """
@@ -100,6 +100,10 @@ def db():
         cols = [r[1] for r in g.db.execute("PRAGMA table_info(tickets)")]
         if "due_at" not in cols:
             g.db.execute("ALTER TABLE tickets ADD COLUMN due_at INTEGER")
+        if "author" not in cols:   # who on the team opened it (requester stays the team: budget, visibility)
+            g.db.execute("ALTER TABLE tickets ADD COLUMN author TEXT")
+        if "team" not in [r[1] for r in g.db.execute("PRAGMA table_info(staff)")]:
+            g.db.execute("ALTER TABLE staff ADD COLUMN team TEXT NOT NULL DEFAULT ''")
         for name, role, env in (("blueteam", "blue", "HD_BLUE_PASSWORD"), ("goldteam", "gold", "HD_GOLD_PASSWORD")):
             if os.environ.get(env):
                 g.db.execute("INSERT OR IGNORE INTO staff (username, pw_hash, role) VALUES (?,?,?)",
@@ -136,6 +140,12 @@ def login_required(*roles):
     return deco
 
 
+def me_team():
+    """The shared team login this session belongs to (tickets, budget and visibility are per team;
+    the person's own name goes on the ticket as its author and in the log)."""
+    return session.get("hd_team") or session["hd_user"]
+
+
 @app.route("/")
 def index():
     return render_template("index.html")
@@ -152,6 +162,7 @@ def login():
         if row and check_password_hash(row["pw_hash"], pw):
             session.clear()
             session["hd_user"], session["hd_role"] = name, row["role"]
+            session["hd_team"] = row["team"] or name     # a person's team is the shared login they belong to
             log(name, name, "login")
             nxt = request.args.get("next", "")
             # only paths on this site: "//host" would leave it (an open redirect)
@@ -174,7 +185,7 @@ def get_ticket(tid):
     t = db().execute("SELECT * FROM tickets WHERE id=?", (tid,)).fetchone()
     if not t:
         abort(404)
-    if session["hd_role"] not in STAFF and t["requester"] != session["hd_user"]:
+    if session["hd_role"] not in STAFF and t["requester"] != me_team():
         abort(403)
     return t
 
@@ -186,7 +197,7 @@ def tickets():
     if role in STAFF:
         rows = db().execute("SELECT * FROM tickets ORDER BY id DESC").fetchall()
     else:
-        rows = db().execute("SELECT * FROM tickets WHERE requester=? ORDER BY id DESC", (session["hd_user"],)).fetchall()
+        rows = db().execute("SELECT * FROM tickets WHERE requester=? ORDER BY id DESC", (me_team(),)).fetchall()
     return render_template("tickets.html", tickets=rows, role=role)
 
 
@@ -221,11 +232,11 @@ def new_ticket():
         # the budget: recovery tickets already spent (rejected ones do not count)
         if RECOVERY_BUDGET > 0:
             spent = db().execute("SELECT COUNT(*) FROM tickets WHERE category='access-recovery' "
-                                 "AND requester=? AND status!='rejected'", (session["hd_user"],)).fetchone()[0]
+                                 "AND requester=? AND status!='rejected'", (me_team(),)).fetchone()[0]
             if spent >= RECOVERY_BUDGET:
-                cur = db().execute("INSERT INTO tickets (requester, category, subject, body, service, acct_user, status, handler, resolution) "
-                                   "VALUES (?,?,?,?,?,?,'rejected','auto',?)",
-                                   (session["hd_user"], cat, "Access recovery for %s (%s)" % (box, acct),
+                cur = db().execute("INSERT INTO tickets (requester, author, category, subject, body, service, acct_user, status, handler, resolution) "
+                                   "VALUES (?,?,?,?,?,?,?,'rejected','auto',?)",
+                                   (me_team(), session["hd_user"], cat, "Access recovery for %s (%s)" % (box, acct),
                                     f.get("body", "").strip(), box, acct,
                                     "[auto] Rejected: the recovery budget (%d tickets) is used up. "
                                     "Ask the Gold team if you believe this is wrong." % RECOVERY_BUDGET))
@@ -254,8 +265,8 @@ def new_ticket():
     if not subject:
         flash("Add a subject.", "err")
         return new_form(400)
-    cur = db().execute("INSERT INTO tickets (requester, category, subject, body, service, acct_user, new_password, due_at) "
-                       "VALUES (?,?,?,?,?,?,?,?)", (session["hd_user"], cat, subject[:120], body, service, acct, pw, due_at))
+    cur = db().execute("INSERT INTO tickets (requester, author, category, subject, body, service, acct_user, new_password, due_at) "
+                       "VALUES (?,?,?,?,?,?,?,?,?)", (me_team(), session["hd_user"], cat, subject[:120], body, service, acct, pw, due_at))
     db().commit()
     log(session["hd_user"], "ticket %s" % cur.lastrowid, "ticket-new")
     tid = cur.lastrowid
@@ -416,4 +427,36 @@ def admin_reset():
     db().commit()
     log(session["hd_user"], target, "reset-team")
     flash("Temporary password for %s: %s (shown once)." % (target, temp))
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/person", methods=["POST"])
+@login_required("gold")
+def admin_person():
+    """Gold adds a named login for one player or removes it. The person joins a team (blueteam or
+    goldteam), so budgets and the ticket list stay per team, while the log and each ticket's
+    author name the person."""
+    f = request.form
+    name, team = f.get("name", "").strip().lower(), f.get("team", "")
+    if not re.fullmatch(r"[a-z][a-z0-9._-]{1,23}", name) or name in ("blueteam", "goldteam"):
+        flash("Names are 2-24 characters: letters, digits, dot, dash, underscore.", "err")
+        return redirect(url_for("admin"))
+    if f.get("do") == "remove":
+        db().execute("DELETE FROM staff WHERE username=? AND team!=''", (name,))
+        db().commit(); log(session["hd_user"], name, "person-remove")
+        flash("Removed %s." % name)
+        return redirect(url_for("admin"))
+    if team not in ("blueteam", "goldteam"):
+        abort(400)
+    role = db().execute("SELECT role FROM staff WHERE username=?", (team,)).fetchone()
+    if not role:
+        abort(400)
+    temp = secrets.token_urlsafe(9) + "7a"
+    try:
+        db().execute("INSERT INTO staff (username, pw_hash, role, team) VALUES (?,?,?,?)",
+                     (name, generate_password_hash(temp), role["role"], team))
+    except sqlite3.IntegrityError:
+        db().execute("UPDATE staff SET pw_hash=? WHERE username=? AND team!=''", (generate_password_hash(temp), name))
+    db().commit(); log(session["hd_user"], name, "person-add:" + team)
+    flash("Login %s on %s, password %s (shown once)." % (name, team, temp))
     return redirect(url_for("admin"))
