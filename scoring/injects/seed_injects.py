@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Seed the injects portal with the range's curated graded-inject catalog.
 
-Vendored to run INSIDE the prebuilt ScoringEngine **web** container (via
-`docker exec`), where the `scoring_engine` package and inject models are
-available. It reads the range's graded-inject catalog (``templates.json``) and
+Runs INSIDE the prebuilt ScoringEngine **web** container (via `docker exec`),
+where the `scoring_engine` package and inject models are available (checked
+against upstream ScoringEngine 3.1.0's `scoring_engine/models/inject.py`). It reads the range's graded-inject catalog (``templates.json``) and
 creates the ``Template`` + ``RubricItem`` rows -- idempotent, skipping any
 template whose title already exists -- so the reviewer/submitter portal has the
 range's own injects rather than only the upstream defaults.
@@ -37,8 +37,8 @@ except Exception as _err:  # pragma: no cover - depends on the running image
 def _parse_dt(value):
     """Parse an ISO-8601 string (or None) into a naive UTC datetime.
 
-    The fork stores inject datetimes as naive (SQLite-style); we match that so
-    the values line up with the portal's own display logic.
+    ScoringEngine's own inject views write naive UTC (``submitted``) and compare
+    against naive UTC, so we store the same.
     """
     if value is None or value == "":
         return None
@@ -175,7 +175,7 @@ def main(argv=None):
     if not _MODELS_OK:
         print(
             "error: the inject models are not available in this ScoringEngine image.\n"
-            "       Seeding requires an image that ships the injects portal.\n"
+            "       Seeding needs upstream ScoringEngine 3.0 or later (the range pins 3.1.0).\n"
             f"       (import failure: {type(_IMPORT_ERR).__name__}: {_IMPORT_ERR})",
             file=sys.stderr,
         )
