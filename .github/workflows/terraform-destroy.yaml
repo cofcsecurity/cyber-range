@@ -9,6 +9,9 @@ name: Terraform-Destroy
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   destroy:
     runs-on: ubuntu-latest
