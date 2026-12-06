@@ -19,6 +19,16 @@ PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHost
 bx()   { local ip=$1 u=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$u@$ip" "$@"; }
 bxin() { local ip=$1 u=$2; shift 2; ssh    "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$u@$ip" "$@"; }
 
+# guard.env for the mongo box: guard.py is staged there and the mongo-drop
+# verb is gated by it (fail-closed without the file). Gates come from the
+# provision env, same write as tier-4's apply.sh.
+DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}"
+LOCKOUT="${ENABLE_LOCKOUT:-0}"
+REHITS="${ENABLE_REHITS:-0}"
+REHIT_MIN="${REHIT_MIN:-30}"
+printf '# tier-5 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\n' \
+    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" > "$STAGE/guard.env"
+
 # ---------------------------------------------------------------- mongo (10.0.10.80)
 echo "[tier-5] mongo: sender + cron + seed + manifest"
 cp setups/acme/scenarios/tier-5/sim/dns_sender.py "$STAGE/"
@@ -30,6 +40,8 @@ bx 10.0.10.80 ubuntu 'command -v dig >/dev/null 2>&1 || { sudo apt-get update -q
             sudo install -d -m 755 /usr/local/lib/dns-metrics
             sudo install -m 755 /tmp/tier5/dns_sender.py /usr/local/lib/dns-metrics/sender.py
             sudo install -m 644 /tmp/tier5/guard.py /usr/local/lib/dns-metrics/guard.py
+            sudo install -m 644 /tmp/tier5/guard.env /etc/range-implants/guard.env
+            sudo chown root:root /etc/range-implants/guard.env
             sudo touch /usr/local/lib/dns-metrics/.installed
             sudo install -D -m 644 /tmp/tier5/mongo.conf /etc/range-implants/manifest.d/tier-5.conf
             sudo rm -rf /tmp/tier5

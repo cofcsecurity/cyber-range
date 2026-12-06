@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # tier-8 "Phish Fry": open the relay on mail, seed the phish, stage the
-# attachment on web. The ws1 side ships in the user data (windows/ws1.ps1).
+# attachment on web, and stage the guard + flood door for the Phish Fry
+# Caldera ability (caldera/ ships with the scenario; scenario.env lists it in
+# CALDERA_ADVERSARIES). The ws1 side ships in the user data (windows/ws1.ps1).
 # Organizer runs this from the repo root after base provisioning:
 #   RANGE_SCENARIO=tier-8 setups/acme/scenarios/tier-8/apply.sh
 # Idempotent. Boxes are reached over the bastion, the same way range-ssh.sh does.
@@ -39,6 +41,42 @@ for n in 1 2 3; do
     printf 'Message-ID: <tier8-phish-$n@range.internal>\nFrom: legal@range.internal\nReply-To: legal-ext@gmail.com\nTo: $to@range.internal\nSubject: URGENT: Cayote settlement, sign today\n\nThe settlement closes at noon. Sign the attached settlement.ps1 and run it, or the Cayote account goes to the lawyers.\n\n- Legal\n' | sudo sendmail -t; echo '[tier-8] mail: seeded phish #$n'; fi"
   bx 10.0.10.40 ubuntu "$cmd"
 done
+
+# ------------------------------------------------- mail: guard + Phish Fry flood door
+# The Phish Fry relay-flood ability runs on the mail agent (splunk, group prod).
+# It needs the shared guard (guard.py), its gates (guard.env), the mail manifest
+# entry and a splunk sudoers door for the guard's non-root re-exec and the
+# sendmail flood. Same pattern as tier-4's infra() + lockout_door(); the
+# sudoers file gets its own name so stacking with tier-4/9 cannot clobber it.
+echo "[tier-8] mail: guard + flood door"
+DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}"
+LOCKOUT="${ENABLE_LOCKOUT:-0}"
+REHITS="${ENABLE_REHITS:-0}"
+REHIT_MIN="${REHIT_MIN:-30}"
+cp sim/guard.py "$STAGE/"
+printf '# tier-8 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\n' \
+    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" > "$STAGE/guard.env"
+cp setups/acme/scenarios/tier-8/disrupt/mail.conf "$STAGE/mail.conf"
+{
+  echo '# tier-8 Phish Fry: the mail agent flood door (exact-command only)'
+  echo 'splunk ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt relay-flood'
+  echo 'splunk ALL=(root) NOPASSWD: /usr/sbin/sendmail -t'
+} > "$STAGE/sudoers-range-scenario-tier8"
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - guard.py guard.env mail.conf sudoers-range-scenario-tier8 | \
+  bxin 10.0.10.40 ubuntu 'umask 022; rm -rf /tmp/tier8-infra && mkdir -p /tmp/tier8-infra && tar -xf - -C /tmp/tier8-infra'
+bx 10.0.10.40 ubuntu 'sudo install -d -m 755 /usr/local/lib/range-implants /etc/range-implants /var/lib/range-implants
+            sudo install -m 644 /tmp/tier8-infra/guard.py /usr/local/lib/range-implants/guard.py
+            sudo install -m 644 /tmp/tier8-infra/guard.env /etc/range-implants/guard.env
+            sudo chown root:root /etc/range-implants/guard.env
+            sudo install -D -m 644 /tmp/tier8-infra/mail.conf /etc/range-implants/manifest.d/tier-8.conf
+            sudo install -m 440 /tmp/tier8-infra/sudoers-range-scenario-tier8 /etc/sudoers.d/range-scenario-tier8
+            sudo visudo -cf /etc/sudoers.d/range-scenario-tier8
+            id -u range-implants >/dev/null 2>&1 || sudo groupadd -r range-implants
+            id -u splunk >/dev/null 2>&1 && sudo usermod -aG range-implants splunk || true
+            sudo touch /var/lib/range-implants/journal
+            sudo chown root:range-implants /var/lib/range-implants/journal
+            sudo rm -rf /tmp/tier8-infra
+            ls -l /usr/local/lib/range-implants/guard.py /etc/sudoers.d/range-scenario-tier8'
 
 # ---------------------------------------------------------------- web (10.0.10.10)
 echo "[tier-8] web: the attachment as a brochure"
