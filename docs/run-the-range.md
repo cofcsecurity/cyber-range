@@ -73,7 +73,7 @@ The summary is also on your clipboard. Logs are in
 2. Wait for two scoring rounds. **Every service should be green.** Windows
    checks can take 15 minutes to turn green.
 3. Open the spectator view (`http://<scoring IP>:8090`). The header should say
-   `DELAYED 5:00` and, after five minutes, show every box with green services.
+   `5:00 behind` and, after five minutes, show every box with its services ticked.
 4. If you turned Caldera on: `scripts/caldera-attack.sh list` should show three
    agents.
 5. **Competition mode** (a stacked, destructive build, e.g. `--preset
