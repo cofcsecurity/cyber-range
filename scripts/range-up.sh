@@ -95,6 +95,10 @@ if [ "$STATUS" -eq 0 ]; then
     echo "WARN: scoring deploy failed; re-run scoring/deploy.sh" | tee -a "$LOG_FILE"
     osascript -e "display notification \"Range built, but scoring deploy failed - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
   fi
+  # CLOCK_START=build: T0 is the end of the build. (manual: the organizer runs event-start.sh.)
+  if [ "${CLOCK_START:-manual}" = build ]; then
+    "$REPO_DIR/scripts/event-start.sh" 2>&1 | tee -a "$LOG_FILE" || echo "WARN: event-start.sh failed; run it by hand" | tee -a "$LOG_FILE"
+  fi
   BASTION_IP="$(terraform output -raw bastion_public_ip 2>/dev/null || true)"
   SCORING_IP="$(terraform output -raw scoring_public_ip 2>/dev/null || true)"
   VPN_COUNT="$(find "$REPO_DIR/vpn-configs" -name "*.conf" 2>/dev/null | wc -l | tr -d ' ')"

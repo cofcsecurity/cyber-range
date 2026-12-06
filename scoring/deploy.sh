@@ -126,6 +126,7 @@ HD_GOLD_PASSWORD=$HG
 ENVF
   sudo chmod 640 /etc/helpdesk.env && sudo chgrp helpdesk /etc/helpdesk.env
   sudo rm -f /var/lib/helpdesk/helpdesk.db
+  sudo install -o helpdesk -g helpdesk -m 644 /dev/null /var/lib/helpdesk/helpdesk.db   # owned by the app, not by the root timer
   sed -i '/^helpdesk-/d' credentials.txt
   printf 'helpdesk-blue(user blueteam):%s\nhelpdesk-gold(user goldteam):%s\n' "$HB" "$HG" >> credentials.txt
 fi

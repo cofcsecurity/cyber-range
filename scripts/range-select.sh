@@ -179,7 +179,7 @@ PLANTS_OFF="$(echo "$PLANTS_OFF" | xargs 2>/dev/null)"
 derive_modes() {
   if [ -z "${RED_MODE:-}" ]; then
     if [ "$(getv ENABLE_CALDERA)" != 1 ]; then RED_MODE=manual
-    elif [ "$(getv ENABLE_ATTACKS)" = 1 ]; then RED_MODE=auto; else RED_MODE=mixed; fi
+    elif [ "$(getv ENABLE_ATTACKS)$(getv ENABLE_BEACONS)" = 11 ]; then RED_MODE=auto; else RED_MODE=mixed; fi
   fi
   if [ -z "${GOLD_MODE:-}" ]; then
     case "$(getv HD_AUTO_RECOVERY)$(getv HD_AUTO_APPLY)$(getv HD_AUTO_REPLY)" in
