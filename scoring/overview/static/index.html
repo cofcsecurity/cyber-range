@@ -273,7 +273,9 @@ function clock(ts) { return new Date(ts * 1000).toLocaleTimeString([], {hour:"2-
 function scored(n, s) { return (state.services || []).find(x => x.host === n.ip && +x.port === +s.port); }
 function svcUp(n, s) { const sc = scored(n, s); return s.up && (!sc || sc.passing); }
 function svcName(n, s) { const sc = scored(n, s); return sc ? sc.name.replace(/^range-/, "") : s.name; }
-function failing(n) { return n.up ? n.svcs.filter(s => !svcUp(n, s)) : []; }
+// the "failing" alarm is for Blue's boxes, the targets: Red's and the white team's boxes are not scored,
+// so a closed port there is shown on its chip and nothing more
+function failing(n) { return n.up && n.zone === "blue" ? n.svcs.filter(s => !svcUp(n, s)) : []; }
 function owned(n) { return n.zone === "blue" && n.people.some(q => q.role === "red"); }
 function downSince(n, svc) {   // newest matching "down" event, from the collector's own wording
   const ev = (state.events || []).slice().reverse().find(e => e.kind === "down" && e.text.startsWith(n.label + (svc ? " " + svc : " is")));
@@ -388,10 +390,17 @@ function card(n) {
   if (!n.up) { const t = downSince(n); tabs.push(["down", t ? "Down " + ago(t) : "Down"]); }
   if (red) tabs.push(["owned", "Red inside"]);
   if (bad.length) tabs.push(["degraded", bad.length === 1 ? svcName(n, bad[0]) + " failing" : bad.length + " services failing"]);
+  // measured, not guessed: the tabs must stay within the card's width. When they do not fit, the
+  // later ones drop to a short word (the crossed-out chip under the card says which service).
+  const SHORT = {down:"Down", owned:"Red inside", degraded:"failing"};
+  const texts = tabs.map(([k, t]) => { const e = el("text", {x:0, y:-CH/2 - 3, class:"tab " + k}, g, esc(t)); return [k, e]; });
+  const wOf = e => e.getComputedTextLength() + 16, GAP = 4;
+  const total = () => texts.reduce((a, [, e]) => a + wOf(e), 0) + GAP * (texts.length - 1);
+  for (let i = texts.length - 1; i > 0 && total() > CW; i--) texts[i][1].textContent = SHORT[texts[i][0]];
   let tx = -CW / 2;
-  for (const [k, t] of tabs) { const w = t.length * 6.7 + 16;
-    el("path", {d:`M${tx} ${-CH/2 + 2}v-14a4 4 0 0 1 4-4h${w - 8}a4 4 0 0 1 4 4v14z`, class:"tab-bg " + k}, g);
-    el("text", {x:tx + 8, y:-CH/2 - 3, class:"tab " + k}, g, esc(t)); tx += w + 4; }
+  for (const [k, e] of texts) { const w = Math.min(wOf(e), CW);
+    const bg = el("path", {d:`M${tx} ${-CH/2 + 2}v-14a4 4 0 0 1 4-4h${w - 8}a4 4 0 0 1 4 4v14z`, class:"tab-bg " + k}, g);
+    g.insertBefore(bg, e); e.setAttribute("x", tx + 8); tx += w + GAP; }
   el("rect", {class:"body", x:-CW/2, y:-CH/2, width:CW, height:CH, rx:10}, g);
   const ic = el("g", {class:"icon", transform:"translate(0,-8)"}, g, ICON[n.kind] || ICON.server);
   ic.querySelectorAll(".led").forEach(l => l.classList.add(n.up ? "on" : "off"));
