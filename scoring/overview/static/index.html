@@ -201,7 +201,7 @@
   .title h1 { white-space:nowrap; }
   /* too narrow for the title and every number on one line: the title takes a row of its own, with the
      delay and the picture time beside it, so neither is squeezed to an ellipsis */
-  @media (min-width: 901px) and (max-width: 1439px) {
+  @media (min-width: 901px) and (max-width: 1599px) {
     header { flex-wrap:wrap; row-gap:6px; padding:8px 20px; }
     .title { flex:1 0 100%; display:flex; align-items:baseline; gap:14px; }
     .title .sub { margin-top:0; min-width:0; }
@@ -801,12 +801,15 @@ const ARROW = {up:"up", down:"down", left:"out", round:"round", blue:"in", red:"
 function ticker() {
   const ev = state.events || [];
   const newest = ev[ev.length - 1];
-  const key = newest ? newest.ts + newest.text : "";
-  if (newest && key !== lastEventKey) {
-    if (lastEventKey !== null) announce(newest);
+  // in a replay the slot shows the newest event up to that moment, quietly: no pop, nothing read out
+  const rp = !!state.replay, key = (rp ? "R" : "") + (newest ? newest.ts + newest.text : "");
+  if ((newest || rp) && key !== lastEventKey) {
+    const fresh = lastEventKey !== null && !rp && !String(lastEventKey).startsWith("R");
+    if (fresh) announce(newest);
     const l = $("latest");
-    l.innerHTML = `<span class="tag">Latest</span><span class="q ${esc(newest.kind)}">${esc(clock(newest.ts))} ${esc(newest.text)}</span>`;
-    if (lastEventKey !== null && !still()) { l.classList.remove("pop"); void l.offsetWidth; l.classList.add("pop"); }
+    l.innerHTML = newest ? `<span class="tag">Latest</span><span class="q ${esc(newest.kind)}">${esc(clock(newest.ts))} ${esc(newest.text)}</span>`
+                         : `<span class="tag">Latest</span><span class="q info">Nothing had happened yet</span>`;
+    if (fresh && !still()) { l.classList.remove("pop"); void l.offsetWidth; l.classList.add("pop"); }
     lastEventKey = key;
   }
   // the tape: every scored service like a stock quote, the score, then the events before the latest one
@@ -830,7 +833,7 @@ function header() {
   else { d.className = "badge live"; d.textContent = "Live, for testing"; }
   let sub = "Picture from " + clock(state.ts) + (state.delay ? ", held back so no team can use it" : "");
   const ps = !state.replay && story && story.paused_since;
-  if (state.replay) { d.className = "badge live"; d.textContent = "Replay"; sub = "Replaying " + clock(state.ts) + ". Nothing here is newer than the delayed picture."; }
+  if (state.replay) { d.className = "badge live"; d.textContent = "Replay"; sub = "Replaying " + clock(state.ts); }
   if (ps) { d.className = "badge delay"; d.textContent = "Paused"; sub = "Clock stopped at " + clock(ps) + " while the organizers pause the event"; }
   if (state.telemetry_age > 240) sub = "Box health is " + Math.round(state.telemetry_age / 60) + " minutes old. " + sub;
   $("sub").textContent = sub;

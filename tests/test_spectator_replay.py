@@ -51,6 +51,9 @@ def test_moment_links_and_controls():
     for el in ('id="rp-range" type="range"', 'aria-label="Replay time"', 'for="rp-link">Link to this moment', 'id="rp-live"'):
         assert el in HTML
     assert 'setAttribute("aria-valuetext"' in HTML
+    # the Latest slot follows the replay, quietly: no pop and nothing read out for an old event
+    assert 'key = (rp ? "R" : "")' in HTML and "Nothing had happened yet" in HTML
+    assert "const fresh = lastEventKey !== null && !rp" in HTML and "if (fresh) announce(newest)" in HTML
 
 
 def test_chart_is_described_in_words_and_not_by_colour_alone():
