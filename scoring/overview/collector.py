@@ -23,6 +23,13 @@ DELAY_SEC = int(os.environ.get("SPECTATOR_DELAY_SEC", "300"))
 CYCLE_SEC = int(os.environ.get("CYCLE_SEC", "10"))
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 SCORING = os.environ.get("SCORING_URL", "https://localhost")
+# The traffic view (traffic.py, docs/spectator.md "Traffic"): off unless the build made a flow log group for it.
+TRAFFIC_GROUP = os.environ.get("TRAFFIC_LOG_GROUP", "")
+TRAFFIC_SEC = int(os.environ.get("TRAFFIC_SEC", "60"))            # read the flow logs at most this often
+TRAFFIC_WINDOW_SEC = int(os.environ.get("TRAFFIC_WINDOW_SEC", "120"))
+# flow logs reach CloudWatch a few minutes after the fact, so the window ends at least this long ago, and
+# never less than the spectator delay
+TRAFFIC_LAG_SEC = int(os.environ.get("TRAFFIC_LAG_SEC", "420"))
 
 # The boxes come from the setup: /etc/overview/boxes.tsv (deploy.sh copies setups/<setup>/overview-boxes.tsv),
 # one line per box:  id|label|ip|zone|os|kind|port:name,port:name|snapshot path
@@ -294,6 +301,10 @@ def main():
     os.makedirs(DATA, exist_ok=True)
     ssm, ec2 = boto3.client("ssm", region_name=REGION), boto3.client("ec2", region_name=REGION)
     tele, last_tele, last_snap = {}, 0, 0
+    logs, traffic, last_traffic = None, None, 0
+    if TRAFFIC_GROUP:
+        import traffic as tr
+        logs = boto3.client("logs", region_name=REGION)
     prev, prev_net, events, cache = {}, {}, [], {"ips": {}, "round": None}
     snaps, history = {}, []
     while True:
@@ -308,6 +319,11 @@ def main():
                 if ts: snaps[n] = ts
             last_snap = time.time()
         bastion_ip = cache.get("bastion_ip")   # its address is DHCP: found by its Name tag
+        if logs and t0 - last_traffic >= TRAFFIC_SEC:
+            end = int(t0 - max(DELAY_SEC, TRAFFIC_LAG_SEC)); start = end - TRAFFIC_WINDOW_SEC
+            try: traffic = tr.summarize(tr.fetch(logs, TRAFFIC_GROUP, start, end), BOXES, bastion_ip, start, end, t0)
+            except Exception as e: print("traffic failed:", e, file=sys.stderr)
+            last_traffic = time.time()
         nodes, ip2id = [], {}
         for bid, label, ip, zone, osn, kind, ports in BOXES:
             ip = ip or bastion_ip or ""
@@ -397,6 +413,8 @@ def main():
         del history[:max(0, len(history) - (DELAY_SEC // CYCLE_SEC + 12))]
         out = dict(shown) if shown else {"starting": True, "delay": DELAY_SEC, "wait": int(DELAY_SEC - (t0 - history[0]["ts"]))}
         out["delay"] = DELAY_SEC
+        # already older than the delay (its window ends TRAFFIC_LAG_SEC or more ago), so it is added as it is
+        if shown and traffic and traffic["to"] <= shown["ts"]: out["traffic"] = traffic
         tmp = os.path.join(DATA, "state.json.tmp")
         open(tmp, "w").write(json.dumps(out)); os.replace(tmp, os.path.join(DATA, "state.json"))
         time.sleep(max(1, CYCLE_SEC - (time.time() - t0)))
