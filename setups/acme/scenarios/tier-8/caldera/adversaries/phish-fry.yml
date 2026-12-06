@@ -1,0 +1,6 @@
+---
+id: fefbf36d-ebb4-46ea-90dc-fa067632821e
+name: Phish Fry
+description: The settlement attachment opened - red floods the range mailbox through the open relay from the mail agent
+atomic_ordering:
+    - a5d17749-e1ee-4007-b80d-e2d6bca9cee1 # Flood the Range Mailbox (relay door)

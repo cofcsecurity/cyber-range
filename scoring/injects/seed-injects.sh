@@ -52,7 +52,14 @@ WEB="${SE_WEB_CONTAINER:-$(ssh_box "sudo docker ps --format '{{.Names}}' | grep 
 echo "[seed-injects] Seeding the injects portal in container ${WEB} ..."
 # INJECT_START (ISO 8601, e.g. 2026-12-12T14:00:00-05:00) is the event start;
 # each inject is released start_offset_min after it. Default: now.
-ssh_box "sudo docker exec ${WEB} python /opt/injects/seed_injects.py /opt/injects/templates.json ${INJECT_START:+--start '$INJECT_START'}" \
+# PRACTICE_MIN (minutes, from the selection's practice length): injects that
+# release after T+PRACTICE_MIN are never released in a short practice, so they
+# are not seeded (competition-mode plan 5A). 0 or unset = seed everything.
+PM_OPT=""
+# SCHEDULE_FIT=fit squeezes them into the practice instead (seed_injects.py --fit).
+[ "${PRACTICE_MIN:-0}" -gt 0 ] 2>/dev/null && PM_OPT="--max-offset $PRACTICE_MIN"
+[ -n "$PM_OPT" ] && [ "${SCHEDULE_FIT:-fit}" = fit ] && PM_OPT="$PM_OPT --fit"
+ssh_box "sudo docker exec ${WEB} python /opt/injects/seed_injects.py /opt/injects/templates.json ${INJECT_START:+--start '$INJECT_START'} $PM_OPT" \
   || die "seeding failed -- see output above."
 
 echo "[seed-injects] Done. The reviewer/submitter portal now has the range's graded injects."

@@ -1,3 +1,6 @@
+# Inputs. Most are left at their defaults; scripts/range-up.sh sets the scenario
+# ones through TF_VAR_<name> environment variables from the saved selection
+# (see docs/selector.md). https://developer.hashicorp.com/terraform/language/values/variables
 variable "aws_region" {
   type    = string
   default = "us-east-1"
@@ -24,4 +27,54 @@ variable "samba_password" {
   description = "Override for the Samba share login the workstations use. Empty: RANGE_SMB_PASSWORD from provision/range.env"
   type        = string
   default     = ""
+}
+
+variable "scenario_name" {
+  description = "Primary scenario (first of scenario_names). Kept for one-tier builds and messages."
+  type        = string
+  default     = "baseline"
+}
+
+variable "scenario_names" {
+  description = "Space-separated list of selected scenarios to stack. Each scenario's windows/<box>.ps1 plants are concatenated into one per-box script in the Windows user data. Empty/unset falls back to scenario_name."
+  type        = string
+  default     = ""
+}
+
+variable "ssm_msi_url" {
+  description = "URL to download the Amazon SSM agent MSI from (S3 fallback). Empty: agent not installed."
+  type        = string
+  default     = ""
+}
+
+# Which optional boxes to build (scripts/range-up.sh sets these from the selection; docs/options.md).
+# A box that is not built costs nothing. Existing builds keep their boxes (the moved blocks below).
+variable "enable_kali" {
+  description = "The Kali box for red people"
+  type        = bool
+  default     = true
+}
+
+variable "enable_scoring" {
+  description = "The scoring and help desk box"
+  type        = bool
+  default     = true
+}
+
+variable "enable_caldera_box" {
+  description = "The Caldera box (also hosts the trigger clock)"
+  type        = bool
+  default     = true
+}
+
+variable "enable_windows" {
+  description = "The Windows boxes (dc, fs, ws1, ws2): the most expensive part of the range"
+  type        = bool
+  default     = true
+}
+
+variable "spectator_cidrs" {
+  description = "Who may open the spectator overview (port 8090). Default: anyone outside the range. Set it to the venue's address range to keep it local."
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
 }

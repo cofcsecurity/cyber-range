@@ -35,6 +35,18 @@ Company policy, as written:
   on workstation 1, HR, Legal and Marketing on workstation 2, Engineering on the
   Windows file server, IT on the domain controller.
 
+## Things on the network that belong to the white team
+
+Some things are not part of the company and are not an attack. Leave them alone:
+
+- Files named `range-overview-notice.txt` (in `/etc` or `C:\ProgramData`).
+- On the scoring box, the user `overview` and the services `overview-collector`
+  and `overview-web`. They feed a read-only display for the people watching.
+- The AWS Systems Manager agent on each box, and the commands it runs.
+- Service checks from 10.0.20.10, which is the scoring box.
+
+Everything else that does not fit this brief is still worth a closer look.
+
 ## Accounts that are not people
 
 | Account | What it is for | Admin |

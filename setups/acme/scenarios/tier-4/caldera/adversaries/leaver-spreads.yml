@@ -1,0 +1,9 @@
+---
+id: a7b8c9d0-4e5f-4a6b-bc23-4d5e6f7a8b9c
+name: Leaver Spreads
+description: The leaver's doors open - web collects the app credential, moves to mail over the gearhart key and to mysql with range_user, and the IT admin gets locked out
+atomic_ordering:
+    - d4e5f6a7-1b2c-4d3e-8f90-1a2b3c4d5e6f # Collect Web Credentials (svc-backup door)
+    - e5f6a7b8-2c3d-4e4f-9a01-2b3c4d5e6f7a # Move to Mail (gearhart key -> spawn agent as mailadmin)
+    - 7b2e4a6c-8d1f-4b3e-9a5c-6d7e8f9a0b1c # Lock out the IT admin (web + mail hit)
+    - f6a7b8c9-3d4e-4f5a-ab12-3c4d5e6f7a8b # Move to MySQL (range_user grant abuse)

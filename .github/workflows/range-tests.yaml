@@ -1,0 +1,44 @@
+name: Range-Tests
+
+# Offline checks for everything that runs on or around the range: no AWS, no running range.
+#   shell: every script parses (bash and zsh) and the bash ones pass ShellCheck at error level
+#   python: every Python file compiles; tests/ covers the spectator view, help desk, selector,
+#           presets, scenarios, the player handout and the browser pages
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zsh and ShellCheck
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh shellcheck
+      - name: Syntax
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            if head -1 "$f" | grep -q zsh; then zsh -n "$f" || fail=1; else bash -n "$f" || fail=1; fi
+          done < <(git ls-files '*.sh')
+          exit $fail
+      - name: ShellCheck (bash scripts, errors only)
+        run: git ls-files '*.sh' | while IFS= read -r f; do head -1 "$f" | grep -q zsh || echo "$f"; done | xargs shellcheck -S error
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install test dependencies
+        run: pip install -r tests/requirements.txt
+      - name: Compile every Python file
+        run: git ls-files '*.py' | xargs python -m py_compile
+      - name: Tests
+        run: pytest -q tests/

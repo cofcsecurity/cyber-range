@@ -119,3 +119,18 @@ on a live build from a blue box and from Kali:
 The mail server relays only for itself (`mynetworks=127.0.0.0/8`); other hosts
 must sign in to send outside the domain, so nothing on the range can use it to
 send mail to the internet.
+
+## Isolation, and what is not isolated
+
+- **Network:** every security group trusts the VPC (`10.0.0.0/16`) and the subnet ACLs allow everything,
+  because the boxes must reach each other. Red, Blue and Gold are kept apart where the people come in:
+  the VPN pools (`blue`, `red`, `gold`) and the jump-box logins (`player`, `redplayer`) are held to their
+  role's part of the range. The help desk (port 8080) accepts only the bastion and blue subnets.
+- **Gold's powers:** the scoring box's role may run commands only on instances tagged `Project=cyber-range`.
+  The boxes' own role cannot send commands. Every Linux box requires IMDSv2.
+- **Known limitation, Windows user data:** the Windows plants and account lists are delivered in EC2 user
+  data, which an administrator on that box can read from the metadata service (and the SSM watchdog keeps
+  that service reachable on purpose). So a Blue or Red person with admin on a Windows box can read that
+  box's plant script in one place. They could find the same things by looking around the box; if you
+  need to hide it, deliver the plants over SSM after boot instead.
+

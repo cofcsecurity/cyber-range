@@ -5,10 +5,11 @@ how Blue finds it, and how Blue neutralizes it without turning a check red.
 
 - The web site plugins (tier-1 to tier-3) have their own key:
   [web-vulns.md](web-vulns.md).
-- The scenarios after tier-3 are planned, not built
-  ([scenario-plans.md](scenario-plans.md)). Their keys below are written against
-  the plan. When a scenario is built, its key moves to that scenario's
-  `ANSWERS.md` and gets the exact paths, times and names.
+- The scenarios after tier-3 are BUILT on branch `feature/planted-malware`
+  (tier-4, 5, 6, 8, 9): their exact keys now live in each scenario's
+  `ANSWERS.md` under `setups/acme/scenarios/<tier>/`. Where a table below
+  disagrees with an `ANSWERS.md` (names, times, mechanisms), the ANSWERS file
+  wins; the tables below keep the plan's wording for history.
 - Inject grading notes are at the end.
 
 ## Base range (present in every scenario)

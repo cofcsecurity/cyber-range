@@ -20,6 +20,29 @@ locals {
   # Samba share login the workstations' activity task uses (scored account)
   smb_password = var.samba_password != "" ? var.samba_password : regex("(?m)^RANGE_SMB_PASSWORD=(.*)$", file("${path.module}/provision/range.env"))[0]
 
+  # Scenario Windows plants: setups/acme/scenarios/<scenario>/windows/<box>.ps1
+  # (box = dc, fs, ws1, ws2). Several stacked scenarios are concatenated into one
+  # per-box script, each wrapped in try/catch so one failing plant does not stop
+  # the next. gzip+base64 keeps the 16 KB user data limit; event-verify.sh warns
+  # if a box's combined source gets large (S3 fallback is not built yet).
+  # NOTE: user data only runs at instance launch - plants are baked in at build
+  # time, so changing them needs a rebuild, not a re-apply.
+  scenario_list = [
+    for s in split(" ", trimspace(var.scenario_names != "" ? var.scenario_names : var.scenario_name)) : s
+    if s != ""
+  ]
+  scen_ps1_src = {
+    for box in ["dc", "fs", "ws1", "ws2"] :
+    box => join("\n", [
+      for s in local.scenario_list :
+      "try {\n${file("${path.module}/setups/acme/scenarios/${s}/windows/${box}.ps1")}\n} catch { Write-Output \"[scenario ${s}/${box} plant failed] $_\" }"
+      if fileexists("${path.module}/setups/acme/scenarios/${s}/windows/${box}.ps1")
+    ])
+  }
+  scen_ps1 = {
+    for box, src in local.scen_ps1_src : box => src == "" ? "" : base64gzip(src)
+  }
+
   # gzip + base64 keeps the DC's user list well under the 16 KB user data limit
   windows_cfg = merge(
     { for box, host in local.members : box => base64gzip(jsonencode({

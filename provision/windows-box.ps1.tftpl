@@ -15,6 +15,24 @@ New-Item -ItemType Directory -Force C:\ProgramData\acmee | Out-Null
 # setup files can hold passwords: SYSTEM and local Administrators only
 icacls C:\ProgramData\acmee /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
 
+# Install SSM agent idempotently - download from S3 fallback if available
+Step 'ssm agent install' {
+  try {
+    $ssmMsiUrl = '${ssm_msi_url}'
+    if (-not [string]::IsNullOrEmpty($ssmMsiUrl)) {
+      $msiPath = 'C:\Windows\Temp\amazon-ssm-agent.msi'
+      Invoke-WebRequest -Uri $ssmMsiUrl -OutFile $msiPath -UseBasicParsing
+      Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i', $msiPath, '/qn', 'TERMS_CONDITIONS=1' -Wait -NoNewWindow
+      Remove-Item $msiPath -Force
+    }
+    # Ensure the service is running
+    $svc = Get-Service -Name 'AmazonSSMAgent' -ErrorAction SilentlyContinue
+    if ($svc) { Start-Service $svc; Set-Service -Name 'AmazonSSMAgent' -StartupType Automatic }
+  } catch {
+    "$(Get-Date -Format s) ssm agent install skipped: $_" | Add-Content $log
+  }
+}
+
 Step 'relax password policy' {
   secedit /export /cfg C:\sec.cfg | Out-Null
   (Get-Content C:\sec.cfg) -replace 'PasswordComplexity = 1','PasswordComplexity = 0' -replace 'MinimumPasswordLength = \d+','MinimumPasswordLength = 0' | Set-Content C:\sec.cfg
@@ -122,8 +140,48 @@ try {
 %{ endif ~}
 # The user data (this box's passwords) stays readable from the instance metadata
 # service for the life of the instance; nobody on the box needs it after setup.
-Step 'block instance metadata' {
-  New-NetFirewallRule -DisplayName 'Block instance metadata' -Direction Outbound -RemoteAddress 169.254.169.254 -Action Block | Out-Null
+# IMDS is relaxed to allow SSM agent credential refresh (outbound to 169.254.169.254:80)
+Step 'relax instance metadata firewall' {
+  # Only remove the block if it exists; this ensures SSM agent can reach IMDS
+  # for credential refresh (required every ~6 hours for Windows builds)
+  $rule = Get-NetFirewallRule -DisplayName 'Block instance metadata' -ErrorAction SilentlyContinue
+  if ($rule) { Remove-NetFirewallRule -DisplayName 'Block instance metadata' | Out-Null }
+}
+# The SSM agent's role credentials from the metadata service last about 6 hours and are
+# renewed over the same route. If anything closes that route (a firewall rule, a stuck
+# agent holding expired credentials) the lifeline dies mid-event. This task, every 10
+# minutes as SYSTEM, reopens any rule blocking 169.254.169.254, keeps the agent running,
+# and restarts it when its own log shows it lost its credentials. Log: ssm-watch.log.
+# Background: instance-profile credentials rotate through the metadata service,
+# https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html ;
+# the agent: https://docs.aws.amazon.com/systems-manager/latest/userguide/ssm-agent.html
+Step 'ssm watchdog task' {
+  $w = @'
+$lg = 'C:\ProgramData\acmee\ssm-watch.log'
+function L($m) { "$(Get-Date -Format s) $m" | Add-Content $lg }
+if ((Test-Path $lg) -and (Get-Item $lg).Length -gt 200KB) { Remove-Item $lg -Force }
+Get-NetFirewallRule -Action Block -Enabled True -ErrorAction SilentlyContinue | ForEach-Object {
+  $a = $_ | Get-NetFirewallAddressFilter
+  if ($a.RemoteAddress -contains '169.254.169.254' -or $a.RemoteAddress -contains '169.254.169.254/32') {
+    L "removing rule that blocked the metadata service: $($_.DisplayName)"; $_ | Remove-NetFirewallRule
+  }
+}
+$svc = Get-Service -Name 'AmazonSSMAgent' -ErrorAction SilentlyContinue
+if (-not $svc) { L 'AmazonSSMAgent is not installed'; exit 0 }
+if ($svc.Status -ne 'Running') { L 'agent was stopped, starting it'; Start-Service $svc; exit 0 }
+$imds = $true
+try { $t = Invoke-RestMethod -Method Put -Uri 'http://169.254.169.254/latest/api/token' -Headers @{'X-aws-ec2-metadata-token-ttl-seconds'='60'} -TimeoutSec 5 } catch { $imds = $false }
+$agentLog = 'C:\ProgramData\Amazon\SSM\Logs\amazon-ssm-agent.log'
+$bad = $false
+if (Test-Path $agentLog) {
+  $recent = Get-Content $agentLog -Tail 200 | Where-Object { $_ -match 'ExpiredToken|security token.*expired|no valid credentials|NoCredentialProviders|Unable to (load|refresh) (instance|credentials)' }
+  $bad = [bool]$recent
+}
+if (-not $imds) { L 'metadata service unreachable' }
+if ($bad) { L 'agent lost its credentials, restarting it'; Restart-Service $svc -Force }
+'@
+  Set-Content C:\ProgramData\acmee\ssm-watch.ps1 $w
+  schtasks /create /tn 'ACMEE ssm watchdog' /sc minute /mo 10 /ru SYSTEM /f /tr 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\acmee\ssm-watch.ps1' | Out-Null
 }
 %{ if role != "dc" ~}
 Step 'join domain task' {
@@ -170,6 +228,18 @@ Restart-Computer -Force
   Set-Content C:\ProgramData\acmee\join-domain.ps1 $j.Replace('ADDOMAIN', $adDomain).Replace('JOINOTP', $cfg.join_otp).Replace('RDPUSERS', ($cfg.rdp_users -join ',')).Replace('DENYUSERS', ($cfg.deny_users -join ','))
   schtasks /create /tn 'ACMEE join domain' /sc minute /mo 5 /ru SYSTEM /f /tr 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\acmee\join-domain.ps1' | Out-Null
 }
+%{ if scenario_script != "" ~}
+# Scenario plants: the selected scenario's setup script (setups/acme/scenarios/
+# <name>/windows/<box>.ps1, gzip+base64). Runs once at the end of setup as
+# SYSTEM, then deletes itself; its own log: C:\ProgramData\acmee\scenario-setup.log.
+Step 'scenario setup' {
+  $sc = New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String('${scenario_script}'))), [IO.Compression.CompressionMode]::Decompress)
+  $text = (New-Object IO.StreamReader($sc)).ReadToEnd()
+  Set-Content C:\ProgramData\acmee\scenario-setup.ps1 $text
+  powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\acmee\scenario-setup.ps1 *>> C:\ProgramData\acmee\scenario-setup.log
+  Remove-Item C:\ProgramData\acmee\scenario-setup.ps1 -Force
+}
+%{ endif ~}
 Step 'rename and restart' {
   if ($env:COMPUTERNAME -ne $ws) { Rename-Computer -NewName $ws -Force; Restart-Computer -Force }
 }

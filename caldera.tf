@@ -19,6 +19,13 @@ resource "aws_security_group" "sg_caldera" {
     cidr_blocks = ["10.0.0.0/16"]
   }
   ingress {
+    description = "Read-only trigger clock (scripts/event-start.sh): timed plants on the blue boxes read it"
+    protocol    = "tcp"
+    from_port   = 8899
+    to_port     = 8899
+    cidr_blocks = ["10.0.0.0/16"]
+  }
+  ingress {
     description = "SSH from VPC"
     protocol    = "tcp"
     from_port   = 22
@@ -45,15 +52,23 @@ resource "aws_network_interface" "caldera_nic" {
 }
 
 resource "aws_instance" "caldera" {
+  count             = var.enable_caldera_box ? 1 : 0
   ami               = data.aws_ami.scoring_ubuntu.id # stock Ubuntu 22.04 (Canonical)
   instance_type     = "t3.medium"                    # the UI build + plugins want ~4 GB
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.caldera_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   root_block_device {
     volume_size           = 30

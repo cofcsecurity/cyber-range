@@ -1,0 +1,14 @@
+# id|kind|label|default|boxes|needs   kind: plant (installed now) | hit (destructive, NEEDS a switch)
+# Switch a part off at build time with: --plants tier-4:-<id>[,-<id>]
+leaver-svc-backup|plant|svc-backup sudo account|1|web mail|
+leaver-key|plant|gearhart ed25519 key in authorized_keys|1|web mail|
+leaver-splunk-key|plant|gearhart private key in the agent user's home (Caldera move door)|1|web|ENABLE_LATERAL
+leaver-cron|plant|root cron line running the bomb helper|1|web|
+leaver-timer|plant|apt-cache-refresh.timer (second persistence path)|1|web|
+leaver-archive|plant|cron copying Legal mail to the archive mailbox|1|mail|
+leaver-grant|plant|gearhart@'%' UPDATE grant on support_cases|1|mysql|
+leaver-fs-task|plant|disabled rgearhart + hourly re-enable task|1|fs|
+leaver-bomb|hit|bomb stops/masks rangeweb and moves db.env|1|web|ENABLE_DESTRUCTIVE
+leaver-lockout|hit|IT admin password change + session kill + DenyUsers|1|web mail|ENABLE_LOCKOUT
+leaver-grant-abuse|hit|rows in support_cases set to an unrenderable status|1|mysql|ENABLE_DESTRUCTIVE
+leaver-fs-hit|hit|rgearhart stops LanmanServer|1|fs|ENABLE_DESTRUCTIVE

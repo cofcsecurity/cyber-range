@@ -1,0 +1,10 @@
+---
+id: f6a7b8c9-0d1e-2f3a-4b5c-6d7e8f901234
+name: Attack Surface
+description: >
+  Red exploits the unauthenticated Redis on mail to write an SSH key for
+  mailadmin, gets in, and locks the account out (password change + disable).
+  Blue's lesson: every extra service is a door.
+atomic_ordering:
+    - d4e5f6a7-8b9c-0d1e-2f3a-4b5c6d7e8f90 # Write SSH key through unauthenticated Redis
+    - e5f6a7b8-9c0d-1e2f-3a4b-5c6d7e8f9012 # Lock out mailadmin

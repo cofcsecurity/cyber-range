@@ -2,12 +2,15 @@
 # Choose what to build: setup (topology), scenario, and on/off options.
 # Writes .range-selection.env, which range-up.sh and provision-range.sh read.
 #
-#   range-select.sh                 menu in the terminal (toggle options by number)
-#   range-select.sh --gui           macOS dialogs (use this from a Shortcut)
+#   range-select.sh                 menu in the terminal (arrow keys; needs a real terminal)
+#   range-select.sh --gui           one page in your browser (use this from a Shortcut)
+#   range-select.sh --dialogs       plain macOS dialogs (macOS only; --gui works everywhere)
+#   range-select.sh --check ...     print the resulting choices and checks; save nothing (used by --gui)
 #   range-select.sh --preset NAME   load presets/NAME.env without asking
 #   range-select.sh --last          reuse the previous selection without asking
 #   range-select.sh --setup S --scenario C --set ENABLE_VPN=off --yes
 #   range-select.sh --grace 30      minutes after the build before scheduled attacks start
+#   range-select.sh --practice 60   practice length in minutes (shorter than the scenarios = condensed; see SCHEDULE_FIT)
 #   range-select.sh --web-vulns sqli,xss   override the scenario's web plugins (or "none")
 #   range-select.sh --list          show setups, scenarios, options, presets
 set -uo pipefail
@@ -15,25 +18,102 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SEL="$REPO/.range-selection.env"
 REG="$REPO/scripts/range-options.tsv"
+SREG="$REPO/scripts/range-settings.tsv"   # values that are not on/off
 
-MODE=tui; PRESET=""; LAST=0; YES=0; SETS=(); SETUP_ARG=""; SCEN_ARG=""; LIST=0; WEBV_ARG=""; WEB_VULNS=""; GRACE_ARG=""
+MODE=tui; CHECK=0; PRESET=""; LAST=0; YES=0; SETS=(); SETUP_ARG=""; SCEN_ARG=""; SCENS_ARG=""; LIST=0; WEBV_ARG=""; WEB_VULNS=""; GRACE_ARG=""; PRACTICE_ARG=""; VALS=(); PLANTS_ARG=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --gui) MODE=gui;; --tui) MODE=tui;; --yes|-y) YES=1;; --last) LAST=1;; --list) LIST=1;;
+    --gui) MODE=gui;; --dialogs) MODE=dialogs;; --tui) MODE=tui;; --check) CHECK=1;; --yes|-y) YES=1;; --last) LAST=1;; --list) LIST=1;;
     --preset) PRESET="$2"; shift;; --setup) SETUP_ARG="$2"; shift;; --scenario) SCEN_ARG="$2"; shift;;
+    --scenarios) SCENS_ARG="$2"; shift;;                 # mix and match: "tier-4 tier-6" or tier-4,tier-6
     --set) SETS+=("$2"); shift;;
+    --value) VALS+=("$2"); shift;;                       # a setting: --value REHIT_MIN=20
+    --plants) PLANTS_ARG+=("$2"); shift;;                # per-plant: --plants tier-4:-leaver-bomb,-leaver-fs-hit
     --web-vulns) WEBV_ARG="$2"; shift;;
     --grace) GRACE_ARG="$2"; shift;;
-    -h|--help) sed -n 2,12p "$0"; exit 0;;
+    --practice) PRACTICE_ARG="$2"; shift;;
+    -h|--help) sed -n 2,14p "$0"; exit 0;;
     *) echo "unknown option: $1" >&2; exit 2;;
   esac; shift
 done
 
-opt_rows() { grep -v '^#' "$REG" | grep -v '^$'; }
-opt_keys() { opt_rows | cut -d'|' -f1; }
-opt_field() { opt_rows | awk -F'|' -v k="$1" -v f="$2" '$1==k{print $f}'; }
+# The registries are read once into arrays, so the helpers below cost no process
+# (the menus call them dozens of times per keystroke; the old grep|awk pipelines
+# made a redraw take seconds).
+OPT_K=(); OPT_ROW=(); SET_K=(); SET_ROW=()
+while IFS= read -r _l; do case "$_l" in ''|'#'*) continue;; esac; OPT_ROW+=("$_l"); OPT_K+=("${_l%%|*}"); done < "$REG"
+if [ -f "$SREG" ]; then while IFS= read -r _l; do case "$_l" in ''|'#'*) continue;; esac; SET_ROW+=("$_l"); SET_K+=("${_l%%|*}"); done < "$SREG"; fi
+unset _l
+opt_rows() { printf '%s\n' "${OPT_ROW[@]}"; }
+opt_keys() { printf '%s\n' "${OPT_K[@]}"; }
+set_rows() { [ ${#SET_ROW[@]} -gt 0 ] && printf '%s\n' "${SET_ROW[@]}"; return 0; }
+set_keys() { [ ${#SET_K[@]} -gt 0 ] && printf '%s\n' "${SET_K[@]}"; return 0; }
+# field N (1-based) of the row whose key is $4... sets REPLY without a subshell
+_field() { # keys-array rows-array key field
+  local i n r F oldifs="$IFS"; eval "n=\${#$1[@]}"
+  for ((i=0; i<n; i++)); do
+    eval "[ \"\${$1[$i]}\" = \"\$3\" ]" || continue
+    eval "r=\"\${$2[$i]}\""; IFS='|'; F=($r); IFS="$oldifs"
+    REPLY="${F[$(($4 - 1))]:-}"; return 0
+  done
+  REPLY=""; return 0
+}
+opt_field() { _field OPT_K OPT_ROW "$1" "$2"; printf '%s\n' "$REPLY"; }
+set_field() { _field SET_K SET_ROW "$1" "$2"; printf '%s\n' "$REPLY"; }
 getv() { eval "echo \${$1:-}"; }
 norm() { case "$1" in on|1|true|yes) echo 1;; *) echo 0;; esac; }
+
+spec_words() { # a registry "allowed" spec in plain words, for prompts, hints and errors
+  case "$1" in
+    ip) echo "an IPv4 address, like 192.168.50.10";;
+    url) echo "a web address starting http:// or https://";;
+    int) echo "a whole number";;
+    int:*) echo "a whole number from ${1#int:}" | sed 's/-/ to /';;
+    file) echo "the name of a file in the runsheets folder";;
+    "") echo "any text";;
+    *) echo "one of: $1" | sed 's/,/, /g';;
+  esac
+}
+# "bad value for X" in words: the setting's label, what was given, what it takes
+bad_value() { # key value
+  echo "$(set_field "$1" 3) ($1): '$2' is not accepted; it takes $(spec_words "$(set_field "$1" 4)")"
+}
+# validate a setting value against its "allowed" spec:
+#   int | int:lo-hi | a,b,c | file | ip | url | "" (anything)
+# Values end up inside the saved selection file, which bash sources later, so ip
+# and url only admit characters that cannot break out of a quoted string.
+set_valid() { local k=$1 v=$2 spec; spec="$(set_field "$k" 4)"
+  case "$spec" in
+    "" ) return 0;;
+    ip) [ -z "$v" ] && return 0; printf '%s' "$v" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$';;
+    url) [ -z "$v" ] && return 0; printf '%s' "$v" | grep -Eq '^https?://[A-Za-z0-9._~:/?&=%@+,#-]+$';;
+    file) [ -z "$v" ] && return 0; [ -f "$REPO/setups/${RANGE_SETUP:-acme}/runsheets/$v.tsv" ] && return 0; return 1;;
+    int) case "$v" in ''|*[!0-9]*) return 1;; *) return 0;; esac;;
+    int:*) case "$v" in ''|*[!0-9]*) return 1;; esac
+           local lo="${spec#int:}"; local hi="${lo#*-}"; lo="${lo%-*}"
+           [ "$v" -ge "$lo" ] && [ "$v" -le "$hi" ];;
+    *) case ",$spec," in *",$v,"*) return 0;; *) return 1;; esac;;
+  esac
+}
+
+# A setting's value can already be configured in scripts/range.env (or
+# provision/range.env), such as the Security Onion manager address. Read it from
+# there so nobody has to type it again. First file that sets it wins.
+config_value() { # KEY -> value (empty if unset)
+  local f v
+  for f in "$REPO/scripts/range.env" "$REPO/provision/range.env"; do
+    [ -f "$f" ] || continue
+    v="$(sed -n "s/^$1=//p" "$f" | head -1 | sed -e 's/[[:space:]]*#.*$//' -e 's/^"//' -e 's/"$//')"
+    [ -n "$v" ] && { printf '%s' "$v"; return; }
+  done
+}
+fill_config_defaults() { # fill every still-empty setting from range.env
+  local k v
+  for k in $(set_keys); do
+    [ -z "$(getv "$k")" ] || continue
+    v="$(config_value "$k")"; [ -n "$v" ] && set_valid "$k" "$v" && eval "$k=\"\$v\""
+  done
+}
 
 setups() { for f in "$REPO"/setups/*/setup.env; do [ -f "$f" ] && basename "$(dirname "$f")"; done; }
 scenarios() { for f in "$REPO/setups/$1"/scenarios/*/scenario.env; do [ -f "$f" ] && basename "$(dirname "$f")"; done; }
@@ -45,32 +125,92 @@ if [ "$LIST" = 1 ]; then
     echo "  $s - $(meta "$REPO/setups/$s/setup.env" SETUP_DESC)"
     for c in $(scenarios "$s"); do echo "      $c - $(meta "$REPO/setups/$s/scenarios/$c/scenario.env" SCENARIO_DESC)"; done
   done
-  echo "Options:"; opt_rows | awk -F'|' '{printf "  %-16s default %s  %s\n",$1,$2,$4}'
+  echo "Options:"; opt_rows | awk -F'|' '{printf "  %-18s default %s  %s\n",$1,$2,$4}'
+  echo "Settings:"; set_rows | awk -F'|' '{printf "  %-18s default %-8s %s\n",$1,($2==""?"(none)":$2),$3}'
   echo "Presets:"; for p in "$REPO"/presets/*.env; do echo "  $(basename "$p" .env) - $(meta "$p" PRESET_DESC)"; done
+  echo "Runsheets:"; for r in "$REPO"/setups/*/runsheets/*.tsv; do [ -f "$r" ] && echo "  $(basename "$r" .tsv)"; done
   exit 0
 fi
 
 # defaults, then previous selection (if --last or interactive), then preset, then flags
-RANGE_SETUP=acme; RANGE_SCENARIO=baseline; GRACE_MIN=10
+RANGE_SETUP=acme; RANGE_SCENARIO=baseline; RANGE_SCENARIOS=""; GRACE_MIN=10; GRACE_TYPED=0; PRACTICE_MIN=120; PLANTS_OFF=""; CALDERA_ADVERSARIES=""
 for k in $(opt_keys); do eval "$k=$(opt_field "$k" 2)"; done
+for k in $(set_keys); do eval "$k=\"\$(set_field "$k" 2)\""; done
+fill_config_defaults
 [ -f "$SEL" ] && { [ "$LAST" = 1 ] || [ -z "$PRESET$SETUP_ARG" ]; } && . "$SEL"
 if [ -n "$PRESET" ]; then
   [ -f "$REPO/presets/$PRESET.env" ] || { echo "no such preset: $PRESET (try --list)" >&2; exit 2; }
   . "$REPO/presets/$PRESET.env"
 fi
+fill_config_defaults   # a saved selection or preset may leave a configured value empty
 [ -n "$SETUP_ARG" ] && RANGE_SETUP="$SETUP_ARG"
-[ -n "$SCEN_ARG" ] && RANGE_SCENARIO="$SCEN_ARG"
+[ -n "$SCEN_ARG" ] && { RANGE_SCENARIO="$SCEN_ARG"; RANGE_SCENARIOS="$SCEN_ARG"; }
+[ -n "$SCENS_ARG" ] && RANGE_SCENARIOS="$(echo "$SCENS_ARG" | tr ',' ' ')"
+# one scenario and a list are the same thing: a list of one keeps old builds working
+[ -z "$RANGE_SCENARIOS" ] && RANGE_SCENARIOS="$RANGE_SCENARIO"
+RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"   # the first is the "primary" for consumers that still expect one
 [ -n "$WEBV_ARG" ] && WEB_VULNS="$WEBV_ARG"
-[ -n "$GRACE_ARG" ] && GRACE_MIN="$GRACE_ARG"
+[ -n "$GRACE_ARG" ] && { GRACE_MIN="$GRACE_ARG"; GRACE_TYPED=1; }
+[ -n "$PRACTICE_ARG" ] && PRACTICE_MIN="$PRACTICE_ARG"
 for kv in ${SETS[@]+"${SETS[@]}"}; do k="${kv%%=*}"; v="${kv#*=}"; k=$(echo "$k" | tr a-z A-Z)
-  [ "$k" = GRACE ] && { GRACE_MIN="$v"; continue; }
+  [ "$k" = GRACE ] && { GRACE_MIN="$v"; GRACE_TYPED=1; continue; }
   case "$k" in ENABLE_*) ;; *) k="ENABLE_$k";; esac
+  # a red workload set on the command line wins over a saved mode: work the mode out again
+  case "$k" in ENABLE_CALDERA|ENABLE_BEACONS|ENABLE_ATTACKS) RED_MODE="";; esac
   opt_keys | grep -qx "$k" || { echo "unknown option: $k" >&2; exit 2; }; eval "$k=$(norm "$v")"; done
+for kv in ${VALS[@]+"${VALS[@]}"}; do k="${kv%%=*}"; v="${kv#*=}"
+  set_keys | grep -qx "$k" || { echo "unknown setting: $k (try --list)" >&2; exit 2; }
+  set_valid "$k" "$v" || { echo "$(bad_value "$k" "$v")" >&2; exit 2; }
+  case "$k" in HD_AUTO_*) [ -z "$(printf '%s\n' "${VALS[@]}" | grep '^GOLD_MODE=')" ] && GOLD_MODE="";; esac
+  eval "$k=\"\$v\""; done
+# per-plant switches: --plants tier-4:-id,-id  (accumulate into PLANTS_OFF as "tier-4:id tier-4:id")
+for spec in ${PLANTS_ARG[@]+"${PLANTS_ARG[@]}"}; do
+  scen="${spec%%:*}"; rest="${spec#*:}"
+  oldIFS=$IFS; IFS=','; for tok in $rest; do tok="${tok#-}"; [ -n "$tok" ] && PLANTS_OFF="$PLANTS_OFF $scen:$tok"; done; IFS=$oldIFS
+done
+PLANTS_OFF="$(echo "$PLANTS_OFF" | xargs 2>/dev/null)"
 
-# apply dependencies: scenario NEEDS switch things on, dependents switch off with their parent
+# Who runs red and gold. RED_MODE / GOLD_MODE sit over the switches that do
+# the work; an empty mode (an older selection or preset) is worked out from them.
+#   red workloads:  ENABLE_CALDERA (the server), ENABLE_BEACONS (footholds),
+#                   ENABLE_ATTACKS (the timer), RED_TIMED_HITS (runsheet hits
+#                   on the clock). Lateral spread is red behaviour.
+#   gold workloads: HD_AUTO_RECOVERY, HD_AUTO_APPLY, HD_AUTO_REPLY
+derive_modes() {
+  if [ -z "${RED_MODE:-}" ]; then
+    if [ "$(getv ENABLE_CALDERA)" != 1 ]; then RED_MODE=manual
+    elif [ "$(getv ENABLE_ATTACKS)$(getv ENABLE_BEACONS)" = 11 ]; then RED_MODE=auto; else RED_MODE=mixed; fi
+  fi
+  if [ -z "${GOLD_MODE:-}" ]; then
+    case "$(getv HD_AUTO_RECOVERY)$(getv HD_AUTO_APPLY)$(getv HD_AUTO_REPLY)" in
+      111) GOLD_MODE=auto;; 000) GOLD_MODE=manual;; *) GOLD_MODE=mixed;; esac
+  fi
+}
+apply_modes() {
+  derive_modes
+  case "$RED_MODE" in
+    auto) ENABLE_CALDERA=1; ENABLE_BEACONS=1; ENABLE_ATTACKS=1; RED_TIMED_HITS=1;;
+    mixed) ENABLE_CALDERA=1;;
+    manual) ENABLE_BEACONS=0; ENABLE_ATTACKS=0; ENABLE_LATERAL=0; RED_TIMED_HITS=0;;
+  esac
+  case "$GOLD_MODE" in
+    auto) HD_AUTO_RECOVERY=1; HD_AUTO_APPLY=1; HD_AUTO_REPLY=1;;
+    manual) HD_AUTO_RECOVERY=0; HD_AUTO_APPLY=0; HD_AUTO_REPLY=0;;
+  esac
+}
+
+# apply dependencies: the red/gold mode first, then every selected scenario's
+# NEEDS (which win), then each option's own needs
 enforce() {
-  local c needs k n
-  [ -f "$REPO/setups/$RANGE_SETUP/scenarios/$RANGE_SCENARIO/scenario.env" ] && for n in $(meta "$REPO/setups/$RANGE_SETUP/scenarios/$RANGE_SCENARIO/scenario.env" NEEDS); do eval "$n=1"; done
+  local k n c
+  apply_modes
+  for c in $RANGE_SCENARIOS; do
+    [ -f "$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env" ] && for n in $(meta "$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env" NEEDS); do eval "$n=1"; done
+  done
+  # a scenario with Windows plants cannot be built without the Windows boxes
+  for c in $RANGE_SCENARIOS; do
+    ls "$REPO/setups/$RANGE_SETUP/scenarios/$c/windows/"*.ps1 >/dev/null 2>&1 && ENABLE_WINDOWS=1
+  done
   for _ in 1 2 3; do
     for k in $(opt_keys); do
       [ "$(getv "$k")" = 1 ] || continue
@@ -81,61 +221,215 @@ enforce() {
 # turning a parent off must also turn off what needs it (when it was not forced by a scenario)
 cascade_off() { local k n; for _ in 1 2 3; do for k in $(opt_keys); do for n in $(opt_field "$k" 5); do [ "$(getv "$n")" = 0 ] && eval "$k=0"; done; done; done; }
 
-pick_tui() {
-  local i s c
-  while :; do
-    echo; echo "=== Range builder ==="
-    echo "Setup:    $RANGE_SETUP"; echo "Scenario: $RANGE_SCENARIO$([ -n "$WEB_VULNS" ] && echo "   (custom web set)")"
-    echo "Options:"
-    i=0; for k in $(opt_keys); do i=$((i+1)); printf "  %d) [%s] %s - %s\n" "$i" "$([ "$(getv "$k")" = 1 ] && echo x || echo ' ')" "$(opt_field "$k" 3)" "$(opt_field "$k" 4)"; done
-    echo "  Grace period: ${GRACE_MIN} min before scheduled attacks start   (g to change)"
-    echo "  s) change setup   c) change scenario   w) web extras   p) load preset   b) BUILD   q) quit"
-    read -r -p "> " a || exit 1
-    case "$a" in
-      [0-9]*) k=$(opt_keys | sed -n "${a}p"); [ -n "$k" ] && { if [ "$(getv "$k")" = 1 ]; then eval "$k=0"; cascade_off; else eval "$k=1"; enforce; fi; };;
-      s) echo "Setups: $(setups | tr '\n' ' ')"; read -r -p "setup: " s; [ -d "$REPO/setups/$s" ] && { RANGE_SETUP="$s"; RANGE_SCENARIO=$(scenarios "$s" | head -1); };;
-      c) echo "Scenarios: $(scenarios "$RANGE_SETUP" | tr '\n' ' ')"; read -r -p "scenario: " c; [ -f "$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env" ] && { RANGE_SCENARIO="$c"; enforce; };;
-      g) read -r -p "grace period in minutes: " GRACE_MIN;;
-      w) echo "Plugins: $(ls "$REPO/provision/web/vulns" | sed 's/\.py$//' | tr '\n' ' ')"; echo "(comma list, 'none', or empty for the scenario default)"; read -r -p "web plugins: " WEB_VULNS;;
-      p) echo "Presets: $(cd "$REPO/presets" && ls *.env | sed 's/\.env$//' | tr '\n' ' ')"; read -r -p "preset: " p; [ -f "$REPO/presets/$p.env" ] && { . "$REPO/presets/$p.env"; enforce; };;
-      b|B|"") return 0;; q|Q) exit 1;;
-    esac
+NL=$'\n'
+# one-line cost estimate for what is chosen right now (scripts/range-cost.sh; nothing saved needed)
+cost_line() {
+  RANGE_COST_ENV=1 PRACTICE_MIN="$PRACTICE_MIN" ENABLE_KALI="$(getv ENABLE_KALI)" ENABLE_SCORING="$(getv ENABLE_SCORING)" \
+    ENABLE_WINDOWS="$(getv ENABLE_WINDOWS)" ENABLE_CALDERA="$(getv ENABLE_CALDERA)" ENABLE_DESTRUCTIVE="$(getv ENABLE_DESTRUCTIVE)" \
+    "$REPO/scripts/range-cost.sh" --brief 2>/dev/null
+}
+. "$REPO/scripts/range-timing.sh"
+
+# back to the defaults (not the saved selection), keeping the chosen setup
+reset_defaults() {
+  local k
+  RANGE_SCENARIO=baseline; RANGE_SCENARIOS=""; GRACE_MIN=10; GRACE_TYPED=0; PRACTICE_MIN=120
+  PLANTS_OFF=""; CALDERA_ADVERSARIES=""; WEB_VULNS=""
+  for k in $(opt_keys); do eval "$k=$(opt_field "$k" 2)"; done
+  for k in $(set_keys); do eval "$k=\"\$(set_field "$k" 2)\""; done
+  fill_config_defaults
+}
+
+# 75 -> "1 h 15 min", 60 -> "1 h", 45 -> "45 min"
+fmt_min() { if [ "$1" -lt 60 ]; then echo "$1 min"; elif [ $(( $1 % 60 )) = 0 ]; then echo "$(( $1 / 60 )) h"; else echo "$(( $1 / 60 )) h $(( $1 % 60 )) min"; fi; }
+tempo_pct() { case "$1" in 1) echo 150;; 2) echo 125;; 3) echo 100;; 4) echo 80;; 5) echo 65;; *) echo 100;; esac; }
+
+# Read-only checks on the current choices, usable live by the menus. Sets:
+#   D_ERR (blocks a build), D_WARN, D_NOTE  - newline-separated plain sentences
+#   EFF_GRACE (the grace that will be used), REC_GRACE, LIMIT_MIN, TEMPO_PCT,
+#   CADV_UNION, N_ADV, ATTACK_IV (rotation interval preview, minutes),
+#   CONDENSED (1 when the practice is shorter than the scenarios and
+#   SCHEDULE_FIT=fit: the runsheet is squeezed and red runs one level easier)
+diagnose() {
+  D_ERR=""; D_WARN=""; D_NOTE=""; EFF_GRACE="$GRACE_MIN"; REC_GRACE=""; LIMIT_MIN=""
+  TEMPO_PCT=100; CADV_UNION=""; N_ADV=0; ATTACK_IV=""; LEVEL_AVG="?"; CONDENSED=0
+  local c se g l a n one d tsum=0 tn=0 dsum=0 attacks base levels="" factor
+  attacks="$(getv ENABLE_ATTACKS)"
+  d_add() { eval "$1=\"\${$1:+\$$1\$NL}\$2\""; }
+  case "$GRACE_MIN" in ""|*[!0-9]*) d_add D_ERR "grace period must be a whole number of minutes"; return 0;; esac
+  case "$PRACTICE_MIN" in ""|*[!0-9]*|0) d_add D_ERR "practice length must be a whole number of minutes (60 / 120 / 435 for a full day, or custom)"; return 0;; esac
+  # grace suggestion = the maximum GRACE_REC_MIN of the selection; limit = the maximum
+  # TIME_LIMIT_MIN (a stack runs as long as its longest scenario)
+  for c in $RANGE_SCENARIOS; do
+    se="$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env"; [ -f "$se" ] || continue
+    # one subshell per scenario: grace suggestion | limit | difficulty | adversaries
+    IFS='|' read -r g l d a <<SCEN_VARS
+$( . "$se"; echo "${GRACE_REC_MIN:-}|${TIME_LIMIT_MIN:-}|${DIFFICULTY:-}|${CALDERA_ADVERSARIES:-}" )
+SCEN_VARS
+    case "$g" in ''|*[!0-9]*) ;; *) { [ -z "$REC_GRACE" ] || [ "$g" -gt "$REC_GRACE" ]; } && REC_GRACE="$g";; esac
+    case "$l" in ''|*[!0-9]*) ;; *) { [ -z "$LIMIT_MIN" ] || [ "$l" -gt "$LIMIT_MIN" ]; } && LIMIT_MIN="$l";; esac
+    case "$d" in [1-5]) levels="$levels $d";; esac
+    oldIFS=$IFS; IFS=','; for one in $a; do one="${one#"${one%%[![:space:]]*}"}"; one="${one%"${one##*[![:space:]]}"}"; [ -n "$one" ] && case ",$CADV_UNION," in *",$one,"*) ;; *) CADV_UNION="${CADV_UNION:+$CADV_UNION,}$one";; esac; done; IFS=$oldIFS
+  done
+  # Condensed: the practice is shorter than the scenarios were written for. With
+  # SCHEDULE_FIT=fit every timed event still happens, closer together, so red is
+  # dropped one level (min 1) to keep the pace survivable.
+  if [ -n "$LIMIT_MIN" ] && [ "$PRACTICE_MIN" -lt "$LIMIT_MIN" ] && [ "$(getv SCHEDULE_FIT)" != cut ]; then
+    CONDENSED=1
+    factor="$(awk -v l="$LIMIT_MIN" -v p="$PRACTICE_MIN" 'BEGIN{f=l/(p*0.9); printf (f<10?"%.1f":"%.0f"), f}')"
+    # the suggested grace shrinks with the schedule (never under 5 min)
+    if [ -n "$REC_GRACE" ]; then
+      g=$(( REC_GRACE * PRACTICE_MIN / LIMIT_MIN )); [ "$g" -lt 5 ] && g=5; [ "$g" -lt "$REC_GRACE" ] && REC_GRACE="$g"
+    fi
+    d_add D_NOTE "condensed version: the scenarios are written for $(fmt_min "$LIMIT_MIN"); in $(fmt_min "$PRACTICE_MIN") their timed events happen about ${factor}x sooner$([ "${DIFFICULTY:-auto}" = auto ] && echo " and red runs one level easier") (to drop the late events instead, choose Cut short under Timing)"
+  fi
+  for d in $levels; do
+    [ "$CONDENSED" = 1 ] && [ "$d" -gt 1 ] && d=$((d-1))
+    tsum=$(( tsum + $(tempo_pct "$d") )); dsum=$(( dsum + d )); tn=$((tn+1))
+  done
+  # red tempo: difficulty 1 (easy) .. 5 (hard) -> % of the base attack interval; stacks average; DIFFICULTY overrides
+  if [ "${DIFFICULTY:-auto}" != auto ]; then TEMPO_PCT="$(tempo_pct "$DIFFICULTY")"
+  elif [ "$tn" -gt 0 ]; then TEMPO_PCT=$(( tsum / tn )); fi
+  [ "$tn" -gt 0 ] && LEVEL_AVG="$(awk -v s="$dsum" -v n="$tn" 'BEGIN{printf "%.1f", s/n}')"
+  # Grace nobody typed ("Suggested" in the menus) follows the scenarios'
+  # suggestion, and never takes more than a quarter of the practice (min 5).
+  # A typed grace is kept as typed and only checked.
+  if [ "$GRACE_TYPED" = 0 ]; then
+    g="${REC_GRACE:-10}"; [ "$g" -gt $(( PRACTICE_MIN / 4 )) ] && g=$(( PRACTICE_MIN / 4 )); [ "$g" -lt 5 ] && g=5
+    REC_GRACE="$g"
+  fi
+  if [ "$attacks" = 1 ] && [ "$GRACE_TYPED" = 0 ] && [ "$REC_GRACE" != "$GRACE_MIN" ]; then
+    EFF_GRACE="$REC_GRACE"
+  fi
+  # the practice length is the real clock: attacks that start after it never run
+  if [ "$attacks" = 1 ]; then
+    if [ "$EFF_GRACE" -gt "$PRACTICE_MIN" ]; then
+      d_add D_ERR "grace period ${EFF_GRACE} min is longer than the practice length (${PRACTICE_MIN} min): scheduled attacks would never start"
+    elif [ "$EFF_GRACE" -eq "$PRACTICE_MIN" ]; then
+      d_add D_WARN "grace period equals the practice length (${PRACTICE_MIN} min) -- no attacks will occur"
+    fi
+  fi
+  if [ "$(getv ENABLE_REHITS)" = 1 ] && [ "$(getv REHIT_MIN)" -ge "$PRACTICE_MIN" ] 2>/dev/null; then
+    d_add D_WARN "re-hit interval ($(getv REHIT_MIN) min) is not shorter than the practice length (${PRACTICE_MIN} min) -- no hit will repeat"
+  fi
+  [ "$CONDENSED" = 0 ] && [ -n "$LIMIT_MIN" ] && [ "$PRACTICE_MIN" -lt "$LIMIT_MIN" ] && d_add D_NOTE "cut short: events after $(fmt_min "$PRACTICE_MIN") are dropped (the scenarios run to $(fmt_min "$LIMIT_MIN"))"
+  [ -n "$LIMIT_MIN" ] && [ "$PRACTICE_MIN" -gt "$LIMIT_MIN" ] && d_add D_NOTE "the scenarios' timed events end by $(fmt_min "$LIMIT_MIN"); the rest of the $(fmt_min "$PRACTICE_MIN") practice has no new events"
+  if [ "$attacks" = 1 ] && [ -n "$LIMIT_MIN" ]; then
+    if [ "$EFF_GRACE" -gt "$LIMIT_MIN" ]; then
+      d_add D_ERR "grace period ${EFF_GRACE} min is longer than the selected scenarios' time limit (${LIMIT_MIN} min): scheduled attacks would never start inside the event"
+    elif [ "$EFF_GRACE" -eq "$LIMIT_MIN" ]; then
+      d_add D_WARN "grace period equals the time limit (${LIMIT_MIN} min) -- no attacks will occur during the event"
+    fi
+  fi
+  # People-only red, but a scenario only works with Caldera's footholds or timer
+  if [ "${RED_MODE:-}" = manual ]; then
+    for c in $RANGE_SCENARIOS; do
+      for n in $(meta "$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env" NEEDS); do
+        case "$n" in ENABLE_BEACONS|ENABLE_ATTACKS) d_add D_ERR "$c needs $(opt_field "$n" 3 | tr 'A-Z' 'a-z'), which Red = People only turns off. Pick Mixed for red, or drop $c.";; esac
+      done
+    done
+  fi
+  [ "$(getv ENABLE_LOCKOUT)" = 1 ] && [ "$(getv HD_AUTO_RECOVERY)" = 0 ] && d_add D_NOTE "lockouts are on and access-recovery tickets wait for a person: keep someone on Gold watching the queue"
+  # Security Onion: the manager address is needed once the grid is part of the event
+  if [ "$(getv ENABLE_SO)" = 1 ]; then
+    if [ -z "$(getv SO_MANAGER_IP)" ]; then
+      d_add D_ERR "Security Onion is on but its manager IP address is empty (type it in, or set SO_MANAGER_IP in scripts/range.env)"
+    elif [ "$(getv SO_CLIENTS)" = manual ]; then
+      d_add D_NOTE "Security Onion at $(getv SO_MANAGER_IP): the clients are left for Blue to set up (see docs/security-onion.md)"
+    elif [ "$(getv SO_MODE)" = agent ] && [ -z "$(getv SO_AGENT_URL)" ]; then
+      d_add D_ERR "Security Onion agent mode needs the Elastic Agent installer address (SOC > Downloads), or switch to syslog"
+    fi
+  fi
+  N_ADV="$(echo "$CADV_UNION" | tr ',' '\n' | grep -c '[^[:space:]]')"
+  base="$(sed -n 's/^CALDERA_ATTACK_INTERVAL_MIN=//p' "$REPO/provision/range.env" | head -1)"
+  ATTACK_IV="$(range_interval "$PRACTICE_MIN" "$EFF_GRACE" "$N_ADV" "$TEMPO_PCT" "${base:-20}")"
+  return 0
+}
+
+# the hits that can fire in this build: "scenario|id|label" lines
+hits_list() {
+  local c pf
+  for c in $RANGE_SCENARIOS; do
+    pf="$REPO/setups/$RANGE_SETUP/scenarios/$c/plants.tsv"; [ -f "$pf" ] || continue
+    grep -v '^#' "$pf" | awk -F'|' -v L="$(getv ENABLE_LOCKOUT)" -v D="$(getv ENABLE_DESTRUCTIVE)" -v off=" $PLANTS_OFF " -v sc="$c" '
+      $2=="hit"{ need=$6; on=1;
+        if(need ~ /ENABLE_LOCKOUT/ && L!=1) on=0;
+        if(need ~ /ENABLE_DESTRUCTIVE/ && D!=1) on=0;
+        if(index(off, " " sc ":" $1 " ")>0) on=0;
+        if(on) printf "%s|%s|%s\n", sc, $1, $3 }'
   done
 }
 
-pick_gui() {
-  local out s c keys labels sel list defaults k
-  s=$(osascript -e "choose from list {$(setups | sed 's/.*/"&"/' | paste -sd, -)} with title \"Cyber Range\" with prompt \"Setup\" default items {\"$RANGE_SETUP\"}") || exit 1
-  [ "$s" = false ] && exit 1; RANGE_SETUP="$s"
-  c=$(osascript -e "choose from list {$(scenarios "$s" | sed 's/.*/"&"/' | paste -sd, -)} with title \"Cyber Range\" with prompt \"Scenario on $s\" default items {\"$RANGE_SCENARIO\"}") || exit 1
-  [ "$c" = false ] && exit 1; RANGE_SCENARIO="$c"
-  list=""; defaults=""
-  for k in $(opt_keys); do l="$(opt_field "$k" 3)"; list="$list\"$l\","; [ "$(getv "$k")" = 1 ] && defaults="$defaults\"$l\","; done
-  sel=$(osascript -e "choose from list {${list%,}} with title \"Cyber Range\" with prompt \"Options (cmd-click to toggle)\" default items {${defaults%,}} with multiple selections allowed and empty selection allowed") || exit 1
-  [ "$sel" = false ] && exit 1
-  g=$(osascript -e "text returned of (display dialog \"Grace period in minutes before scheduled attacks start\" default answer \"$GRACE_MIN\" with title \"Cyber Range\")") || exit 1
-  GRACE_MIN="$g"
-  for k in $(opt_keys); do l="$(opt_field "$k" 3)"; case ", $sel, " in *", $l, "*) eval "$k=1";; *) eval "$k=0";; esac; done
-  cascade_off; enforce
-}
+# the menus (pick_tui, pick_gui, confirm_destructive)
+. "$REPO/scripts/range-ui.sh"
 
 enforce
-if [ "$YES" = 0 ] && [ -z "$PRESET" ] && [ "$LAST" = 0 ] && [ -z "$SETUP_ARG$SCEN_ARG" ] && [ ${#SETS[@]} -eq 0 ]; then
-  if [ "$MODE" = gui ]; then pick_gui; else pick_tui; fi
+if [ "$YES" = 0 ] && [ "$CHECK" = 0 ] && [ -z "$PRESET" ] && [ "$LAST" = 0 ] && [ -z "$SETUP_ARG$SCEN_ARG$SCENS_ARG" ] && [ ${#SETS[@]} -eq 0 ] && [ ${#VALS[@]} -eq 0 ] && [ ${#PLANTS_ARG[@]} -eq 0 ]; then
+  if [ "$MODE" = gui ]; then pick_web; elif [ "$MODE" = dialogs ]; then pick_gui; else pick_tui; fi
 fi
 cascade_off; enforce
 case "$GRACE_MIN" in ""|*[!0-9]*) echo "grace period must be a whole number of minutes" >&2; exit 2;; esac
+for k in $(set_keys); do set_valid "$k" "$(getv "$k")" || { echo "$(bad_value "$k" "$(getv "$k")")" >&2; exit 2; }; done
 # the selection file is sourced later by bash and zsh: allow plain names only
-case "$RANGE_SETUP$RANGE_SCENARIO" in *[!A-Za-z0-9_-]*) echo "setup and scenario names: letters, digits, - and _ only" >&2; exit 2;; esac
+case "$RANGE_SETUP$RANGE_SCENARIOS" in *[!A-Za-z0-9_\ -]*) echo "setup and scenario names: letters, digits, - and _ only" >&2; exit 2;; esac
+case "$PLANTS_OFF" in *[!A-Za-z0-9_:\ -]*) echo "plant ids: letters, digits, - _ and : only" >&2; exit 2;; esac
 case "$WEB_VULNS" in *[!a-z0-9_,]*) echo "web plugin list: names separated by commas (for example sqli,xss)" >&2; exit 2;; esac
 [ -f "$REPO/setups/$RANGE_SETUP/setup.env" ] || { echo "unknown setup: $RANGE_SETUP" >&2; exit 2; }
-[ -f "$REPO/setups/$RANGE_SETUP/scenarios/$RANGE_SCENARIO/scenario.env" ] || { echo "unknown scenario '$RANGE_SCENARIO' for $RANGE_SETUP" >&2; exit 2; }
+for c in $RANGE_SCENARIOS; do
+  [ -f "$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env" ] || { echo "unknown scenario '$c' for $RANGE_SETUP" >&2; exit 2; }
+done
+# --check: report the resulting choices and the checks, save nothing (the browser menu calls this live)
+if [ "$CHECK" = 1 ]; then
+  diagnose
+  p() { printf '%s\t%s\n' "$1" "$2"; }
+  p SETUP "$RANGE_SETUP"; p SCENARIOS "$RANGE_SCENARIOS"; p PRACTICE_MIN "$PRACTICE_MIN"
+  p COST "$(cost_line)"
+  p GRACE_MIN "$GRACE_MIN"; p GRACE_TYPED "$GRACE_TYPED"; p EFF_GRACE "$EFF_GRACE"; p REC_GRACE "$REC_GRACE"
+  p LIMIT_MIN "$LIMIT_MIN"; p TEMPO_PCT "$TEMPO_PCT"; p LEVEL_AVG "$LEVEL_AVG"; p ATTACK_IV "$ATTACK_IV"; p N_ADV "$N_ADV"; p CONDENSED "$CONDENSED"
+  p CADV "$CADV_UNION"; p PLANTS_OFF "$PLANTS_OFF"; p WEB_VULNS "$WEB_VULNS"
+  for k in $(opt_keys); do p OPT "$k=$(getv "$k")"; done
+  for k in $(set_keys); do p SET "$k=$(getv "$k")"; done
+  for c in $RANGE_SCENARIOS; do for n in $(meta "$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env" NEEDS); do p FORCED "$n=$c"; done; done
+  hits_list | while IFS= read -r line; do p HIT "$line"; done
+  [ -n "$D_ERR" ]  && printf '%s\n' "$D_ERR"  | while IFS= read -r line; do p ERR "$line"; done
+  [ -n "$D_WARN" ] && printf '%s\n' "$D_WARN" | while IFS= read -r line; do p WARN "$line"; done
+  [ -n "$D_NOTE" ] && printf '%s\n' "$D_NOTE" | while IFS= read -r line; do p NOTE "$line"; done
+  exit 0
+fi
+# timing and consistency checks (same code the menus show live)
+diagnose
+GRACE_MIN="$EFF_GRACE"
+[ -n "$D_NOTE" ] && printf '%s\n' "$D_NOTE" | sed 's/^/note: /'
+[ -n "$D_WARN" ] && printf '%s\n' "$D_WARN" | sed 's/^/warning: /'
+[ -n "$D_ERR" ] && { printf '%s\n' "$D_ERR" >&2; exit 2; }
+# always rebuilt from the selected scenarios: a saved selection must not keep a stale list
+CALDERA_ADVERSARIES="$CADV_UNION"
+# destructive builds: show the hits that can fire and make the organizer confirm BEFORE saving
+if [ "$(getv ENABLE_DESTRUCTIVE)" = 1 ]; then
+  echo; echo "DESTRUCTIVE RED is ON. Hits that can fire this build (door open -> scored service down):"
+  hits_list | awk -F'|' '{ printf "   %-10s %-20s %s\n", $1, $2, $3 }'
+  if [ "$YES" = 0 ]; then
+    confirm_destructive || { echo "aborted; nothing saved" >&2; exit 1; }
+  fi
+fi
 {
   echo "# written by scripts/range-select.sh $(date '+%F %T')"
-  echo "RANGE_SETUP=$RANGE_SETUP"; echo "RANGE_SCENARIO=$RANGE_SCENARIO"; echo "WEB_VULNS=$WEB_VULNS"; echo "GRACE_MIN=$GRACE_MIN"
+  echo "RANGE_SETUP=$RANGE_SETUP"
+  echo "RANGE_SCENARIO=$RANGE_SCENARIO"
+  echo "RANGE_SCENARIOS=\"$RANGE_SCENARIOS\""
+  echo "WEB_VULNS=$WEB_VULNS"; echo "GRACE_MIN=$GRACE_MIN"; echo "GRACE_TYPED=$GRACE_TYPED"; echo "PRACTICE_MIN=$PRACTICE_MIN"; echo "TEMPO_PCT=$TEMPO_PCT"
+  echo "PLANTS_OFF=\"$PLANTS_OFF\""
+  echo "CALDERA_ADVERSARIES=\"$CALDERA_ADVERSARIES\""
   for k in $(opt_keys); do echo "$k=$(getv "$k")"; done
+  # empty values are left out so that scripts/range.env can still supply them
+  for k in $(set_keys); do [ -n "$(getv "$k")" ] && echo "$k=\"$(getv "$k")\""; done
 } > "$SEL"
-echo "Selection: setup=$RANGE_SETUP scenario=$RANGE_SCENARIO"
+echo "Selection: setup=$RANGE_SETUP scenarios=\"$RANGE_SCENARIOS\""
 printf "  %-24s %s\n" "Grace period" "${GRACE_MIN} min"
+printf "  %-24s %s\n" "Practice length" "${PRACTICE_MIN} min"
+printf "  %-24s %s\n" "Cost" "$(cost_line | sed 's/^Estimated cost: //')"
+printf "  %-24s %s\n" "Red tempo" "${TEMPO_PCT}% of the base attack interval"
 printf "  %-24s %s\n" "Web extras" "$([ -n "$WEB_VULNS" ] && echo custom || echo "scenario default")"
+[ -n "$PLANTS_OFF" ] && printf "  %-24s %s\n" "Plants off" "$PLANTS_OFF"
 for k in $(opt_keys); do printf "  %-24s %s\n" "$(opt_field "$k" 3)" "$([ "$(getv "$k")" = 1 ] && echo on || echo off)"; done
+for k in $(set_keys); do printf "  %-24s %s\n" "$k" "$(getv "$k")"; done

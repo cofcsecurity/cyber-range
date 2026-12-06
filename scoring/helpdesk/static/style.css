@@ -40,3 +40,5 @@ button.bad{background:var(--bad)}
 .news-item h3{margin:0 0 2px}.news-item small{color:var(--muted)}
 footer{max-width:1040px;margin:40px auto;padding:0 20px;color:var(--muted);font-size:13px}
 code{background:#f2f4f7;padding:2px 6px;border-radius:5px}
+
+.notice{border:1px solid #d9a521;background:rgba(217,165,33,.12);padding:8px 11px;border-radius:8px}

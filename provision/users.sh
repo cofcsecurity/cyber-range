@@ -5,13 +5,43 @@
 # listed for this box in setups/acme/users.csv. Rows arrive in USERS_B64
 # (base64 of "box,user,password,admin,note" lines for this box).
 set -uo pipefail
-LEGACY="alovelace aturing gold sysproc fbrooks rrivest ghopper ltorvalds irhodes gold-team black-team"
+# `gold` is NOT legacy: it is the out-of-band management/recovery account (the
+# same name on every box, out of competition scope). Keep the AMI's baked gold
+# account - it carries the organizer key - and make sure it exists, is in sudo,
+# and has NOPASSWD so recover.py can chpasswd non-interactively.
+LEGACY="alovelace aturing sysproc fbrooks rrivest ghopper ltorvalds irhodes gold-team black-team"
 for u in $LEGACY; do
   id "$u" >/dev/null 2>&1 && { pkill -KILL -u "$u" 2>/dev/null; userdel -rf "$u" 2>/dev/null; echo "users: removed $u"; }
 done
 # root shares one baked password across the images; no login may work on two boxes
 passwd -l root >/dev/null 2>&1 && echo "users: root password locked"
 ADMINGRP=sudo; getent group sudo >/dev/null || ADMINGRP=wheel
+id gold >/dev/null 2>&1 || { useradd -m -s /bin/bash gold; echo "users: created gold"; }
+usermod -aG "$ADMINGRP" gold
+# gold logs in with the organizer key only: the image bakes the same gold password into every box,
+# and no login may work on two boxes. sudo is NOPASSWD, so nothing needs the password.
+passwd -l gold >/dev/null 2>&1 && echo "users: gold password locked (key only)"
+echo 'gold ALL=(root) NOPASSWD: ALL' > /etc/sudoers.d/gold
+chmod 440 /etc/sudoers.d/gold && visudo -cf /etc/sudoers.d/gold >/dev/null
+# This image's sshd_config has no Include line, so drop-ins in sshd_config.d are never read
+# and the lockout (50-range-lockout.conf) would do nothing. Include that one file only:
+# a blanket Include would also load 60-cloudimg-settings.conf (PasswordAuthentication no)
+# ahead of the main file and shut players out of password logins.
+if [ -f /etc/ssh/sshd_config ] && ! grep -qi '^Include.*50-range-lockout' /etc/ssh/sshd_config; then
+  sed -i '1i Include /etc/ssh/sshd_config.d/50-range-lockout.conf' /etc/ssh/sshd_config
+  sshd -t && { systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null; echo "users: sshd reads the lockout drop-in"; } \
+    || { sed -i '1d' /etc/ssh/sshd_config; echo "users: sshd rejected the Include; reverted" >&2; }
+fi
+# The organizer key must be on gold for recover.py's SSH path. The image does not always
+# carry it, so copy the EC2 key pair's public key from the default login user when missing.
+if [ ! -s /home/gold/.ssh/authorized_keys ]; then
+  for src in /home/ubuntu/.ssh/authorized_keys /home/ec2-user/.ssh/authorized_keys; do
+    [ -s "$src" ] || continue
+    install -d -m 700 -o gold -g gold /home/gold/.ssh
+    install -m 600 -o gold -g gold "$src" /home/gold/.ssh/authorized_keys
+    echo "users: gold got the organizer key"; break
+  done
+fi
 echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pass admin note; do
   [ -z "${user:-}" ] && continue
   id "$user" >/dev/null 2>&1 || useradd -m -s /bin/bash "$user"
@@ -20,14 +50,30 @@ echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pas
   echo "users: $user ($([ "$admin" = yes ] && echo admin || echo standard))"
 done
 if [ "${USERS_BOX:-}" = bastion ]; then
-  command -v nmap >/dev/null || { apt-get update -qq; apt-get install -y -qq nmap; }
+  # the VPC resolver is the range DNS box, which may not answer yet: retry instead of failing once
+  for _ in 1 2 3 4 5 6; do command -v nmap >/dev/null && break; apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq nmap >/dev/null 2>&1 || sleep 10; done
   rm -f /etc/ssh/sshd_config.d/10-player.conf
-  # a Match block must come last in the main file to apply to the rest correctly
-  grep -q '^Match User player' /etc/ssh/sshd_config || cat >> /etc/ssh/sshd_config <<'SSHD'
+  # Tunnels (ssh -L) are held to the role's part of the range with PermitOpen, the same split as the
+  # VPN (provision/vpn.sh): `player` is Blue, `redplayer` is Red. The Match blocks must come last in
+  # the main file; an older one is replaced.
+  BLUE_IPS="10.0.10.5:* 10.0.10.10:* 10.0.10.15:* 10.0.10.20:* 10.0.10.25:* 10.0.10.30:* 10.0.10.40:* 10.0.10.50:* 10.0.10.60:* 10.0.10.80:*"
+  sed -i '/^Match User player/,$d' /etc/ssh/sshd_config
+  sed -i '/^Match User redplayer/,$d' /etc/ssh/sshd_config
+  cat >> /etc/ssh/sshd_config <<SSHD
 
 Match User player
     PasswordAuthentication yes
     AllowTcpForwarding local
+    PermitOpen $BLUE_IPS 10.0.20.10:80 10.0.20.10:443 10.0.20.10:8080
+    GatewayPorts no
+    PermitTunnel no
+    X11Forwarding no
+    AllowAgentForwarding no
+
+Match User redplayer
+    PasswordAuthentication yes
+    AllowTcpForwarding local
+    PermitOpen $BLUE_IPS 10.0.30.10:* 10.0.30.20:* 10.0.20.10:80 10.0.20.10:443
     GatewayPorts no
     PermitTunnel no
     X11Forwarding no

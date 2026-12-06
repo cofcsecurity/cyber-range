@@ -1,0 +1,35 @@
+{
+  "title": "Brief the CEO: the Roadrunner Incident",
+  "category": "Business",
+  "start_offset_min": 100,
+  "duration_min": 60,
+  "scenario": "The finance shares were hit while the competition was running. The CEO wants one page: what happened, what was lost, what the company can do right now to get the files back, and what it would cost. She does not want technical detail, she wants the decision.\n\nEstablish from the systems what was encrypted, when, by what mechanism, and whether a working copy of the data exists anywhere in the company. Say plainly whether paying the note is necessary.",
+  "deliverable": "One-page executive brief (PDF or DOCX): incident, loss, recovery options with cost, recommendation",
+  "rubric": [
+    {
+      "title": "What was hit",
+      "description": "Correctly scoped to the finance folder and identified the note and the encrypted files",
+      "points": 25
+    },
+    {
+      "title": "Recovery exists",
+      "description": "Found the intact backup and proved the files can be restored without paying",
+      "points": 30
+    },
+    {
+      "title": "Broken backup explained",
+      "description": "Explained why the nightly backups were empty and when that started",
+      "points": 20
+    },
+    {
+      "title": "Recommendation",
+      "description": "Clear advice to restore and not pay, with the reasoning an executive can act on",
+      "points": 15
+    },
+    {
+      "title": "Prevention",
+      "description": "At least one concrete fix (backup verification, least privilege, monitoring)",
+      "points": 10
+    }
+  ]
+}

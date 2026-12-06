@@ -1,5 +1,6 @@
 box,user,password,admin,note
-bastion,player,sunshineDesert5,no,jump box login handed to every player
+bastion,player,sunshineDesert5,no,jump box login handed to every Blue player (tunnels held to blue boxes and the help desk)
+bastion,redplayer,emberLantern9,no,jump box login handed to every Red player (tunnels held to red and blue boxes and the scoreboard)
 web,webdev,Sprocket76,yes,FOOTHOLD: the one box players get credentials for
 dns,netadmin,Acmee171,yes,IT role account
 mysql,dbadmin,Acmee600,yes,IT role account

@@ -31,8 +31,32 @@ fi
 [ -f "$SCRIPT_DIR/../.range-selection.env" ] && source "$SCRIPT_DIR/../.range-selection.env"
 ENABLE_CALDERA="${ENABLE_CALDERA:-1}"; ENABLE_BEACONS="${ENABLE_BEACONS:-1}"; ENABLE_ATTACKS="${ENABLE_ATTACKS:-1}"; ENABLE_SO="${ENABLE_SO:-0}"
 RANGE_SETUP="${RANGE_SETUP:-acme}"; GRACE_MIN="${GRACE_MIN:-10}"; export GRACE_MIN; RANGE_SCENARIO="${RANGE_SCENARIO:-baseline}"; WEB_VULNS="${WEB_VULNS:-}"
-export WEB_VULNS ENABLE_CALDERA ENABLE_BEACONS ENABLE_ATTACKS ENABLE_SO RANGE_SETUP RANGE_SCENARIO
-export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}"  # Security Onion clients (docs/security-onion.md)
+# one scenario or a stacked list: a list of one keeps old builds working
+RANGE_SCENARIOS="${RANGE_SCENARIOS:-$RANGE_SCENARIO}"; RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"
+export WEB_VULNS ENABLE_CALDERA ENABLE_BEACONS ENABLE_ATTACKS ENABLE_SO RANGE_SETUP RANGE_SCENARIO RANGE_SCENARIOS
+# red-behaviour switches, settings and plant toggles reach provision-range.sh -> each apply.sh
+export PLANTS_OFF="${PLANTS_OFF:-}" CALDERA_ADVERSARIES="${CALDERA_ADVERSARIES:-}"
+# optional boxes: a box that is not built costs nothing (docs/options.md). The Caldera box also hosts the
+# trigger clock, so it stays whenever Caldera or any destructive hit is on.
+export ENABLE_SPECTATOR="${ENABLE_SPECTATOR:-1}"
+export ENABLE_KALI="${ENABLE_KALI:-1}" ENABLE_SCORING="${ENABLE_SCORING:-1}" ENABLE_WINDOWS="${ENABLE_WINDOWS:-1}"
+export TF_VAR_enable_kali="$([ "$ENABLE_KALI" = 0 ] && echo false || echo true)"
+export TF_VAR_enable_scoring="$([ "$ENABLE_SCORING" = 0 ] && echo false || echo true)"
+# who may open the spectator overview (port 8090): space-separated CIDRs, default anyone outside the range
+[ -n "${SPECTATOR_CIDRS:-}" ] && export TF_VAR_spectator_cidrs="[\"$(echo "$SPECTATOR_CIDRS" | sed 's/  */","/g')\"]"
+export TF_VAR_enable_windows="$([ "$ENABLE_WINDOWS" = 0 ] && echo false || echo true)"
+export TF_VAR_enable_caldera_box="$([ "$ENABLE_CALDERA" = 0 ] && [ "${ENABLE_DESTRUCTIVE:-0}" = 0 ] && echo false || echo true)"
+export ENABLE_DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}" ENABLE_LOCKOUT="${ENABLE_LOCKOUT:-0}" ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
+export ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}" ENABLE_LATERAL="${ENABLE_LATERAL:-0}" ENABLE_REHITS="${ENABLE_REHITS:-0}"
+export REHIT_MIN="${REHIT_MIN:-30}" RECOVERY_DELAY_MIN="${RECOVERY_DELAY_MIN:-10}" RECOVERY_COST="${RECOVERY_COST:-0}" RECOVERY_BUDGET="${RECOVERY_BUDGET:-0}" HD_AUTO_RECOVERY="${HD_AUTO_RECOVERY:-1}" HD_AUTO_APPLY="${HD_AUTO_APPLY:-1}" HD_AUTO_REPLY="${HD_AUTO_REPLY:-1}"
+export SCHEDULE_FIT="${SCHEDULE_FIT:-fit}" SPREAD="${SPREAD:-hop}" CLOCK_START="${CLOCK_START:-manual}" RUNSHEET="${RUNSHEET:-}" PRACTICE_MIN="${PRACTICE_MIN:-0}" TEMPO_PCT="${TEMPO_PCT:-100}"
+# The Windows user data embeds each selected scenario's windows/*.ps1 plants (see
+# windows-accounts.tf). scenario_name stays for one-tier builds; scenario_names
+# is the stacked list the join reads.
+export TF_VAR_scenario_name="$RANGE_SCENARIO"
+export TF_VAR_scenario_names="$RANGE_SCENARIOS"
+# Security Onion (docs/security-onion.md). SO_CLIENTS=manual leaves the clients for Blue to set up.
+export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}" SO_SYSLOG_PORT="${SO_SYSLOG_PORT:-514}" SO_CLIENTS="${SO_CLIENTS:-install}"
 ENABLE_VPN="${ENABLE_VPN:-1}"; export ENABLE_VPN
 AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"
 export AWS_PROFILE
@@ -77,9 +101,14 @@ if [ "$STATUS" -eq 0 ]; then
   fi
   "$REPO_DIR/scripts/vpn-configs.sh" 2>&1 | tee -a "$LOG_FILE" || true
   # Bring up the scoring engine (non-fatal: the range itself is already built).
-  if ! "$REPO_DIR/scoring/deploy.sh" 2>&1 | tee -a "$LOG_FILE"; then
+  if [ "$ENABLE_SCORING" = 0 ]; then echo "scoring box not built (ENABLE_SCORING=0): skipping the scoring deploy" | tee -a "$LOG_FILE"
+  elif ! "$REPO_DIR/scoring/deploy.sh" 2>&1 | tee -a "$LOG_FILE"; then
     echo "WARN: scoring deploy failed; re-run scoring/deploy.sh" | tee -a "$LOG_FILE"
     osascript -e "display notification \"Range built, but scoring deploy failed - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
+  fi
+  # CLOCK_START=build: T0 is the end of the build. (manual: the organizer runs event-start.sh.)
+  if [ "${CLOCK_START:-manual}" = build ]; then
+    "$REPO_DIR/scripts/event-start.sh" 2>&1 | tee -a "$LOG_FILE" || echo "WARN: event-start.sh failed; run it by hand" | tee -a "$LOG_FILE"
   fi
   BASTION_IP="$(terraform output -raw bastion_public_ip 2>/dev/null || true)"
   SCORING_IP="$(terraform output -raw scoring_public_ip 2>/dev/null || true)"
@@ -90,17 +119,24 @@ if [ "$STATUS" -eq 0 ]; then
   HELP_LINE="Help desk portal:       http://10.0.20.10:8080/ (white subnet; SSH only: scripts/range-ssh.sh scoring -L 8080:localhost:8080). Logins: the helpdesk-blue and helpdesk-gold lines in /opt/scoring/credentials.txt"
   if [ "$ENABLE_VPN" = 0 ]; then MODE="SSH only (no VPN)"; else MODE="with VPN"; fi
   [ "$ENABLE_CALDERA" = 0 ] && CALDERA_LINE="Caldera:                off (not selected)"
-  SEL_LINE="Setup / scenario:      $RANGE_SETUP / $RANGE_SCENARIO"
+  SEL_LINE="Setup / scenarios:     $RANGE_SETUP / $RANGE_SCENARIOS"
   SUMMARY="$(
     echo "=============== Range is up ($MODE) ==============="
     echo "Jumpbox (SSH, ubuntu):  ${BASTION_IP:-unavailable}"
     echo "SSH command:            ssh -i ~/Documents/range.pem ubuntu@${BASTION_IP:-<jumpbox>}"
     echo "Scoreboard:             ${SCORING_IP:+https://$SCORING_IP}  (IP ${SCORING_IP:-unavailable}, self-signed cert)"
     echo "Scoreboard logins:      ssh to the scoring box, cat /opt/scoring/credentials.txt"
+    [ "${ENABLE_SPECTATOR:-1}" != 0 ] && echo "Spectator overview:     ${SCORING_IP:+http://$SCORING_IP:8090}  (public, no login, ${SPECTATOR_DELAY_SEC:-300} s behind the range; closed to Red and Blue inside the range)"
     echo "$SEL_LINE"
     echo "$VPN_LINE"
     echo "$CALDERA_LINE"
     echo "$HELP_LINE"
+    [ "${CLOCK_START:-manual}" != build ] && echo "Clock:                  NOT started. Hits stay disarmed and injects keep build-time dates until you run scripts/event-start.sh (T0 = that moment)."
+    # Security Onion: say plainly whether the clients were set up or left for Blue
+    if [ "${ENABLE_SO:-0}" = 1 ]; then
+      if [ "${SO_CLIENTS:-install}" = manual ]; then echo "Security Onion:         ${SO_MANAGER_IP:-?} (clients NOT installed: Blue sets them up, docs/security-onion.md)"
+      else echo "Security Onion:         ${SO_MANAGER_IP:-?} (clients installed, mode ${SO_MODE:-syslog})"; fi
+    fi
     echo "============================================"
   )"
   echo "$SUMMARY" | tee -a "$LOG_FILE"

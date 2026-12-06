@@ -27,6 +27,8 @@ SCORING_HOST="${SCORING_HOST:-$(terraform output -raw scoring_private_ip)}"
 SCORING_EIP="$(terraform output -raw scoring_public_ip 2>/dev/null || true)"
 BASTION_USER="${BASTION_USER:-ubuntu}"
 SCORING_USER="${SCORING_USER:-ubuntu}"
+ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}"; ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
+ENABLE_SPECTATOR="${ENABLE_SPECTATOR:-1}"; SPECTATOR_DELAY_SEC="${SPECTATOR_DELAY_SEC:-300}"
 SSH_KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$SSH_KEY" ] || { echo "[scoring] SSH key not found: $SSH_KEY (set SSH_KEY)" >&2; exit 1; }
 
@@ -43,15 +45,29 @@ box true 2>/dev/null || { echo "[scoring] box unreachable after 5 min" >&2; exit
 box 'cloud-init status --wait >/dev/null 2>&1 || true; command -v docker >/dev/null' \
   || { echo "[scoring] docker is not installed on the box (cloud-init failed?)" >&2; exit 1; }
 
+# The SSH lifeline key for Help Desk access recovery: recover.py (run by a
+# timer) uses it to reach the blue boxes. Copied from the organizer key at
+# deploy time; if it is absent recover.py leaves the ticket open for Gold.
+log "provisioning the recovery key..."
+box 'sudo install -d -m 755 /etc/helpdesk'
+cat "$SSH_KEY" | box 'sudo tee /etc/helpdesk/recover.pem >/dev/null && sudo chmod 600 /etc/helpdesk/recover.pem'
+
 log "copying scoring/ to /opt/scoring..."
 box 'sudo mkdir -p /opt/scoring && sudo chown -R '"$SCORING_USER"' /opt/scoring'
 COPYFILE_DISABLE=1 tar --no-xattrs -C scoring --exclude=./.env -cf - . | box 'tar -xf - -C /opt/scoring'
+# the spectator overview's box list belongs to the setup (docs/spectator.md)
+OV_BOXES="$REPO_DIR/setups/${RANGE_SETUP:-acme}/overview-boxes.tsv"
+if [ -f "$OV_BOXES" ]; then
+  box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null' < "$OV_BOXES"
+else
+  log "no $OV_BOXES: the spectator overview shows only the jump box and the scoring box"
+fi
 
 log "configuring (secrets + cert on first run only)..."
 [ -f "$REPO_DIR/provision/range.env" ] || { echo "[scoring] missing $REPO_DIR/provision/range.env (demo creds); refusing to deploy" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$REPO_DIR/provision/range.env"
-box "RESET_DB=$RESET_DB RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+box "RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
 if [ ! -f .env ]; then
@@ -79,7 +95,8 @@ if [ ! -f credentials.txt ] || [ "$RESET_DB" = 1 ]; then
 fi
 # Help Desk (Gold team side): Flask app on :8080 that applies approved
 # password changes to the scoring DB through `docker exec` into the web container.
-sudo apt-get install -y -qq python3-flask gunicorn >/dev/null 2>&1 || sudo apt-get install -y python3-flask gunicorn
+# boto3: recover.py sends SSM recovery commands with it
+sudo apt-get install -y -qq python3-flask gunicorn python3-boto3 >/dev/null 2>&1 || sudo apt-get install -y python3-flask gunicorn python3-boto3
 id helpdesk >/dev/null 2>&1 || sudo useradd -r -m -s /usr/sbin/nologin helpdesk
 # The helpdesk user may run exactly one root-owned wrapper, with no arguments: it
 # feeds the fixed apply.py (root-owned copy) into the scoring web container.
@@ -91,7 +108,7 @@ sudo tee /usr/local/sbin/helpdesk-apply >/dev/null <<'WRAP'
 exec /usr/bin/docker exec -i scoring-web-1 python -c "$(cat /usr/local/lib/helpdesk/apply.py)"
 WRAP
 sudo chown root:root /usr/local/sbin/helpdesk-apply && sudo chmod 755 /usr/local/sbin/helpdesk-apply
-echo 'helpdesk ALL=(root) NOPASSWD: /usr/local/sbin/helpdesk-apply ""' | sudo tee /etc/sudoers.d/helpdesk >/dev/null
+printf 'helpdesk ALL=(root) NOPASSWD: /usr/local/sbin/helpdesk-apply ""\nhelpdesk ALL=(root) NOPASSWD: /usr/bin/python3 /opt/scoring/helpdesk/recover.py *\n' | sudo tee /etc/sudoers.d/helpdesk >/dev/null
 sudo chmod 440 /etc/sudoers.d/helpdesk && sudo visudo -cf /etc/sudoers.d/helpdesk >/dev/null
 sudo mkdir -p /var/lib/helpdesk && sudo chown helpdesk /var/lib/helpdesk
 if [ ! -f /etc/helpdesk.env ] || [ "$RESET_DB" = 1 ]; then
@@ -100,6 +117,14 @@ if [ ! -f /etc/helpdesk.env ] || [ "$RESET_DB" = 1 ]; then
 HELPDESK_DB=/var/lib/helpdesk/helpdesk.db
 HELPDESK_SECRET=$(openssl rand -hex 32)
 SCORING_WEB_CONTAINER=scoring-web-1
+BASTION_HOST=$BASTION_HOST
+RECOVER_KEY=/etc/helpdesk/recover.pem
+RECOVERY_DELAY_MIN=$RECOVERY_DELAY_MIN
+RECOVERY_COST=$RECOVERY_COST
+RECOVERY_BUDGET=$RECOVERY_BUDGET
+HD_AUTO_RECOVERY=$HD_AUTO_RECOVERY
+ENABLE_RECOVERY=$ENABLE_RECOVERY
+ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE
 RANGE_DOMAIN=$RANGE_DOMAIN
 RANGE_USER=$RANGE_USER
 RANGE_MAILBOX=$RANGE_MAILBOX
@@ -109,9 +134,16 @@ HD_GOLD_PASSWORD=$HG
 ENVF
   sudo chmod 640 /etc/helpdesk.env && sudo chgrp helpdesk /etc/helpdesk.env
   sudo rm -f /var/lib/helpdesk/helpdesk.db
+  sudo install -o helpdesk -g helpdesk -m 644 /dev/null /var/lib/helpdesk/helpdesk.db   # owned by the app, not by the root timer
   sed -i '/^helpdesk-/d' credentials.txt
   printf 'helpdesk-blue(user blueteam):%s\nhelpdesk-gold(user goldteam):%s\n' "$HB" "$HG" >> credentials.txt
 fi
+# The event switches can change between deploys without a --reset-db; refresh them
+# every run (whole numbers only, so plain sed is safe).
+for kv in "HD_AUTO_RECOVERY=$HD_AUTO_RECOVERY" "HD_AUTO_APPLY=$HD_AUTO_APPLY" "HD_AUTO_REPLY=$HD_AUTO_REPLY" "ENABLE_RECOVERY=$ENABLE_RECOVERY" "ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE" \
+          "RECOVERY_DELAY_MIN=$RECOVERY_DELAY_MIN" "RECOVERY_COST=$RECOVERY_COST" "RECOVERY_BUDGET=$RECOVERY_BUDGET"; do
+  sudo sed -i "/^${kv%%=*}=/d" /etc/helpdesk.env && echo "$kv" | sudo tee -a /etc/helpdesk.env >/dev/null
+done
 sudo tee /etc/systemd/system/helpdesk.service >/dev/null <<UNIT
 [Unit]
 Description=Range help desk
@@ -130,6 +162,89 @@ UNIT
 sudo systemctl daemon-reload
 sudo systemctl enable helpdesk >/dev/null 2>&1
 sudo systemctl restart helpdesk
+# Access-recovery automation (Gold automation, plan Phase 10): a timer runs
+# recover.py --due every minute and applies due access-recovery tickets through
+# the organizer lifeline. HD_AUTO_RECOVERY=0 in helpdesk.env makes recover.py
+# a no-op, falling back to Gold-manual recovery.
+sudo tee /etc/systemd/system/helpdesk-recover.service >/dev/null <<RSVC
+[Unit]
+Description=Help Desk access recovery (apply due tickets)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/helpdesk.env
+ExecStart=/usr/bin/python3 /opt/scoring/helpdesk/recover.py --due
+RSVC
+sudo tee /etc/systemd/system/helpdesk-recover.timer >/dev/null <<RTMR
+[Unit]
+Description=Run helpdesk access recovery every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target
+RTMR
+sudo systemctl daemon-reload
+sudo systemctl enable helpdesk-recover.timer >/dev/null 2>&1
+sudo systemctl restart helpdesk-recover.timer >/dev/null 2>&1
+# ---- Spectator overview (docs/spectator.md): a read-only public page on :8090 for people watching the
+# range. WHITE TEAM infrastructure, OUT OF SCOPE for Red and Blue. The collector (root) gathers data and
+# writes one JSON file; the web app (user `overview`, no shell) only reads it. The service user, its units
+# and its files say what they are, so nobody takes them for malware.
+if [ "${ENABLE_SPECTATOR:-1}" = 1 ]; then
+  id overview >/dev/null 2>&1 || sudo useradd -r -m -d /var/lib/overview -s /usr/sbin/nologin overview
+  sudo usermod -c "Range spectator overview - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview
+  sudo install -d -o overview -g overview -m 755 /var/lib/overview
+  sudo tee /opt/scoring/overview/README-OUT-OF-SCOPE.txt >/dev/null <<'NOTE'
+Range spectator overview: WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue.
+It shows people watching the range which boxes are up, who is logged in and how busy the network is, a few
+minutes late. It does not change anything on any box. Do not stop, attack or "clean up" it: it is not malware.
+If this box or its services go down, the spectators simply see that. Details: docs/spectator.md
+NOTE
+  printf 'SPECTATOR_DELAY_SEC=%s\nAWS_REGION=us-east-1\n' "${SPECTATOR_DELAY_SEC:-300}" | sudo tee /etc/overview.env >/dev/null
+  sudo tee /etc/systemd/system/overview-collector.service >/dev/null <<UNIT
+[Unit]
+Description=Range spectator overview collector (WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target docker.service
+
+[Service]
+EnvironmentFile=/etc/overview.env
+ExecStart=/usr/bin/python3 /opt/scoring/overview/collector.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  sudo tee /etc/systemd/system/overview-web.service >/dev/null <<UNIT
+[Unit]
+Description=Range spectator overview web page (WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target
+
+[Service]
+User=overview
+EnvironmentFile=/etc/overview.env
+WorkingDirectory=/opt/scoring/overview
+ExecStart=/usr/bin/gunicorn -w 2 -b 0.0.0.0:8090 app:app
+Restart=always
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  sudo systemctl daemon-reload
+  sudo systemctl enable overview-collector overview-web >/dev/null 2>&1
+  sudo systemctl restart overview-collector overview-web
+else
+  sudo systemctl disable --now overview-collector overview-web >/dev/null 2>&1 || true
+fi
 export COMPOSE_PROFILES=db
 DC="sudo -E docker compose -f docker-compose.yml --env-file .env"
 if [ "$RESET_DB" = 1 ]; then

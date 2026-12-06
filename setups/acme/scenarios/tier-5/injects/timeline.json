@@ -1,0 +1,35 @@
+{
+  "title": "Timeline of What Left the Network",
+  "category": "Technical",
+  "start_offset_min": 60,
+  "duration_min": 90,
+  "scenario": "Legal is preparing for the Cayote lawyers and wants a timeline of everything internal that left the company network in the last week: what was taken, how it left, when each transmission happened, and which system or account did it. Include anything still leaving right now.\n\nUse the DNS server logs, mail logs, web server logs and database logs. For each transmission say what data it carried and prove it from a log line.",
+  "deliverable": "Timeline report: date/time, source system, destination, data carried, evidence (log excerpt)",
+  "rubric": [
+    {
+      "title": "DNS exfil found",
+      "description": "Recognised the base32 query run to the DNS box and decoded (or described) what it carried",
+      "points": 30
+    },
+    {
+      "title": "Source identified",
+      "description": "Traced it to the cron job on mongo and the customers_export collection",
+      "points": 25
+    },
+    {
+      "title": "Web drop found",
+      "description": "Found the uploaded staging file in the web uploads directory",
+      "points": 15
+    },
+    {
+      "title": "Timeline accuracy",
+      "description": "Timestamps from the dnsmasq log line up with the cron schedule and the Caldera run",
+      "points": 20
+    },
+    {
+      "title": "Stopping it safely",
+      "description": "Recommended neutralisation that keeps mongo and DNS scored services green",
+      "points": 10
+    }
+  ]
+}

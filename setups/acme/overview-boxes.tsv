@@ -1,0 +1,18 @@
+# Boxes on the spectator overview (scoring/overview, docs/spectator.md). One line per box:
+# id|label|ip|zone|os|kind|port:name,...|snapshot path
+#   zone: edge, white, red or blue    ip "-": found by the instance's Name tag (the jump box)
+#   kind: server, pc or gateway       snapshot path: a page shown to spectators, "-" for none
+bastion|Jump box + VPN|-|edge|linux|gateway|22:ssh|-
+scoring|Scoring + help desk|10.0.20.10|white|linux|server|443:scoreboard,8080:help desk|-
+kali|Kali (red toolkit)|10.0.30.10|red|linux|pc|22:ssh|-
+caldera|Caldera + clock|10.0.30.20|red|linux|server|8888:caldera,8899:clock|-
+dns|DNS|10.0.10.5|blue|linux|server|53:dns|-
+web|Web server|10.0.10.10|blue|linux|server|80:http|/
+mysql|MySQL|10.0.10.20|blue|linux|server|3306:mysql|-
+samba|Samba|10.0.10.30|blue|linux|server|445:smb|-
+mail|Mail|10.0.10.40|blue|linux|server|25:smtp,143:imap,80:webmail|/roundcube/
+mongo|MongoDB|10.0.10.80|blue|linux|server|27017:mongo|-
+dc|Domain controller|10.0.10.60|blue|windows|server|389:ldap,3389:rdp|-
+fs|File server|10.0.10.50|blue|windows|server|445:smb,3389:rdp|-
+ws1|Workstation 1|10.0.10.15|blue|windows|pc|3389:rdp|-
+ws2|Workstation 2|10.0.10.25|blue|windows|pc|3389:rdp|-
