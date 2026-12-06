@@ -235,8 +235,8 @@ From a live build. Every service starts green.
 | ACMEE support case lookup | ![Case](docs/screenshots/acmee-case.png) |
 | ACMEE staff intranet | ![Intranet](docs/screenshots/acmee-intranet.png) |
 | ACMEE company news | ![News](docs/screenshots/acmee-news.png) |
-| Startup options | ![Menu](docs/screenshots/startup-menu.png) |
-| Startup options, toggled | ![Toggled](docs/screenshots/startup-toggled.png) |
+| Build selector, browser (`range-up.sh --select`) | ![Browser selector](docs/screenshots/startup-gui.png) |
+| Build selector, terminal (`range-up.sh --pick`) | ![Terminal selector](docs/screenshots/startup-tui.png) |
 | Help Desk home | ![Help Desk](docs/screenshots/helpdesk-home.png) |
 | Help Desk: Blue files a ticket | ![New ticket](docs/screenshots/helpdesk-new.png) |
 | Help Desk: Blue's ticket list | ![Tickets](docs/screenshots/helpdesk-tickets.png) |

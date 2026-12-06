@@ -30,6 +30,7 @@ scen_name() { # scenario -> the short teaser (SCENARIO_BLURB), else the first pa
 RED_WORK="ENABLE_BEACONS ENABLE_ATTACKS"
 GOLD_WORK="HD_AUTO_RECOVERY HD_AUTO_APPLY HD_AUTO_REPLY"
 GOLD_OPTS="ENABLE_RECOVERY ENABLE_WIN_LIFELINE"
+TIME_KEYS="SCHEDULE_FIT DIFFICULTY CLOCK_START"   # value settings that belong under Timing
 TEAM_KEYS="ENABLE_CALDERA $RED_WORK $GOLD_OPTS"
 red_mode() { echo "${RED_MODE:-auto}"; }
 gold_mode() { echo "${GOLD_MODE:-auto}"; }
@@ -166,7 +167,7 @@ ui_yesno() { # question -> 0 for y
 #     mode multi: space toggles, enter accepts; single: enter picks the row (M_IDX).
 ui_menu() { # title help mode -> 0 accepted, 1 cancelled
   local title="$1" help="$2" mode="$3" cur=0 top=0 n i vis box line tag tagw lw
-  n=${#M_LAB[@]}; M_FLASH=""
+  n=${#M_LAB[@]}; M_FLASH=""; cur="${M_START:-0}"; M_START=0; [ "$cur" -ge "$n" ] && cur=0
   while :; do
     ui_size; vis=$((ROWS - 7)); [ "$vis" -lt 4 ] && vis=4
     [ "$cur" -lt "$top" ] && top=$cur
@@ -230,7 +231,7 @@ tui_pick_preset() {
   done
   ui_menu "Start from a preset" "This replaces your current choices; you can still change everything afterwards." single || return 1
   p="${PR_LIST[$M_IDX]}"
-  reset_defaults; . "$REPO/presets/$p.env"
+  reset_defaults; . "$REPO/presets/$p.env"; LOADED_PRESET="$p"
   [ -z "$RANGE_SCENARIOS" ] && RANGE_SCENARIOS="$RANGE_SCENARIO"; RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"
   enforce; DIRTY=1; FLASH="loaded preset $p"; return 0
 }
@@ -271,10 +272,49 @@ tui_pick_setup() {
   s="${SU_LIST[$M_IDX]}"; [ "$s" = "$RANGE_SETUP" ] && return 0
   RANGE_SETUP="$s"; RANGE_SCENARIOS="$(scenarios "$s" | head -1)"; RANGE_SCENARIO="$RANGE_SCENARIOS"; PLANTS_OFF=""; enforce; DIRTY=1
 }
+# Practice and grace: pick from the usual values (same as the browser buttons), or choose Custom to type one.
+tui_pick_time() { # practice | grace
+  local kind="$1" i=0 v ans cur_i=0 half gv
+  M_LAB=(); M_TAG=(); M_COL=(); M_ON=(); TM_VAL=()
+  if [ "$kind" = practice ]; then
+    for v in "60|1 hour" "120|2 hours" "435|Full day (7 h 15 min)"; do TM_VAL+=("${v%%|*}"); M_LAB+=("${v#*|}"); M_TAG+=(""); M_COL+=(""); M_ON+=(0)
+      [ "${v%%|*}" = "$PRACTICE_MIN" ] && { cur_i=$i; M_TAG[$i]="current"; }; i=$((i + 1)); done
+    TM_VAL+=(custom); M_LAB+=("Custom: type a number of minutes"); M_TAG+=(""); M_COL+=(""); M_ON+=(0)
+    [ "$cur_i" = 0 ] && [ "$PRACTICE_MIN" != 60 ] && { cur_i=$i; M_TAG[$i]="current: $PRACTICE_MIN min"; }
+    M_START=$cur_i
+    ui_menu "Practice length" "How long the practice runs once players sit down." single || return 1
+  else
+    half=$(( PRACTICE_MIN / 2 )); gv="$GRACE_MIN"
+    TM_VAL+=(s); M_LAB+=("Suggested (${REC_GRACE:-?} min)"); M_TAG+=("follows the scenarios"); M_COL+=(""); M_ON+=(0)
+    [ "$GRACE_TYPED" = 0 ] && { cur_i=0; M_TAG[0]="current, follows the scenarios"; }
+    i=1
+    for v in 5 10 15 30; do
+      [ "$v" -lt "$half" ] || continue
+      TM_VAL+=("$v"); M_LAB+=("$v min"); M_TAG+=(""); M_COL+=(""); M_ON+=(0)
+      [ "$GRACE_TYPED" = 1 ] && [ "$v" = "$gv" ] && { cur_i=$i; M_TAG[$i]="current"; }; i=$((i + 1)); done
+    TM_VAL+=(custom); M_LAB+=("Custom: type a number of minutes"); M_TAG+=(""); M_COL+=(""); M_ON+=(0)
+    [ "$GRACE_TYPED" = 1 ] && [ "$cur_i" = 0 ] && { cur_i=$i; M_TAG[$i]="current: $gv min"; }
+    M_START=$cur_i
+    ui_menu "Grace period" "Quiet time after handover before the first attack." single || return 1
+  fi
+  ans="${TM_VAL[$M_IDX]}"
+  if [ "$ans" = custom ]; then
+    ui_ask "Minutes (like 45, 90m or 1h)" "$([ "$kind" = practice ] && echo "$PRACTICE_MIN" || echo "$GRACE_MIN")"
+    [ -z "$ASK" ] && return 0
+    v="$(parse_minutes "$ASK")"; ans="$v"
+    if [ -z "$v" ] || [ "$v" -lt 1 ]; then FLASH="not a number of minutes: $ASK"; return 0; fi
+    if [ "$kind" = practice ] && [ "$v" -lt 10 ]; then FLASH="practice must be at least 10 minutes"; return 0; fi
+    if [ "$kind" = practice ] && [ "$v" -gt 1440 ]; then FLASH="practice can be at most 1440 minutes (24 hours)"; return 0; fi
+  fi
+  if [ "$kind" = practice ]; then PRACTICE_MIN="$ans"
+  elif [ "$ans" = s ]; then GRACE_TYPED=0
+  else GRACE_MIN="$ans"; GRACE_TYPED=1; fi
+  DIRTY=1; return 0
+}
 tui_help() {
   OUT=""; NL_COUNT=0
   ui_ln "${B}Help${Z}"; ui_ln "${D}${RULE}${Z}"
-  ui_ln " up/down or j/k   move          space / enter   toggle or change the row"
+  ui_ln " up/down or j/k   move          space / enter   toggle, or open the menu for the row"
   ui_ln " left/right       cycle a setting's values"
   ui_ln " p  start from a preset          c  choose scenarios (stack several)"
   ui_ln " x  plants and hits on/off       w  web extras (the web bugs)"
@@ -296,6 +336,10 @@ tui_help() {
 #     setting under a team), opt, grace, practice, set
 tui_rows() {
   local k; R_T=(); R_K=(); R_L=(); R_RED=()
+  # the same order as the browser page: setup, preset, scenarios, timing, who plays what, what gets built, settings
+  [ "$(setups | wc -l | tr -d ' ')" -gt 1 ] && { R_T+=(setup); R_K+=(""); R_L+=("Setup"); R_RED+=(0); }
+  R_T+=(preset scen practice grace); R_K+=("" "" "" ""); R_L+=("Preset" "Scenarios" "Practice length" "Grace period"); R_RED+=(0 0 0 0)
+  for k in $TIME_KEYS; do R_T+=(tim); R_K+=("$k"); R_L+=("$(set_field "$k" 3 | sed 's/ (.*//')"); R_RED+=(0); done
   R_T+=(red); R_K+=(""); R_L+=("Red team"); R_RED+=(0)
   case "$(red_mode)" in
     mixed) for k in $RED_WORK; do R_T+=(topt); R_K+=("$k"); R_L+=("$(opt_field "$k" 3)"); R_RED+=(0); done
@@ -314,9 +358,8 @@ tui_rows() {
     in_list "$k" "$TEAM_KEYS" && continue   # shown under Who plays what
     R_T+=(opt); R_K+=("$k"); R_L+=("$(opt_field "$k" 3)"); is_red "$k" && R_RED+=(1) || R_RED+=(0)
   done
-  R_T+=(grace practice); R_K+=("" ""); R_L+=("Grace period" "Practice length"); R_RED+=(0 0)
   for k in $(set_keys); do
-    in_list "$k" "RED_MODE GOLD_MODE RED_TIMED_HITS $GOLD_WORK" && continue   # part of Who plays what
+    in_list "$k" "RED_MODE GOLD_MODE RED_TIMED_HITS $GOLD_WORK $TIME_KEYS" && continue   # shown above
     case "$k" in SO_*) [ "$(getv ENABLE_SO)" = 1 ] || continue;; esac   # only once Security Onion is on
     case "$k" in SO_AGENT_URL) [ "$(getv SO_MODE)" = agent ] || continue;; SO_SYSLOG_PORT) [ "$(getv SO_MODE)" = syslog ] || continue;; esac
     case "$k" in SO_MODE|SO_AGENT_URL|SO_SYSLOG_PORT) [ "$(getv SO_CLIENTS)" = install ] || continue;; esac
@@ -343,6 +386,7 @@ flash_changes() { # toggled-key before-snapshot -> FLASH naming what else moved
 }
 tui_row_act() { # dir (1 forward / -1 back)
   local t="${R_T[$CUR]}" k="${R_K[$CUR]}" before spec cands c idx cnt v need
+  case "$t" in setup|preset|scen|practice|grace) [ "$1" = -1 ] && return 0;; esac   # these open a menu: left does nothing
   case "$t" in
     red|gold)
       # cycle auto -> mixed -> manual; red skips People only when a scenario needs Caldera's automation
@@ -366,18 +410,12 @@ tui_row_act() { # dir (1 forward / -1 back)
       flash_changes "$k" "$before"
       [ "$(echo "$before" | tr ' ' '\n' | sed -n "s/^$k=//p")" = "$(getv "$k")" ] && FLASH="$(opt_field "$k" 3) is required by the selected scenarios"
       DIRTY=1;;
-    grace) ui_ask "Grace in minutes before the first attack, or s for the suggested ${REC_GRACE:-?} min" "$([ "$GRACE_TYPED" = 1 ] && echo "$GRACE_MIN" || echo s)"
-      case "$ASK" in
-        "") ;;
-        s|S|suggested) GRACE_TYPED=0; DIRTY=1;;
-        *) v="$(parse_minutes "$ASK")"
-           if [ -z "$v" ]; then FLASH="not a number of minutes: $ASK"
-           elif [ "$v" -ge "$PRACTICE_MIN" ]; then FLASH="grace must be shorter than the practice ($PRACTICE_MIN min), or red never starts"
-           else GRACE_MIN="$v"; GRACE_TYPED=1; DIRTY=1; fi;;
-      esac;;
-    practice) ui_ask "Practice length (60, 120, 435 = full day; also 1h, 2h, day)" "$PRACTICE_MIN"
-      if [ -n "$ASK" ]; then v="$(parse_minutes "$ASK")"; [ -n "$v" ] && [ "$v" -gt 0 ] && { PRACTICE_MIN="$v"; DIRTY=1; } || FLASH="not a number of minutes: $ASK"; fi;;
-    set)
+    setup) tui_pick_setup && tui_rows;;
+    preset) tui_pick_preset;;
+    scen) tui_pick_scenarios;;
+    grace) tui_pick_time grace;;
+    practice) tui_pick_time practice;;
+    set|tim)
       spec="$(set_field "$k" 4)"; cands=""
       case "$spec" in
         file) cands="$(ls "$REPO/setups/$RANGE_SETUP/runsheets/" 2>/dev/null | sed -n 's/\.tsv$//p' | tr '\n' '|')"; cands="|${cands%|}";;
@@ -411,33 +449,36 @@ tui_hint() { # sets HINT for the current row
     topt|opt) _field OPT_K OPT_ROW "$k" 4; d="$REPLY"
          for p in $(opt_field "$k" 5); do eval "[ \"\${$p:-0}\" = 1 ]" || { _field OPT_K OPT_ROW "$p" 3; need="${need:+$need, }$REPLY"; }; done
          HINT="$d${need:+  Needs: $need (switched on for you).}";;
+    setup) HINT="The network and company the scenarios run in. Enter to choose.";;
+    preset) HINT="A ready-made set of choices (scenarios, timing, who plays what). Enter to pick one; it replaces what you have chosen so far, and you can still change everything after.";;
+    scen) HINT="What is planted on the network and what red does to it. Enter to choose; you can stack several and they all run together. level = difficulty out of 5.";;
     grace) HINT="Quiet minutes after handover before the first attack. Suggested follows the scenarios and shrinks with a short practice: ${REC_GRACE:-?} min here.";;
     practice) if [ "${CONDENSED:-0}" = 1 ]; then HINT="Shorter than the scenarios (${LIMIT_MIN} min): condensed, every event still happens, closer together."
               else HINT="How long the practice runs. 60 / 120 / 435 (full day), or any number of minutes."; fi;;
-    set) _field SET_K SET_ROW "$k" 3; HINT="$REPLY  [$(spec_words "$(set_field "$k" 4)")]"
+    set|tim) _field SET_K SET_ROW "$k" 3; HINT="$REPLY  [$(spec_words "$(set_field "$k" 4)")]"
          d="$(set_value_help "$k" "$(getv "$k")")"; [ -n "$d" ] && HINT="$(getv "$k"): $d";;
   esac
 }
 tui_checks() { # up to 5 lines of live feedback
   local shown=0 line n
-  if [ -n "$D_ERR" ]; then while IFS= read -r line; do [ "$shown" -lt 5 ] && ui_ln " ${RED}${B}${G_ERR} ${line}${Z}" && shown=$((shown + 1)); done <<EOF
+  if [ -n "$D_ERR" ]; then while IFS= read -r line; do [ "$shown" -lt 5 ] && ui_ln " ${RED}${B}${G_ERR} ${line:0:$((W - 6))}${Z}" && shown=$((shown + 1)); done <<EOF
 $D_ERR
 EOF
   fi
   if [ "$(getv ENABLE_DESTRUCTIVE)" = 1 ] && [ "$shown" -lt 5 ]; then
-    n="${HITS_N:-0}"; ui_ln " ${RED}${G_WARN} Destructive red is ON: $n hits can fire and take services down (you will type yes to confirm)${Z}"; shown=$((shown + 1)); fi
-  if [ -n "$D_WARN" ]; then while IFS= read -r line; do [ "$shown" -lt 5 ] && ui_ln " ${YEL}${G_WARN} ${line}${Z}" && shown=$((shown + 1)); done <<EOF
+    n="${HITS_N:-0}"; ui_ln " ${RED}${G_WARN} Destructive red is ON: $n hits can take services down (you type yes to confirm)${Z}"; shown=$((shown + 1)); fi
+  if [ -n "$D_WARN" ]; then while IFS= read -r line; do [ "$shown" -lt 5 ] && ui_ln " ${YEL}${G_WARN} ${line:0:$((W - 6))}${Z}" && shown=$((shown + 1)); done <<EOF
 $D_WARN
 EOF
   fi
   if [ -z "$D_ERR" ] && [ "$shown" -lt 5 ]; then ui_ln " ${GRN}${G_OK} Ready to build${Z}"; shown=$((shown + 1)); fi
-  if [ -n "$D_NOTE" ] && [ "$shown" -lt 5 ]; then while IFS= read -r line; do [ "$shown" -lt 5 ] && ui_ln " ${D}${G_DOT} ${line}${Z}" && shown=$((shown + 1)); done <<EOF
+  if [ -n "$D_NOTE" ] && [ "$shown" -lt 5 ]; then while IFS= read -r line; do [ "$shown" -lt 5 ] && ui_ln " ${D}${G_DOT} ${line:0:$((W - 6))}${Z}" && shown=$((shown + 1)); done <<EOF
 $D_NOTE
 EOF
   fi
 }
 tui_draw() {
-  local i k v c vis w lab val box cur line last_t="" sc_names fixed tmpl att
+  local i k v c vis w lab val box cur line last_t="" sc_names fixed tmpl att h
   ui_size; w=$((W - 2)); OUT=""; NL_COUNT=0
   if [ "${DIRTY:-1}" = 1 ]; then
     diagnose; HITS_N="$(hits_list | grep -c .)"; DIRTY=0
@@ -445,23 +486,21 @@ tui_draw() {
     [ "$(getv ENABLE_ATTACKS)" = 1 ] && att="attacks about every ${ATTACK_IV} min" || att="attacks off"
     TIMING_LINE="grace ${EFF_GRACE} min ${G_DOT} practice $(friendly_min "$PRACTICE_MIN")$([ "${CONDENSED:-0}" = 1 ] && echo " (condensed)") ${G_DOT} ${att}"
   fi
-  local pad=$(( w - 29 - ${#RANGE_SETUP} )); [ "$pad" -lt 1 ] && pad=1
+  local pad=$(( W - 36 - ${#RANGE_SETUP} )); [ "$pad" -lt 1 ] && pad=1
   printf -v tmpl '%*s' "$pad" ''
-  ui_ln "${B}${CYN} CYBER RANGE${Z}${D}  build selector${Z}${tmpl}${D}setup: ${RANGE_SETUP}${Z}"
+  ui_ln "${B}${CYN} CYBER RANGE${Z}${D}  build selector${tmpl}setup: ${RANGE_SETUP}${Z}"
   ui_ln "${D}${RULE}${Z}"
-  ui_ln " ${B}Scenarios${Z}  ${SC_LINE:0:$((w - 14))}   ${D}(c)${Z}"
-  ui_ln "            ${D}level avg ${LEVEL_AVG:-?}/5 ${G_DOT} designed length ${LIMIT_MIN:-?} min ${G_DOT} red tempo ${TEMPO_PCT}%${Z}"
-  ui_ln " ${B}Timing${Z}     ${TIMING_LINE:0:$((w - 14))}"
-  ui_ln ""
-  fixed=$((6 + 6 + 5)); vis=$((ROWS - fixed - 2)); [ "$vis" -lt 5 ] && vis=5
+  fixed=$((3 + 8 + 1 + 1 + 5 + 1 + 3 + 1 + 1)); vis=$((ROWS - fixed)); [ "$vis" -lt 5 ] && vis=5
   [ "$CUR" -lt "$TOP" ] && TOP=$CUR
   [ "$CUR" -ge $((TOP + vis)) ] && TOP=$((CUR - vis + 1))
   i=$TOP
   while [ "$i" -lt "$NROWS" ] && [ "$i" -lt $((TOP + vis)) ]; do
     case "${R_T[$i]}" in
-      red|gold|topt|tset) [ "$last_t" != team ] && ui_ln " ${B}Who plays what${Z}"; last_t=team;;
+      setup|preset|scen) [ "$last_t" != pick ] && ui_ln " ${B}What to run${Z}"; last_t=pick;;
+      practice|grace|tim) [ "$last_t" != time ] && { ui_ln ""; ui_ln " ${B}Timing${Z}"; }; last_t=time;;
+      red|gold|topt|tset) [ "$last_t" != team ] && { ui_ln ""; ui_ln " ${B}Who plays what${Z}"; }; last_t=team;;
       opt) [ "$last_t" != opt ] && { ui_ln ""; ui_ln " ${B}What gets built${Z}"; }; last_t=opt;;
-      *) [ "$last_t" != set ] && { ui_ln ""; ui_ln " ${B}Timing and settings${Z}"; }; last_t=set;;
+      *) [ "$last_t" != set ] && { ui_ln ""; ui_ln " ${B}Other settings${Z}"; }; last_t=set;;
     esac
     cur="  "; [ "$i" = "$CUR" ] && cur="${CYN}${G_CUR}${Z} "
     k="${R_K[$i]}"; lab="${R_L[$i]}"
@@ -484,10 +523,15 @@ tui_draw() {
         elif [ "${R_RED[$i]}" = 1 ]; then ui_ln " ${cur}${RED}${box}${Z} ${line}"
         elif [ "$v" = 1 ]; then ui_ln " ${cur}${GRN}${box}${Z} ${B}${line}${Z}"
         else ui_ln " ${cur}${D}${box} ${line}${Z}"; fi;;
+      setup) printf -v line '%-26s' "$lab"; ui_ln " ${cur}${line} ${B}${RANGE_SETUP}${Z} ${D}${G_ARR} enter to change${Z}";;
+      preset) printf -v line '%-26s' "$lab"; ui_ln " ${cur}${line} ${B}${LOADED_PRESET:-none loaded}${Z} ${D}${G_ARR} enter to start from one${Z}";;
+      scen) printf -v line '%-26s' "$lab"; ui_ln " ${cur}${line} ${B}${SC_LINE:0:$((w - 32))}${Z}"
+        ui_ln "    ${D}$(printf '%-26s' '') level ${LEVEL_AVG:-?}/5 ${G_DOT} designed for ${LIMIT_MIN:-?} min ${G_DOT} red tempo ${TEMPO_PCT}%${Z}";;
       grace) if [ "$GRACE_TYPED" = 1 ]; then val="${GRACE_MIN} min"; else val="${EFF_GRACE} min ${D}(suggested)${Z}${B}"; fi
-        printf -v line '%-42s' "$lab"; ui_ln " ${cur}${line} ${B}${val}${Z}";;
-      practice) printf -v line '%-42s' "$lab"; ui_ln " ${cur}${line} ${B}${PRACTICE_MIN} min${Z} ${D}($(friendly_min "$PRACTICE_MIN")$([ "${CONDENSED:-0}" = 1 ] && echo ", condensed"))${Z}";;
-      set) eval "val=\${$k:-}"; [ -z "$val" ] && val="(none)"
+        [ "$(getv ENABLE_ATTACKS)" = 1 ] || val="${D}not used: scheduled attacks are off${Z}${B}"
+        printf -v line '%-26s' "$lab"; ui_ln " ${cur}${line} ${B}${val}${Z}";;
+      practice) printf -v line '%-26s' "$lab"; ui_ln " ${cur}${line} ${B}$(friendly_min "$PRACTICE_MIN")${Z}${D}$([ "${CONDENSED:-0}" = 1 ] && echo " (condensed to fit)")  ${G_ARR} enter to change${Z}";;
+      set|tim) eval "val=\${$k:-}"; [ -z "$val" ] && val="(none)"
         printf -v line '%-42s' "${lab:0:42}"; ui_ln " ${cur}${line} ${B}${val:0:16}${Z}";;
     esac
     i=$((i + 1))
@@ -495,15 +539,20 @@ tui_draw() {
   [ "$NROWS" -gt "$vis" ] && ui_ln "${D}   rows $((TOP + 1))-$((i)) of $NROWS ${G_DOT} scroll with up/down${Z}"
   ui_ln ""
   tui_checks
-  tui_hint; ui_ln "${CYN} ${HINT:0:$((w - 1))}${Z}"
+  ui_ln " ${D}Your range: ${TIMING_LINE}${Z}"
+  tui_hint
+  # the explanation can be long: wrap it over up to three lines instead of cutting it off
+  while IFS= read -r h; do ui_ln "${CYN} ${h}${Z}"; done <<EOF
+$(printf '%s' "$HINT" | fold -s -w $((w - 2)) | head -3)
+EOF
   [ -n "$FLASH" ] && { ui_ln "${YEL} ${G_ARR} ${FLASH}${Z}"; }
-  ui_ln "${D} up/down move ${G_DOT} space change ${G_DOT} p preset ${G_DOT} c scenarios ${G_DOT} x plants ${G_DOT} w web ${G_DOT} ? help ${G_DOT} ${Z}${B}b BUILD${Z}${D} ${G_DOT} q quit${Z}"
+  ui_ln "${D} up/down move ${G_DOT} enter/space change ${G_DOT} p preset ${G_DOT} c scenarios ${G_DOT} ? help ${G_DOT} ${Z}${B}b BUILD${Z}${D} ${G_DOT} q quit${Z}"
   ui_paint
 }
 pick_tui() {
   ui_enter
   # the setup comes first: the scenarios, plants and presets all belong to one
-  tui_pick_setup || { ui_leave; echo "cancelled; nothing saved" >&2; exit 1; }
+  if [ "$(setups | wc -l | tr -d ' ')" -gt 1 ]; then tui_pick_setup || { ui_leave; echo "cancelled; nothing saved" >&2; exit 1; }; fi
   CUR=0; TOP=0; DIRTY=1; FLASH=""; ROWS_SIG=""; tui_rows_if_changed
   while :; do
     tui_draw; FLASH=""

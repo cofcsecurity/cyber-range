@@ -37,9 +37,9 @@ text. How to use them: [selector.md](selector.md).
 | Recovery tickets allowed per team (0 = unlimited) | `RECOVERY_BUDGET` | `0` | a whole number |
 | Access-recovery tickets fixed automatically | `HD_AUTO_RECOVERY` | `1` | 0, 1 |
 | How far red spreads per operation | `SPREAD` | `hop` | hop, chain, hop-then-chain |
-| When T0 is set | `CLOCK_START` | `manual` | manual, build |
+| When the event clock starts (T0) | `CLOCK_START` | `manual` | manual, build |
 | Runsheet of hit/inject times (a file in setups/<setup>/runsheets/) | `RUNSHEET` | empty | a runsheet name |
-| Red tempo / difficulty (auto = from the scenarios, or 1 easy .. 5 hard) | `DIFFICULTY` | `auto` | auto, 1, 2, 3, 4, 5 |
+| How hard red pushes (auto = from the scenarios, or 1 easy .. 5 hard) | `DIFFICULTY` | `auto` | auto, 1, 2, 3, 4, 5 |
 | Who sets up the Security Onion clients | `SO_CLIENTS` | `install` | install, manual |
 | Security Onion manager IP address | `SO_MANAGER_IP` | empty | an IPv4 address |
 | How the clients send their logs | `SO_MODE` | `syslog` | syslog, agent |
@@ -47,7 +47,7 @@ text. How to use them: [selector.md](selector.md).
 | Syslog port on the manager (syslog mode) | `SO_SYSLOG_PORT` | `514` | a whole number from 1 to 65535 |
 | Scoring password updates applied automatically | `HD_AUTO_APPLY` | `1` | 0, 1 |
 | Automatic replies to questions and service issues | `HD_AUTO_REPLY` | `1` | 0, 1 |
-| Practice shorter than the scenarios | `SCHEDULE_FIT` | `fit` | fit, cut |
+| If practice is shorter than scenarios | `SCHEDULE_FIT` | `fit` | fit, cut |
 
 ### What each value means
 
@@ -79,12 +79,12 @@ text. How to use them: [selector.md](selector.md).
 - `chain`: Red keeps going, machine to machine, for as long as it finds a way in.
 - `hop-then-chain`: One machine at a time at first. After the first 3 hours red is allowed to chain.
 
-**When T0 is set** (`CLOCK_START`)
+**When the event clock starts (T0)** (`CLOCK_START`)
 
 - `manual`: You start the clock yourself (event-start.sh) when players sit down.
 - `build`: The clock starts the moment the build finishes.
 
-**Red tempo / difficulty (auto = from the scenarios, or 1 easy .. 5 hard)** (`DIFFICULTY`)
+**How hard red pushes (auto = from the scenarios, or 1 easy .. 5 hard)** (`DIFFICULTY`)
 
 - `auto`: Follow the scenarios you picked.
 - `1`: Attacks come about half as often as normal.
@@ -113,7 +113,7 @@ text. How to use them: [selector.md](selector.md).
 - `1`: Questions and service-issue tickets get a standard reply straight away.
 - `0`: They wait in the queue for a person on Gold.
 
-**Practice shorter than the scenarios** (`SCHEDULE_FIT`)
+**If practice is shorter than scenarios** (`SCHEDULE_FIT`)
 
 - `fit`: Condensed: every timed event still happens, closer together, and red runs one level easier.
 - `cut`: Events after the end of the practice are dropped.

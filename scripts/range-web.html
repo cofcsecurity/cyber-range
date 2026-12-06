@@ -118,6 +118,7 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 .choice .q{font-weight:600;margin-bottom:7px}
 .choice .why{color:var(--mute);font-size:13.5px;margin:7px 0 2px}
 .hidden{display:none!important}
+small.bad,#practiceNote.bad{color:var(--err)}
 .work{margin-top:8px;border-top:1px solid var(--line)}
 .work .tog:first-of-type{border-top:0}
 .fmsg{display:block;color:var(--red);font-size:12.5px;margin-top:4px}
@@ -137,6 +138,7 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
     </section>
     <section class="block">
       <h2><span class="n">2</span>Start from a preset <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></h2>
+      <p class="hint" id="presetHint"></p>
       <div class="grid g-presets" id="presets"></div>
     </section>
     <section class="block">
@@ -146,8 +148,8 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
     </section>
     <section class="block">
       <h2><span class="n">4</span>Timing</h2>
-      <div class="row"><span class="lab">Practice</span><div class="seg" id="practice"></div><span id="practiceCustom" class="hidden"><input type="number" id="practiceMin" min="10" max="1440" aria-label="Practice minutes"> <small>minutes</small></span></div>
-      <div class="row" id="graceRow"><span class="lab">Grace</span><div class="seg" id="grace"></div><span id="graceCustom" class="hidden"><input type="number" id="graceMin" min="1" max="240" aria-label="Grace minutes"> <small>minutes</small></span></div>
+      <div class="row"><span class="lab">Practice</span><div class="seg" id="practice"></div><span id="practiceCustom" class="hidden"><input type="number" id="practiceMin" min="10" max="1440" inputmode="numeric" aria-label="Practice minutes"> <small>minutes</small> <small id="practiceNote"></small></span></div>
+      <div class="row" id="graceRow"><span class="lab">Grace</span><div class="seg" id="grace"></div><span id="graceCustom" class="hidden"><input type="number" id="graceMin" min="1" max="240" inputmode="numeric" aria-label="Grace minutes"> <small>minutes</small> <small id="graceNote" class="bad"></small></span></div>
       <p class="hint" id="timingHint"></p>
       <p class="cond hidden" id="condensed"></p>
       <div class="panel" id="timeChoices"></div>
@@ -162,6 +164,7 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
     </section>
     <section class="block">
       <h2><span class="n">6</span>What gets built</h2>
+      <p class="hint">Switch on only what this event needs. Boxes cost money while the range is up; the red options add risk to Blue's services. A switch that something else needs is locked on and says what needs it.</p>
       <div class="panel" id="envOpts"></div>
       <div class="panel hidden" id="soPanel" style="margin-top:10px"></div>
       <h2 style="margin-top:18px">How hard red hits</h2>
@@ -205,6 +208,8 @@ let M = null;      // static facts
 let S = null;      // current state (options, scenarios, ...)
 let D = null;      // latest diagnostics
 let seq = 0, timer = null, finished = false;
+let practiceCustom = false, graceCustom = false;   // the Custom buttons: explicit, so a typed value that equals a preset stays in Custom
+let loadedPreset = "";
 const RED = ["ENABLE_ATTACKS","ENABLE_LATERAL","ENABLE_REHITS","ENABLE_DESTRUCTIVE","ENABLE_LOCKOUT","ENABLE_RECOVERY","ENABLE_WIN_LIFELINE"];
 // Who plays what. Each side has a mode (RED_MODE / GOLD_MODE) over the
 // switches below; the selector applies the same rules (apply_modes in range-select.sh).
@@ -337,6 +342,8 @@ function optHtml(o) {
 
 function render() {
   document.querySelectorAll("[data-setup]").forEach(c => { const on = c.dataset.setup === M.setup; c.classList.toggle("on", on); c.setAttribute("aria-checked", on); });
+  document.querySelectorAll("[data-preset]").forEach(c => c.classList.toggle("on", c.dataset.preset === loadedPreset));
+  $("presetHint").textContent = loadedPreset ? "Loaded " + loadedPreset + ". Everything below is now filled in from it; change anything you like." : "Optional. Loads a ready-made set of choices for everything below; you can still change any of it.";
   document.querySelectorAll("[data-sett]").forEach(l => { l.querySelector("input").checked = String(S.settings[l.dataset.sett]) !== "0"; });
   const rt = document.querySelector('[data-sett="HD_AUTO_RECOVERY"]'); if (rt) rt.classList.toggle("hidden", !S.options.ENABLE_RECOVERY);   // no desk, nothing to fix
   document.querySelectorAll("[data-scen]").forEach(c => {
@@ -376,20 +383,25 @@ function render() {
     mixed: "<b>Mixed.</b> Someone on Gold works the queue. Tick what the desk still handles.",
     manual: "<b>People only.</b> Every ticket waits for a person on Gold."}[gm] || "";
   const p = S.practice;
-  document.querySelectorAll("[data-p]").forEach(b => { const v = +b.dataset.p; b.setAttribute("aria-pressed", v ? v === p : ![60,120,435].includes(p)); });
-  const pc = ![60,120,435].includes(p); $("practiceCustom").classList.toggle("hidden", !pc); if (pc) $("practiceMin").value = p || "";
+  const pc = practiceCustom || ![60,120,435].includes(p);
+  document.querySelectorAll("[data-p]").forEach(b => { const v = +b.dataset.p; b.setAttribute("aria-pressed", v ? (!pc && v === p) : pc); });
+  $("practiceCustom").classList.toggle("hidden", !pc); if (pc && document.activeElement !== $("practiceMin")) $("practiceMin").value = p || "";
   const gOn = !!S.options.ENABLE_ATTACKS; $("graceRow").classList.toggle("hidden", !gOn);
+  $("practiceNote").textContent = "Min 10, max 1440 (24 hours).";
   // grace choices never reach half the practice: longer would leave red almost no time
   const gv = S.graceTyped ? S.grace : -1, gstd = [5,10,15,30].filter(v => v < (p || 60) / 2), gmax = Math.max(1, Math.min(240, (p || 60) - 1));
+  const gc = graceCustom || (gv > 0 && !gstd.includes(gv));
   document.querySelectorAll("[data-g]").forEach(b => {
     const v = +b.dataset.g;
     b.classList.toggle("hidden", v > 0 && !gstd.includes(v));
     if (v === -1) b.textContent = "Suggested" + (D && D.recGrace != null ? " (" + D.recGrace + " min)" : "");
-    b.setAttribute("aria-pressed", v === 0 ? (gv > 0 && !gstd.includes(gv)) : v === gv);
+    b.setAttribute("aria-pressed", v === 0 ? gc : (!gc && v === gv));
   });
-  const gc = gv > 0 && !gstd.includes(gv); $("graceCustom").classList.toggle("hidden", !gc); if (gc) $("graceMin").value = gv;
+  $("graceCustom").classList.toggle("hidden", !gc); if (gc && document.activeElement !== $("graceMin")) $("graceMin").value = gv > 0 ? gv : (S.grace || "");
   $("graceMin").max = gmax;
-  $("timingHint").textContent = gOn ? "Grace: quiet time after handover before the first attack. Suggested follows the scenarios and shrinks with a short practice (never under 5 min)." : "";
+  $("timingHint").textContent = "Practice is how long the event runs once players sit down. " + (gOn
+    ? "Grace is the quiet time after handover before the first scheduled attack; Suggested follows the scenarios and shrinks with a short practice."
+    : "Grace (quiet time before the first attack) is not used: scheduled attacks are off, so red only acts when a person fires something.");
   const cn = ((D && D.notes) || []).find(t => /^condensed version/.test(t));
   $("condensed").classList.toggle("hidden", !cn); $("condensed").textContent = cn ? "Condensed: " + cn.replace(/^condensed version: /, "").replace(/ \(to drop the late.*$/, ".") : "";
   const sf = document.querySelector('[data-choice="SCHEDULE_FIT"]'); if (sf) sf.classList.toggle("hidden", !(D && D.limit && p < D.limit));
@@ -450,7 +462,7 @@ document.addEventListener("click", e => {
   }
   if (t.dataset.cv !== undefined) { S.settings[t.closest("[data-choice]").dataset.choice] = t.dataset.cv; render(); return check(); }
   if (t.id === "theme") return;
-  if (t.dataset.preset) return check({preset:t.dataset.preset}, true);
+  if (t.dataset.preset) { loadedPreset = t.dataset.preset; practiceCustom = graceCustom = false; return check({preset:t.dataset.preset}, true); }
   if (t.dataset.scen) {
     const id = t.dataset.scen, i = S.scenarios.indexOf(id);
     if (i >= 0) { if (S.scenarios.length > 1) S.scenarios.splice(i, 1); } else S.scenarios.push(id);
@@ -458,14 +470,27 @@ document.addEventListener("click", e => {
     render(); return check();
   }
   if (t.dataset.p !== undefined) {
-    const v = +t.dataset.p; S.practice = v || (S.practice > 0 ? S.practice : 90);
-    if (!v) { $("practiceCustom").classList.remove("hidden"); $("practiceMin").value = S.practice; $("practiceMin").focus(); }
-    render(); return check();
+    const v = +t.dataset.p; practiceCustom = !v;
+    if (v) S.practice = v; else if (!(S.practice >= 10)) S.practice = 90;
+    render(); if (!v) $("practiceMin").focus(); return check();
   }
   if (t.dataset.g !== undefined) {
     const v = +t.dataset.g;
-    if (v === -1) S.graceTyped = false; else { S.graceTyped = true; S.grace = v || (S.grace || 10); }
+    graceCustom = v === 0;
+    if (v === -1) S.graceTyped = false; else { S.graceTyped = true; if (v) S.grace = v; else if (!(S.grace >= 1)) S.grace = 10; }
     render(); if (!v) $("graceMin").focus(); return check();
+  }
+});
+document.addEventListener("input", e => {   // typed times count as you type; the range is checked and said next to the box
+  const t = e.target, n = parseInt(t.value, 10);
+  if (t.id === "practiceMin") {
+    const ok = n >= 10 && n <= 1440;
+    $("practiceNote").classList.toggle("bad", !ok && t.value !== "");
+    if (ok) { S.practice = n; practiceCustom = true; check(); }
+  } else if (t.id === "graceMin") {
+    const mx = +t.max || 240, ok = n >= 1 && n <= mx;
+    $("graceNote").textContent = ok || t.value === "" ? "" : "Use 1 to " + mx + " (less than the practice).";
+    if (ok) { S.graceTyped = true; S.grace = n; graceCustom = true; check(); }
   }
 });
 document.addEventListener("change", e => {
@@ -486,8 +511,8 @@ document.addEventListener("change", e => {
     if (msg) msg.classList.add("hidden");
     S.settings[t.dataset.set] = t.value; return check();
   }
-  if (t.id === "practiceMin") { S.practice = Math.max(10, Math.min(1440, parseInt(t.value, 10) || 60)); render(); return check(); }
-  if (t.id === "graceMin") { S.graceTyped = true; S.grace = Math.max(1, Math.min(+t.max || 240, parseInt(t.value, 10) || 10)); render(); return check(); }
+  if (t.id === "practiceMin") { practiceCustom = true; S.practice = Math.max(10, Math.min(1440, parseInt(t.value, 10) || 60)); t.value = S.practice; $("practiceNote").classList.remove("bad"); render(); return check(); }
+  if (t.id === "graceMin") { graceCustom = true; S.graceTyped = true; S.grace = Math.max(1, Math.min(+t.max || 240, parseInt(t.value, 10) || 10)); t.value = S.grace; $("graceNote").textContent = ""; render(); return check(); }
 });
 $("reset").onclick = () => check({reset:true}, true);   // the registry defaults, not the saved selection
 $("cancel").onclick = async () => { try { await api("/api/cancel", {}); } catch (e) {} end("Cancelled", "Nothing was saved. You can close this tab."); };

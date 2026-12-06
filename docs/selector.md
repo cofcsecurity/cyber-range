@@ -155,7 +155,8 @@ The choice is saved to `.range-selection.env` (untracked). Presets live in
 
 ## Shortcuts
 
-`range-up-pick.sh` (dialogs), `range-up-last.sh` (repeat), `range-up-ssh.sh`
+`range-up-pick.sh` (the browser page), `range-up-tui.sh` (opens Terminal and runs the
+terminal menu), `range-up-last.sh` (repeat), `range-up-ssh.sh`
 and `range-up-vpn.sh` each go in their own "Run Shell Script" Shortcut with
 shell `/bin/zsh`, as in the README.
 
