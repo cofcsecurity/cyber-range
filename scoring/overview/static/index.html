@@ -222,6 +222,18 @@
   .toggles { display:flex; gap:6px; flex:none; }
   .tg { height:34px; padding:0 10px; border-radius:8px; border:1px solid #2f3d4e; background:var(--night2); color:#dfe7f0; cursor:pointer; font:600 13px/1 inherit; font-family:inherit; display:inline-flex; align-items:center; gap:6px; }
   .tg:hover { background:#223041; } .tg[aria-pressed="true"] { background:#dfe7f0; color:#0f1720; border-color:#dfe7f0; }
+  /* the story: one caption under the map, a pause banner, the timeline and highlights on the board */
+  #stage { display:flex; flex-direction:column; } #stage svg#map { flex:1; min-height:0; }
+  .caption { flex:none; margin:0 auto 10px; max-width:820px; text-align:center; background:var(--panel); color:var(--ink);
+             border:1px solid var(--panel-line); border-radius:8px; padding:8px 14px; font-size:14px; font-weight:600; box-shadow:0 2px 10px rgba(0,0,0,.12); }
+  .caption:empty { display:none; }
+  #pause { display:none; background:#3a2e0c; color:#ffe08a; border-bottom:2px solid #6b5412; padding:8px 20px; font-weight:700; font-size:15px; align-items:center; gap:10px; }
+  body.paused #pause { display:flex; } body.paused #track { animation-play-state:paused; }
+  .tl .dot { background:var(--line); } .tl.k-red .dot { background:var(--disc-red); } .tl.k-up .dot { background:var(--ok); } .tl.k-down .dot { background:var(--ink); } .tl.k-blue .dot { background:var(--disc-blue); }
+  .tl .when { color:var(--mute); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; margin-left:auto; }
+  .hl { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .hl div { border:1px solid var(--panel-line); border-radius:6px; padding:7px 9px; font-size:13px; }
+  .hl b { display:block; font-size:12px; color:var(--mute); font-weight:600; margin-bottom:2px; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
   .skip { position:absolute; left:8px; top:-40px; z-index:5; background:#fff; color:#0f1720; padding:6px 12px; border-radius:6px; font-weight:700; }
   .skip:focus { top:8px; }
@@ -263,9 +275,11 @@
   </div>
   <button id="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
 </header>
+<div id="pause" role="status"><svg class="i" aria-hidden="true" style="width:14px;height:14px"><use href="#i-round"/></svg><span id="pausetext">Paused by the organizers</span></div>
 <main>
   <div id="stage"><svg id="map" viewBox="0 0 1280 780" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Network map of the range. Each box is a button that opens its detail."></svg>
-    <div id="offline"><p>Lost the connection to the overview. This picture is out of date; retrying.</p></div></div>
+    <div id="offline"><p>Lost the connection to the overview. This picture is out of date; retrying.</p></div>
+    <p id="caption" class="caption"></p></div>
   <aside id="panel" aria-live="off" tabindex="-1" aria-label="Board"></aside>
   <div id="say" class="sr" aria-live="polite" aria-atomic="true"></div>
 </main>
@@ -551,6 +565,30 @@ function partial(n) {
   return n.up && !n.telemetry ? `<div class="none">This box sends no health report, so there is nothing more to show for it.</div>` : "";
 }
 
+// ---- the story (stage 4): timeline, highlights, caption and pause, worded by the server (story.py) ----
+let story = null, storyFor = null;
+async function loadStory() {
+  if (!state || state.starting || storyFor === state.ts) return;
+  try { story = await (await fetch("/api/story", {cache:"no-store"})).json(); storyFor = state.ts; render(); } catch (e) {}
+}
+function timelineSection() {
+  const t = (story && story.timeline) || [];
+  if (!t.length) return `<h2>What Red did</h2><div class="none">Nothing yet: no footholds, no outages.</div>`;
+  return `<h2>What Red did<span class="n">${t.length > 6 ? "newest 6 of " + t.length : ""}</span></h2>` +
+    t.slice(0, 6).map(e => `<div class="tr tl k-${esc(e.kind)}"><span class="dot"></span><span class="t">${esc(e.text)}</span><span class="when">${clock(e.ts).replace(/:\d\d(?= |$)/, "")}</span></div>`).join("");
+}
+function highlightsSection() {
+  const h = (story && story.highlights) || [];
+  if (!h.length) return "";
+  return `<h2>Highlights</h2><div class="hl">${h.map(x => `<div><b>${esc(x.title)}</b>${esc(x.text)}</div>`).join("")}</div>`;
+}
+function storyChrome() {
+  const p = story && story.paused_since;
+  $("caption").textContent = story && story.caption && !p ? story.caption : "";   // the banner says it while paused
+  document.body.classList.toggle("paused", !!p);
+  $("pausetext").textContent = p ? "Paused by the organizers since " + clock(p) + ". The clock has stopped and nothing is scored until it starts again." : "";
+}
+
 function board() {
   const P = presence();
   const sec = (r, label) => `<h2><span class="swatch ${r}"></span>${label}<span class="n">${P[r].length}</span></h2>` +
@@ -559,7 +597,7 @@ function board() {
   const s = state.services;
   const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">No scored services yet</div>`;
   return sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
-    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + trafficSection(null) + LEGEND +
+    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + highlightsSection() + trafficSection(null) + LEGEND +
     `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
 }
 
@@ -646,6 +684,8 @@ function header() {
   if (state.delay) { d.className = "badge delay"; d.textContent = Math.floor(state.delay / 60) + ":" + String(state.delay % 60).padStart(2, "0") + " behind"; }
   else { d.className = "badge live"; d.textContent = "Live, for testing"; }
   let sub = "Picture from " + clock(state.ts) + (state.delay ? ", held back so no team can use it" : "");
+  const ps = story && story.paused_since;
+  if (ps) { d.className = "badge delay"; d.textContent = "Paused"; sub = "Clock stopped at " + clock(ps) + " while the organizers pause the event"; }
   if (state.telemetry_age > 240) sub = "Box health is " + Math.round(state.telemetry_age / 60) + " minutes old. " + sub;
   $("sub").textContent = sub;
   const up = state.nodes.filter(n => n.up).length;
@@ -678,7 +718,7 @@ function render() {
   $("cards").innerHTML = ""; state.nodes.forEach(card);
   if (fid) { const c = $("cards").querySelector(`[data-id="${CSS.escape(fid)}"]`); if (c) c.focus({preventScroll:true}); }
   flows(state.edges);
-  header(); panel(); ticker();
+  header(); panel(); ticker(); storyChrome();
 }
 
 // ---- navigation: the hash is the selection, so Back, links and edits all work ----
@@ -750,7 +790,7 @@ async function tick() {
     const body = await (await fetch("/api/state", {cache:"no-store"})).text();
     document.body.classList.remove("offline");
     if (body === lastBody) return;          // nothing new: no redraw
-    lastBody = body; state = JSON.parse(body); serverDefault(); render();
+    lastBody = body; state = JSON.parse(body); serverDefault(); render(); loadStory();
   }
   catch (e) { document.body.classList.add("offline"); $("delay").className = "badge stale"; $("delay").textContent = "Offline"; $("sub").textContent = "Lost the connection to the overview, retrying"; }
 }

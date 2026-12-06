@@ -7,7 +7,7 @@ import json, os, re, sys
 from flask import Flask, Response, abort, request, send_from_directory
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import feed, spoilers  # noqa: E402
+import feed, spoilers, story  # noqa: E402
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,6 +67,26 @@ def feed_api():
         sm = [sm[int(i * step)] for i in range(MAX_SAMPLES - 1)] + [sm[-1]]
     body = spoilers.load().scrub({"upto": upto, "delay": s.get("delay"), "events": ev, "samples": sm})
     return Response(json.dumps(body), mimetype="application/json")
+
+
+_story = {"key": None, "body": None}
+
+
+@app.route("/api/story")
+def story_api():
+    """Timeline, highlights, caption and pause, in plain words, up to the delayed picture (story.py)."""
+    s = delayed()
+    upto = s.get("ts") if s and not s.get("starting") else None
+    if not upto:
+        return Response(json.dumps({"upto": None, "timeline": [], "highlights": [], "caption": "", "paused_since": None}), mimetype="application/json")
+    key = (upto, os.path.getmtime(os.path.join(DATA, "state.json")))
+    if _story["key"] != key:            # one build per delayed picture, however many people are watching
+        since = upto - feed.KEEP_SEC
+        ev = feed.read(os.path.join(DATA, "feed.jsonl"), upto, since)
+        sm = feed.read(os.path.join(DATA, "samples.jsonl"), upto, since, limit=20000)
+        body = dict(story.build(ev, sm, s.get("nodes"), upto), upto=upto)
+        _story.update(key=key, body=json.dumps(spoilers.load().scrub(body)))
+    return Response(_story["body"], mimetype="application/json")
 
 
 @app.route("/api/snapshot/<name>/<int:ts>")
