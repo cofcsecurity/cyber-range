@@ -121,7 +121,8 @@
   .tv { position:relative; border-radius:6px; overflow:hidden; border:1px solid #333; }
   .tv canvas { width:100%; height:220px; display:block; image-rendering:pixelated; }
   .tv span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 22px/1 -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing:3px; color:#fff; text-shadow:0 0 6px #000, 0 0 2px #000; }
-  iframe.snap { width:100%; height:320px; border:1px solid var(--panel-line); border-radius:6px; background:#fff; }
+  img.snap { width:100%; height:auto; display:block; border:1px solid var(--panel-line); border-radius:6px; background:#fff; pointer-events:none; user-select:none; }
+  .cap { color:var(--mute); font-size:12px; margin-top:4px; }
   .back { border:0; background:none; color:var(--blue); cursor:pointer; font:inherit; font-size:13px; padding:2px 0; margin-bottom:8px; display:inline-flex; align-items:center; gap:4px; }
   .legend { margin:6px 0 0; padding:0; list-style:none; font-size:13px; color:var(--mute); }
   .legend li { display:flex; gap:8px; align-items:center; padding:3px 0; }
@@ -563,7 +564,7 @@ function board() {
 }
 
 function detail(n) {
-  const bad = failing(n), red = owned(n), st = state.snaps && state.snaps[n.id];
+  const bad = failing(n), red = owned(n), st = state.snaps && state.snaps[n.id], why = state.snap_why && state.snap_why[n.id];
   const since = !n.up && downSince(n);
   let alerts = "";
   if (!n.up) alerts += `<div class="alert down">Down${since ? " for " + ago(since) + ", since " + clock(since) : ""}. No answer from the box.</div>`;
@@ -573,7 +574,8 @@ function detail(n) {
   const conns = Object.entries(n.conns).map(([k, c]) => { const o = state.nodes.find(x => x.id === k); return `<tr><td>${esc(o ? o.label : k)}</td><td>${c} connection${c > 1 ? "s" : ""}</td></tr>`; }).join("");
   const dead = !n.up || n.svcs.some(s => !svcUp(n, s) && /http|web/.test(s.name + svcName(n, s)));
   const snap = dead && (st || /http|web/.test(n.svcs.map(s => s.name).join())) ? `<h3>What its site looks like</h3><div class="tv"><canvas id="tv" width="320" height="200"></canvas><span>NO SIGNAL</span></div>`
-             : st ? `<h3>What its site looks like<span class="n">${clock(st)}</span></h3><iframe class="snap" sandbox="" title="Snapshot of ${esc(n.label)}" src="/api/snapshot/${esc(n.id)}/${st}"></iframe>` : "";
+             : st ? `<h3>What its site looks like<span class="n">${clock(st)}</span></h3><img class="snap" draggable="false" alt="Picture of the ${esc(n.label)} page at ${clock(st)}" src="/api/snapshot/${esc(n.id)}/${st}"><div class="cap">A still picture taken by the organizers, as late as the rest of the page. Nothing on it can be clicked.</div>`
+             : why ? `<h3>What its site looks like</h3><div class="none">No picture: ${esc(why)}.</div>` : "";
   const health = n.telemetry && n.up ? `<h3>Health</h3><table><tr><td>Load</td><td>${n.load ?? "–"}${n.os === "windows" && n.load != null ? " %" : ""}</td></tr><tr><td>Memory used</td><td>${n.mem ?? "–"}${n.mem != null ? " %" : ""}</td></tr><tr><td>Uptime</td><td>${fmtUp(n.uptime)}</td></tr><tr><td>Network in / out</td><td>${fmtRate(n.rate.rx)} / ${fmtRate(n.rate.tx)}</td></tr>${+n.failed ? `<tr><td>Failed system services</td><td>${n.failed}</td></tr>` : ""}</table>`
              : n.up ? `<h3>Health</h3><div class="none">This box reports no health data.</div>` : "";
   return `<button class="back" id="back" type="button">${icon("back")}Everyone on the range</button>
@@ -596,7 +598,7 @@ function noise(c) {
 function panel() {
   const n = selected && state.nodes.find(x => x.id === selected);
   const html = n ? detail(n) : board();
-  if (html === panelKey) return;          // unchanged: keep the snapshot loaded and the focus where it is
+  if (html === panelKey) return;          // unchanged: keep the picture loaded and the focus where it is
   panelKey = html;
   const a = $("panel"); a.innerHTML = html;
   if ($("tv")) noise($("tv"));

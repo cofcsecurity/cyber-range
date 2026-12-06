@@ -47,8 +47,11 @@ scoring box).
   end is on Red's network).
 - **Box detail**: click a box (or open `/#web`) for its services, who is on it, its health
   (load, memory, uptime, network in and out, failed services), what it is talking to, and
-  for the web and mail boxes a **snapshot of the real page** with scripts removed and forms
-  disabled. Escape or the browser's Back button returns to the board.
+  for the web and mail boxes a **still picture of the real page**: a PNG, nothing to click. Escape or
+  the browser's Back button returns to the board. When a box has no picture, its detail says why (the
+  page did not answer, the organizers do not show it, or the scoring box has no renderer).
+
+  ![A box's picture](screenshots/overview-picture.png)
 - **The ticker**: a stock-market style tape along the bottom. Each scored service runs past
   like a quote (`WEB DOWN`, `DNS UP`), then the score and recent events. The newest event
   pops into the **Latest** slot on the left as it happens: a box or service going down or
@@ -155,8 +158,12 @@ The page is public, so it is built so that watching it gives neither team an edg
   `spectator-never-show.txt`, the range passwords and the web flaws planted in this build. The collector
   applies it when writing and the web app again when serving. See [the plan](spectator-plan.md), stage 1.
 - **It holds nothing worth stealing.** No passwords, no plant details, no flags, no player
-  home addresses. Site snapshots carry no scripts, their forms post nowhere, and they are
-  shown in a sandboxed frame.
+  home addresses. Spectators get **pictures** of the sites, never the sites: the collector fetches a
+  page once (as the scoring engine would), strips it, inlines its CSS and images, and renders that local
+  copy to a PNG on the scoring box (`picture.py`, using `wkhtmltoimage`, installed by `scoring/deploy.sh`).
+  The renderer's network points at a closed port, and the copy carries a policy that allows no scripts
+  and no loads. Only the PNG is kept. The page shows it as a plain image; it has no frames, no links to
+  a box and no forms.
 - **It cannot be used to reach the range.** The web app only reads files the collector
   writes. It takes no input beyond a box name and a snapshot time that must match the
   current picture.
