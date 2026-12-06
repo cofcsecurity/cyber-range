@@ -30,6 +30,27 @@ resource "aws_network_acl" "white_subnet_acl" {
   vpc_id     = aws_vpc.range.id
   subnet_ids = [aws_subnet.white_subnet.id]
 
+  # The spectator overview is for spectators: nothing inside the range (blue, red, the jump box, VPN users)
+  # may open it, and neither may anything coming out through the NAT gateway. Everything else on this
+  # subnet is untouched.
+  ingress {
+    action     = "deny"
+    cidr_block = "10.0.0.0/16"
+    from_port  = 8090
+    to_port    = 8090
+    protocol   = "tcp"
+    rule_no    = 90
+  }
+
+  ingress {
+    action     = "deny"
+    cidr_block = "${aws_eip.bastion_nat_gateway.public_ip}/32"
+    from_port  = 8090
+    to_port    = 8090
+    protocol   = "tcp"
+    rule_no    = 91
+  }
+
   ingress {
     action     = "allow"
     cidr_block = "0.0.0.0/0"

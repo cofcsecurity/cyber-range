@@ -15,6 +15,13 @@ cd "$REPO_DIR"
 export AWS_PAGER=""
 # run by hand: use the saved build choice, so the scenario's web plugins and options stay as built
 if [ -z "${RANGE_SCENARIO:-}" ] && [ -f .range-selection.env ]; then set -a; . ./.range-selection.env; set +a; fi
+# one scenario or a stacked list are the same thing here: a list of one keeps old builds working
+RANGE_SCENARIOS="${RANGE_SCENARIOS:-${RANGE_SCENARIO:-baseline}}"
+RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"
+# plant toggles and red-behaviour switches reach each scenario's apply.sh through the environment
+export RANGE_SETUP RANGE_SCENARIO RANGE_SCENARIOS PLANTS_OFF
+export ENABLE_DESTRUCTIVE ENABLE_LOCKOUT ENABLE_RECOVERY ENABLE_WIN_LIFELINE ENABLE_LATERAL ENABLE_REHITS
+export REHIT_MIN RECOVERY_DELAY_MIN RECOVERY_COST RECOVERY_BUDGET HD_AUTO_RECOVERY SPREAD CLOCK_START RUNSHEET PRACTICE_MIN TEMPO_PCT
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }
@@ -25,10 +32,29 @@ box() { local ip=$1 user=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROX
 # direct (not via the bastion) when the target is the bastion itself
 boxin() { local ip=$1 user=$2; shift 2; ssh "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$user@$ip" "$@"; }
 
-# web plugins: --web-vulns override from the selection, else the scenario default
-SCEN_FILE="setups/${RANGE_SETUP:-acme}/scenarios/${RANGE_SCENARIO:-baseline}/scenario.env"
-if [ -n "${WEB_VULNS:-}" ]; then WEBV="$WEB_VULNS"; elif [ -f "$SCEN_FILE" ]; then WEBV="$(. "$SCEN_FILE"; echo "${WEB_VULNS:-}")"; else WEBV=""; fi
+# web plugins: --web-vulns override from the selection, else the union of every
+# selected scenario's default set (de-duplicated, order preserved)
+if [ -n "${WEB_VULNS:-}" ]; then WEBV="$WEB_VULNS"; else
+  WEBV=""
+  for SC in $RANGE_SCENARIOS; do
+    f="setups/${RANGE_SETUP:-acme}/scenarios/$SC/scenario.env"; [ -f "$f" ] || continue
+    for v in $(. "$f"; echo "${WEB_VULNS:-}" | tr ',' ' '); do
+      case ",$WEBV," in *",$v,"*) ;; *) WEBV="${WEBV:+$WEBV,}$v";; esac
+    done
+  done
+fi
 [ -z "$WEBV" ] && WEBV=none
+# Caldera adversaries: the selection's union (range-select.sh), else the union
+# of every selected scenario's own profiles. Passed to the caldera box as
+# SCENARIO_ADVERSARIES (range.env is sourced after the environment).
+CADV="${CALDERA_ADVERSARIES:-}"
+if [ -z "$CADV" ]; then
+  for SC in $RANGE_SCENARIOS; do
+    f="setups/${RANGE_SETUP:-acme}/scenarios/$SC/scenario.env"; [ -f "$f" ] || continue
+    a="$(. "$f"; echo "${CALDERA_ADVERSARIES:-}")"
+    oldIFS=$IFS; IFS=','; for one in $a; do one="$(echo "$one" | xargs)"; [ -n "$one" ] && case ",$CADV," in *",$one,"*) ;; *) CADV="${CADV:+$CADV,}$one";; esac; done; IFS=$oldIFS
+  done
+fi
 
 # order matters: dns first (others re-pick it), mysql before web
 PLAN=(
@@ -60,20 +86,40 @@ PLAN=(
   "vpn    $BASTION    ubuntu"   # WireGuard on the bastion itself (skipped/disabled with ENABLE_VPN=0)
 )
 WANT=" ${*:-} "; FAIL=0
-for row in "${PLAN[@]}"; do
+
+# One box (one PLAN row). Output goes to stdout, so the caller can run several at once and keep
+# each box's lines together.
+prov_row() {
+  local row="$1" name ip user rc=0 ok
   read -r name ip user <<<"$row"
-  [ "$WANT" = "  " ] || [[ "$WANT" == *" $name "* || "$WANT" == *" ${name%%-*} "* ]] || continue
-  [ "${ENABLE_CALDERA:-1}" = 0 ] && [ "$name" = caldera ] && continue
-  { [ "${ENABLE_BEACONS:-1}" = 0 ] || [ "${ENABLE_CALDERA:-1}" = 0 ]; } && [[ "$name" == agents-* ]] && continue
-  [ "${ENABLE_SO:-}" = 0 ] && [[ "$name" == so-* ]] && continue
-  if [[ "$name" == so-* && -z "${SO_MANAGER_IP:-}$(grep -E '^SO_MANAGER_IP=.+' provision/range.env 2>/dev/null)" ]]; then continue; fi
   echo "[provision] $name ($ip)..."
   ok=0
-  for _ in $(seq 1 24); do box "$ip" "$user" true 2>/dev/null && { ok=1; break; }; sleep 5; done
-  [ "$ok" = 1 ] || { echo "[provision] $name: unreachable, skipping" >&2; FAIL=1; continue; }
+  for _ in $(seq 1 60); do box "$ip" "$user" true 2>/dev/null && { ok=1; break; }; sleep 5; done
+  [ "$ok" = 1 ] || { echo "[provision] $name: unreachable, skipping" >&2; return 1; }
+  # SSM lifeline (decision 2026-12-05): idempotent agent check on every Linux box. Amazon Linux and
+  # Ubuntu ship it; CentOS and Debian-family images do not, so install AWS's own package for them
+  # (https://docs.aws.amazon.com/systems-manager/latest/userguide/manually-install-ssm-agent-linux.html).
+  box "$ip" "$user" "R=${AWS_REGION:-us-east-1}; B=https://s3.\$R.amazonaws.com/amazon-ssm-\$R/latest
+    if ! command -v amazon-ssm-agent >/dev/null 2>&1 && ! systemctl list-unit-files 2>/dev/null | grep -q ssm-agent; then
+      if command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+        P=\$(command -v dnf || command -v yum); sudo \$P install -y -q amazon-ssm-agent 2>/dev/null || sudo \$P install -y -q \$B/linux_amd64/amazon-ssm-agent.rpm
+      elif command -v dpkg >/dev/null 2>&1; then
+        curl -fsSL -o /tmp/ssm.deb \$B/debian_amd64/amazon-ssm-agent.deb && sudo dpkg -i /tmp/ssm.deb; rm -f /tmp/ssm.deb
+      fi
+    fi
+    sudo systemctl enable --now amazon-ssm-agent 2>/dev/null || sudo systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service 2>/dev/null; true" >/dev/null 2>&1 || true
   EXCL="--exclude=./web/vulns"; [ "$name" = web ] && EXCL=""   # scenario sources only go to the web box
   # ship provision/ (range.env + helper files such as the web app) to the box
   COPYFILE_DISABLE=1 tar --no-xattrs -C provision $EXCL --exclude='*.tftpl' --exclude='__pycache__' -cf - . | boxin "$ip" "$user" 'umask 077; rm -rf /tmp/provision && mkdir /tmp/provision && tar -xf - -C /tmp/provision && cp /tmp/provision/range.env /tmp/range.env' >/dev/null
+  # the Caldera box also gets the selected scenario's abilities/adversaries
+  # (provision/caldera.sh turns them into a bind-mounted stockpile dir)
+  if [ "$name" = caldera ]; then
+    boxin "$ip" "$user" 'rm -rf /tmp/scenario-caldera && mkdir -p /tmp/scenario-caldera' >/dev/null
+    for SC in $RANGE_SCENARIOS; do
+      cdir="setups/${RANGE_SETUP:-acme}/scenarios/$SC/caldera"; [ -d "$cdir" ] || continue
+      COPYFILE_DISABLE=1 tar --no-xattrs -C "$cdir" -cf - . | boxin "$ip" "$user" 'tar -xf - -C /tmp/scenario-caldera' >/dev/null
+    done
+  fi
   script="$name"; USERS_BOX=""; USERS_B64=""
   case "$name" in agents-*) script=caldera-agent;; so-*) script=so-client;; users-*) script=users; USERS_BOX="${name#users-}"
     USERS_B64="$(awk -F, -v b="$USERS_BOX" '$1==b' "setups/${RANGE_SETUP:-acme}/users.csv" | base64 | tr -d '\n')";; esac
@@ -81,14 +127,63 @@ for row in "${PLAN[@]}"; do
   # Default to 10 if not set (backward compatible: same behavior as before)
   NUM_CLIENTS="${NUM_CLIENTS:-10}"
   # settings go in on stdin, not the command line, so they stay out of the box's sudo log
-  if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
-         "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
-         "WEB_VULNS=$WEBV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}"
+  if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=${VPN_RED_CLIENTS:-3}" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
+         "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
+         "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}" "SO_SYSLOG_PORT=${SO_SYSLOG_PORT:-514}"
        cat "provision/$script.sh"; } | boxin "$ip" "$user" "sudo bash -s" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi
-  [ "${PIPESTATUS[0]}" -eq 0 ] || FAIL=1
-  box "$ip" "$user" "sudo rm -rf /tmp/provision /tmp/range.env" 2>/dev/null
+  [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
+  box "$ip" "$user" "sudo rm -rf /tmp/provision /tmp/range.env /tmp/scenario-caldera" 2>/dev/null
+  return $rc
+}
+
+# Which rows run for this selection (the --only list, the option switches)
+wanted() { # name ip -> 0 if this row should run
+  local name="$1"
+  [ "$WANT" = "  " ] || [[ "$WANT" == *" $name "* || "$WANT" == *" ${name%%-*} "* ]] || return 1
+  [ "${ENABLE_CALDERA:-1}" = 0 ] && [ "$name" = caldera ] && return 1
+  { [ "${ENABLE_BEACONS:-1}" = 0 ] || [ "${ENABLE_CALDERA:-1}" = 0 ]; } && [[ "$name" == agents-* ]] && return 1
+  [ "${ENABLE_SO:-}" = 0 ] && [[ "$name" == so-* ]] && return 1
+  [ "${SO_CLIENTS:-install}" = manual ] && [[ "$name" == so-* ]] && return 1   # Blue sets the clients up themselves
+  if [[ "$name" == so-* && -z "${SO_MANAGER_IP:-}$(grep -E '^SO_MANAGER_IP=.+' provision/range.env 2>/dev/null)" ]]; then return 1; fi
+  return 0
+}
+# Boxes are independent once the DNS box is up, so they are configured in stages and the rows of one
+# stage run at the same time (PROVISION_JOBS at once, default 5; 1 = one at a time like before).
+# The long pole is the Caldera image build, which now overlaps everything else in its stage.
+#   1 dns   2 mysql mail samba mongo caldera   3 web (needs mysql)   4 agents, Security Onion clients   5 accounts   6 VPN
+stage_of() {
+  case "$1" in dns) echo 1;; mysql|mail|samba|mongo|caldera) echo 2;; web) echo 3;; agents-*|so-*) echo 4;; vpn) echo 6;; *) echo 5;; esac   # vpn and users-bastion share the bastion's package lock
+}
+JOBS="${PROVISION_JOBS:-5}"; OUT="$(mktemp -d)"; trap 'rm -f "$KH"; rm -rf "$OUT"' EXIT
+for stage in 1 2 3 4 5 6; do
+  names=(); rows=()
+  for row in "${PLAN[@]}"; do
+    read -r name ip user <<<"$row"
+    if [ "$(stage_of "$name")" = "$stage" ] && wanted "$name"; then names+=("$name"); rows+=("$row"); fi
+  done
+  [ ${#names[@]} -gt 0 ] || continue
+  i=0
+  while [ $i -lt ${#names[@]} ]; do
+    while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$JOBS" ]; do sleep 1; done
+    n="${names[$i]}"; r="${rows[$i]}"
+    ( prov_row "$r" > "$OUT/$n.log" 2>&1; echo $? > "$OUT/$n.rc" ) &
+    i=$((i+1))
+  done
+  wait
+  for n in "${names[@]}"; do
+    cat "$OUT/$n.log"
+    [ "$(cat "$OUT/$n.rc" 2>/dev/null || echo 1)" = 0 ] || FAIL=1
+  done
 done
-# scenario hook: plant the selected scenario's weaknesses (setups/<setup>/scenarios/<name>/apply.sh)
-HOOK="setups/${RANGE_SETUP:-acme}/scenarios/${RANGE_SCENARIO:-baseline}/apply.sh"
-if [ -x "$HOOK" ] && [ -z "${*:-}" ]; then echo "[provision] scenario ${RANGE_SCENARIO}..."; "$HOOK" || FAIL=1; fi
+# scenario hooks: plant every selected scenario's weaknesses, in order
+# (setups/<setup>/scenarios/<name>/apply.sh). Each inherits the red-behaviour
+# switches and PLANTS_OFF from the environment exported above.
+if [ -z "${*:-}" ]; then
+  for SC in $RANGE_SCENARIOS; do
+    HOOK="setups/${RANGE_SETUP:-acme}/scenarios/$SC/apply.sh"
+    [ -x "$HOOK" ] || continue
+    echo "[provision] scenario ${SC}..."
+    RANGE_SCENARIO="$SC" "$HOOK" || FAIL=1
+  done
+fi
 exit $FAIL

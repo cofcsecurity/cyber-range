@@ -1,0 +1,6 @@
+---
+id: c3d95e7f-2a1b-4c8d-9e6f-5a4b3c2d1e0f
+name: Leaver Lockout
+description: The former sysadmin's service account locks out the IT admin on web and mail
+atomic_ordering:
+    - 7b2e4a6c-8d1f-4b3e-9a5c-6d7e8f9a0b1c # Lock out the IT admin (passwd, deny-ssh, terminate-user)

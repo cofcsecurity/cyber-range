@@ -1,0 +1,8 @@
+# id|kind|label|default|boxes|needs
+rre-finance|plant|generated Finance/2025 invoices and refund logs|1|samba fs|
+rre-encryptor|plant|encryptor + trigger.sh (the clock rre-fire decides; FIRE_AT stamp is evidence)|1|samba fs|
+rre-backups|plant|a week of empty nightly archives + one good backup|1|samba|
+rre-key|plant|canonical key on the Caldera box + working copies|1|samba fs caldera|
+rre-fire|hit|ransomware fires on the clock|1|samba fs|ENABLE_DESTRUCTIVE
+rre-encrypt|hit|encrypt the finance folder + the scored flag.txt|1|samba|ENABLE_DESTRUCTIVE
+rre-fs-hit|hit|.rre encryptor on D:\Shares + stop LanmanServer|1|fs|ENABLE_DESTRUCTIVE

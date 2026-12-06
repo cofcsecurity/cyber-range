@@ -1,13 +1,18 @@
 # Range announcement (Discord template)
 
 Organizer-only. Run `scripts/range-discord.sh`: it prints the message below with
-this build's jump box IP and login filled in, copies it to the clipboard, and
-writes `player-credentials.txt`. Post the message and attach two files:
+this build's addresses and jump box login filled in, copies it to the clipboard, and
+writes `player-credentials.txt`. The VPN section is left out when the build has no VPN,
+and the spectator line when the spectator overview is off. Post the message and attach:
 
 - `player-credentials.txt`: every login IT knows about and its password (over a hundred),
   sorted by username, with no hint of which system each belongs to.
 - `docs/acmee-brief.md` and `docs/acmee-staff.md`: the company brief and the HR
   staff roster.
+
+If the VPN is on, also send each player **their own** config file from `vpn-configs/`
+in a direct message (`blueN.conf` to Blue players, `redN.conf` to Red, `goldN.conf` to
+Gold). Never post a config in a channel and never give one file to two people.
 
 The boxes are named but not numbered: players map the network themselves.
 
@@ -64,14 +69,31 @@ RDP client: localhost:50000
 ```
 You will need a valid login for that machine (local or domain).
 
-**Scoring and help**
-Scoreboard: `https://{{SCORING_IP}}`
-Help Desk (talk to the Gold team): `http://{{SCORING_PRIVATE}}:8080`, use it to send
-a new password for any account the scoreboard logs in with, or the service will
-show as down.
+<!-- vpn -->
+**VPN (optional, instead of the jump box)**
+You will get your own WireGuard config file in a direct message. Do not share it.
+1. Install WireGuard: <https://www.wireguard.com/install/> (Windows, macOS, Linux, phones).
+2. In WireGuard, **Import tunnel from file**, pick your file, then **Activate**.
+3. Check it: `ping 10.0.10.5` answers. Only range traffic goes through the tunnel.
+You can then reach the boxes directly (`ssh webdev@10.0.10.10`, RDP to `10.0.10.15:3389`),
+the scoreboard and the Help Desk. Step by step for every system: the VPN guide your
+organizer links, or ask in this channel.
+<!-- /vpn -->
+
+**Scoreboard, Help Desk{{SPECTATOR_AND}}**
+- Scoreboard: `https://{{SCORING_IP}}` (open it in a browser and accept the certificate warning).
+- Help Desk, to talk to the Gold team: `http://{{SCORING_PRIVATE}}:8080`. Without the VPN, tunnel it first:
+  `ssh -L 8080:{{SCORING_PRIVATE}}:8080 {{PLAYER_USER}}@{{JUMP_IP}}`, then open `http://localhost:8080`.
+  Use it to send a new password for any account the scoreboard logs in with, or the
+  service will show as down, and to ask Gold for help when you are locked out of a box.
+<!-- spectator -->
+- Spectator view: `{{SPECTATOR_URL}}`. Share it with anyone who wants to watch: a live map
+  of the network, who is where, and the score. It runs 5 minutes behind, so it will not
+  help you see what Red is doing right now.
+<!-- /spectator -->
 
 **Rules**
-- The jump box is not a target. Do not attack the scoreboard, Help Desk or
-  injects portal.
+- The jump box is not a target. Do not attack the scoreboard, Help Desk,
+  injects portal or spectator view.
 - Do not break services you are scored on.
 - Red team activity is part of the event and comes from inside the network.

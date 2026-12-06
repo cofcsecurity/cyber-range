@@ -1,0 +1,11 @@
+# Find-and-report day: plants present, nothing goes down (destructive off).
+# Only recon/collection Caldera runs and the injects fire.
+0|note|handover|All green. Everything is planted; find and report it.
+15|caldera|Discovery|
+30|inject|Network Inventory|
+60|inject|tier-4/leaver-access-review|
+90|caldera|Paper Trail|collection only
+120|inject|tier-6/ceo-brief|
+150|inject|tier-8/phish-report|
+240|inject|tier-5/timeline|
+315|inject|Incident Report|

@@ -66,10 +66,17 @@ resource "aws_instance" "blue_dns" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_dns_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
     "Name" = "Blue DNS"
@@ -93,10 +100,17 @@ resource "aws_instance" "blue_web" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_web_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
     "Name" = "Blue Webserver"
@@ -120,10 +134,17 @@ resource "aws_instance" "blue_CODB" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_CODB_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
     "Name" = "Blue CentOS DB"
@@ -147,10 +168,17 @@ resource "aws_instance" "blue_centos_samba" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_COS_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
     "Name" = "Blue CentOS Samba"
@@ -171,6 +199,7 @@ resource "aws_network_interface" "blue_win_ad_nic" {
 }
 
 resource "aws_instance" "blue_windows_ad" {
+  count             = var.enable_windows ? 1 : 0
   ami               = data.aws_ami.windows-ad.id
   instance_type     = "t3.medium"
   availability_zone = var.aws_availability_zone
@@ -187,9 +216,11 @@ resource "aws_instance" "blue_windows_ad" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   # Domain controller (the AMI already is one): resets the admin password and adds the company users.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "AD-Server", role = "dc", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["dc"]
+    hostname = "AD-Server", role = "dc", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["dc"], scenario_script = local.scen_ps1["dc"], ssm_msi_url = var.ssm_msi_url
   })}\n</powershell>"
 
   tags = {
@@ -209,6 +240,7 @@ resource "aws_network_interface" "blue_win_db_nic" {
 }
 
 resource "aws_instance" "blue_windows_db" {
+  count             = var.enable_windows ? 1 : 0
   ami               = data.aws_ami.windows-db.id
   instance_type     = "t3.small"
   availability_zone = var.aws_availability_zone
@@ -225,9 +257,11 @@ resource "aws_instance" "blue_windows_db" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   # File server: SMB shares (Public, Finance, HR, Engineering). Log on the box: C:\range-setup.log.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-FS1", role = "fileserver", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["fs"]
+    hostname = "ACMEE-FS1", role = "fileserver", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["fs"], scenario_script = local.scen_ps1["fs"], ssm_msi_url = var.ssm_msi_url
   })}\n</powershell>"
 
   tags = {
@@ -252,10 +286,17 @@ resource "aws_instance" "blue_ubuntu_mail" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_mail_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
     "Name" = "Blue Ubuntu Mail"
@@ -279,10 +320,17 @@ resource "aws_instance" "blue_ubuntu" {
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
   network_interface {
     network_interface_id = aws_network_interface.blue_ubuntu_nic.id
     device_index         = 0
   }
+
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
     "Name" = "Blue Ubuntu"
@@ -304,6 +352,7 @@ resource "aws_network_interface" "ws1" {
 }
 
 resource "aws_instance" "windows-server-1" {
+  count             = var.enable_windows ? 1 : 0
   ami               = data.aws_ami.windows-db.id
   instance_type     = "t3.small"
   availability_zone = var.aws_availability_zone
@@ -320,10 +369,12 @@ resource "aws_instance" "windows-server-1" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   # Employee workstation: local accounts, RDP, share mapping, domain join and a task
   # that simulates daily use. Setup log on the box: C:\range-setup.log.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-WS1", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws1"]
+    hostname = "ACMEE-WS1", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws1"], scenario_script = local.scen_ps1["ws1"], ssm_msi_url = var.ssm_msi_url
   })}\n</powershell>"
 
   tags = {
@@ -345,6 +396,7 @@ resource "aws_network_interface" "ws2" {
 }
 
 resource "aws_instance" "windows-server-2" {
+  count             = var.enable_windows ? 1 : 0
   ami               = data.aws_ami.windows-db.id
   instance_type     = "t3.small"
   availability_zone = var.aws_availability_zone
@@ -361,10 +413,12 @@ resource "aws_instance" "windows-server-2" {
     device_index         = 0
   }
 
+  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
   # Employee workstation: local accounts, RDP, share mapping, domain join and a task
   # that simulates daily use. Setup log on the box: C:\range-setup.log.
   user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-WS2", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws2"]
+    hostname = "ACMEE-WS2", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws2"], scenario_script = local.scen_ps1["ws2"], ssm_msi_url = var.ssm_msi_url
   })}\n</powershell>"
 
   tags = {

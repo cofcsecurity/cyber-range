@@ -41,13 +41,16 @@ resource "aws_security_group" "scoring" {
     description      = "HTTPS UI"
   }
 
+  # The help desk can run commands on every box (Gold's recovery), so it is reachable only from
+  # the bastion subnet (SSH tunnels, VPN users) and the blue subnet, never from the internet or
+  # the red subnet. Which VPN/tunnel users get this far is decided on the bastion (provision/vpn.sh,
+  # provision/users.sh), because every VPN and tunnel user arrives here as the bastion's address.
   ingress {
-    from_port        = 8080
-    to_port          = 8080
-    protocol         = "tcp"
-    cidr_blocks      = ["0.0.0.0/0"]
-    ipv6_cidr_blocks = ["::/0"]
-    description      = "Help Desk"
+    from_port   = 8080
+    to_port     = 8080
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/24", "10.0.10.0/24"]
+    description = "Help Desk from the bastion and blue subnets only"
   }
 
   ingress {
@@ -56,6 +59,16 @@ resource "aws_security_group" "scoring" {
     protocol    = "tcp"
     cidr_blocks = ["10.0.0.0/24"]
     description = "SSH from the bastion subnet only (not from the blue or red subnets)"
+  }
+
+  # The spectator overview (docs/spectator.md): public and read-only. The white subnet's ACL refuses it
+  # from inside the VPC and from the NAT gateway, so only people outside the range can open it.
+  ingress {
+    from_port   = 8090
+    to_port     = 8090
+    protocol    = "tcp"
+    cidr_blocks = var.spectator_cidrs
+    description = "Spectator overview (white team, read-only, out of scope for red and blue)"
   }
 
   egress {
@@ -69,6 +82,7 @@ resource "aws_security_group" "scoring" {
 }
 
 resource "aws_instance" "scoring" {
+  count                  = var.enable_scoring ? 1 : 0
   ami                    = data.aws_ami.scoring_ubuntu.id
   instance_type          = "t3.medium"
   availability_zone      = var.aws_availability_zone
@@ -76,6 +90,14 @@ resource "aws_instance" "scoring" {
   private_ip             = "10.0.20.10"
   vpc_security_group_ids = [aws_security_group.scoring.id]
   key_name               = aws_key_pair.range_ssh_public_key.key_name
+
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
+    http_endpoint = "enabled"
+  }
+
+  # range-gold: the SSM lifeline role plus the right to send recovery commands (iam.tf)
+  iam_instance_profile = aws_iam_instance_profile.range_gold.name
 
   # Heredoc body and closing EOF are flush-left so the shebang lands at column 0.
   user_data = <<-EOF
@@ -95,6 +117,7 @@ EOF
 }
 
 resource "aws_eip" "scoring" {
-  instance = aws_instance.scoring.id
+  count    = var.enable_scoring ? 1 : 0
+  instance = aws_instance.scoring[0].id
   vpc      = true
 }

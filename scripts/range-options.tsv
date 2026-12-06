@@ -1,6 +1,16 @@
 # key|default|label|description|needs (space-separated keys that must be on)
 ENABLE_VPN|1|VPN (WireGuard)|Per-teammate VPN configs. Off = SSH only through the bastion.|
+ENABLE_KALI|1|Kali box (red toolkit)|Kali Linux on the red subnet for people on red. Off = not built (saves money; red people have no attack box).|
+ENABLE_SCORING|1|Scoring and help desk|The scoreboard, injects and the help desk. Off = not built (saves money): no scores, no tickets, no Run recovery button; Gold recovers by hand with scripts/gold-revive.sh.|
+ENABLE_WINDOWS|1|Windows boxes|The domain controller, file server and two workstations: the most expensive part of the range. Off = not built. Scenarios with Windows plants turn it back on.|
+ENABLE_SPECTATOR|1|Spectator overview|A read-only network map for people watching: boxes, services, who is where, scores. Shown a few minutes late, closed to Red and Blue. Needs the scoring box.|ENABLE_SCORING
 ENABLE_CALDERA|1|Caldera server|Red-team automation server on the red subnet.|
 ENABLE_BEACONS|1|Beacons (agents)|Caldera foothold agents on web, mail and mongo.|ENABLE_CALDERA
-ENABLE_ATTACKS|1|Scheduled attacks|Timer that launches the next adversary profile every 20 min.|ENABLE_BEACONS
-ENABLE_SO|0|Security Onion clients|Install SO agents/syslog on the blue boxes. Needs SO_MANAGER_IP in range.env.|
+ENABLE_ATTACKS|1|Scheduled attacks|Caldera starts the next attack on a timer. Off = Caldera only acts when someone on red tells it to.|ENABLE_BEACONS
+ENABLE_SO|0|Security Onion|A Security Onion grid comes with this event. Below you choose who sets up the log forwarding on the boxes.|
+ENABLE_DESTRUCTIVE|0|Destructive red|Hits run: red takes scored services down through doors Blue can close. Off = plants only, the guard refuses every manifest action. Hits read their timer from the clock on the Caldera box (the box is always built; people-only red can fire them with event-start.sh --fire).|
+ENABLE_LOCKOUT|0|Lockouts|Hits may change Blue's passwords, end sessions, deny SSH/RDP. The harshest hits; needs the recovery desk.|ENABLE_DESTRUCTIVE ENABLE_RECOVERY
+ENABLE_RECOVERY|0|Access-recovery desk|Lets players file tickets to get back into a locked box. Lockouts need it.|ENABLE_SCORING
+ENABLE_WIN_LIFELINE|0|Windows lifeline|Lets the help desk recover Windows boxes too (over SSM). Off = Windows tickets are not offered; Gold can still recover them by hand.|ENABLE_RECOVERY ENABLE_WINDOWS
+ENABLE_LATERAL|0|Lateral movement|Caldera collect+move abilities and spawned agents: red spreads box to box through found credentials.|ENABLE_BEACONS
+ENABLE_REHITS|0|Re-hits|Hits fire again on a timer for as long as their door stays open. The interval is under Settings.|ENABLE_DESTRUCTIVE

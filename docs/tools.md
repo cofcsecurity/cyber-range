@@ -161,8 +161,10 @@ range sets up the **clients** on the blue Linux boxes. Two modes:
 - `agent`: installs Elastic Agent from the SO grid, which enrolls the host and
   ships richer host telemetry.
 
-Set `SO_MANAGER_IP` (and `SO_MODE`) in `scripts/range.env`, and the clients are
-configured during the build. The runbook is `docs/security-onion.md`.
+Switch Security Onion on in the menu and choose whether the build sets up the
+clients or leaves them for Blue (as at a real competition, where the grid is handed
+over and the team configures forwarding). The manager address is filled in from
+`scripts/range.env` when it is there. The runbook is `docs/security-onion.md`.
 
 Learn more: <https://securityonionsolutions.com/> and the free Security Onion
 documentation and training.

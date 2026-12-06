@@ -1,0 +1,125 @@
+# Spectator overview
+
+A public, read-only picture of the range for people watching: organizers, a gallery
+at an event, a projector in the corner. It needs no login and no tunnel, the same as
+the scoreboard. Players are not given the address and have nothing to gain from it (see
+"Fair play" below).
+
+![Overview](screenshots/overview-map.png)
+
+## Opening it
+
+The build prints the address (`Spectator overview: http://<scoring box>:8090`), and
+`terraform output spectator_url` gives it at any time. Open it in any browser. It also
+works on a phone, where the board moves under the map.
+
+To keep it to a venue, set `SPECTATOR_CIDRS` (space separated, for example
+`SPECTATOR_CIDRS="203.0.113.0/24"`) in `scripts/range.env` or the environment before
+`range-up.sh`. It sets the `spectator_cidrs` Terraform variable. The default is anyone
+outside the range.
+
+It is the **Spectator overview** option (`ENABLE_SPECTATOR`, on by default; it needs the
+scoring box).
+
+## What it shows
+
+- **The map**: a Packet Tracer style topology of the edge (jump box and VPN), the white
+  team's scoring box, Red's network and Blue's network, with a router and a switch per
+  subnet. Each box is a device card with its address and its services, ticked or crossed
+  out as well as coloured. A service is crossed out when its port is closed **or** the
+  scoring engine's check of it fails, and it carries the scored check's name everywhere.
+- **What to notice**: a tab above a card says what is wrong with it: **Red inside** (a Red
+  account is signed in on a Blue box, red outline), **web failing** (the box answers but a
+  scored service does not, amber outline) or **Down 3 minutes**. The header counts the Blue
+  boxes with Red inside, and a "Reading the map" key sits under the board.
+- **Static**: a box that is down turns to TV static with **NO SIGNAL**. Its site
+  snapshot, if it has one, goes to static too while the site is down. Its detail says how
+  long it has been down.
+- **Presence**: header counts of who is on for Blue, Red and Gold, and a disc on each box
+  with the number of people on it per team. The board on the right lists everyone by team
+  with the box they are on and where they came from. "Where from" is a range address: `VPN blue3`
+  (10.200.0.4) for a VPN player, `via jump box` for an SSH player. A player's own home or
+  venue address is never shown.
+- **Traffic**: animated lines between boxes that are talking to each other (red when one
+  end is on Red's network).
+- **Box detail**: click a box (or open `/#web`) for its services, who is on it, its health
+  (load, memory, uptime, network in and out, failed services), what it is talking to, and
+  for the web and mail boxes a **snapshot of the real page** with scripts removed and forms
+  disabled. Escape or the browser's Back button returns to the board.
+- **The ticker**: a stock-market style tape along the bottom. Each scored service runs past
+  like a quote (`WEB DOWN`, `DNS UP`), then the score and recent events. The newest event
+  pops into the **Latest** slot on the left as it happens: a box or service going down or
+  coming back, Red getting inside a Blue box, someone signing in or leaving, every fifth
+  round. With reduced motion set, the tape stands still.
+- **Header**: the round, Blue's score, scored services up, boxes up, Blue boxes with Red
+  inside, who is on, the delay badge (`5:00 behind`, or `Live, for testing` with no delay),
+  and a warning when box health is more than a few minutes old. If the page loses the
+  server, the map greys out and says the picture is out of date.
+- **Light and dark**: it follows the device's setting; the button at the top right switches
+  it and the browser remembers the choice. The header and ticker stay dark in both.
+
+## Fair play
+
+The page is public, so it is built so that watching it gives neither team an edge.
+
+- **It runs late.** `SPECTATOR_DELAY_SEC` (default 300) holds back *everything*: the
+  map, presence, events and the site snapshots, which are kept per picture and served only
+  when the delayed state points at them. Set it to 0 only for testing; the header then says
+  `Live, for testing`.
+- **Nobody inside the range can reach it.** The white subnet's network ACL denies port 8090
+  from every address in the VPC and from the NAT gateway, so Kali, Caldera and every Blue box
+  are refused. VPN players are held to the destinations in their role's firewall chain, which
+  does not include 8090. A player on their own network can open the public address, and then
+  sees the same five-minute-old picture as everyone else.
+- **It holds nothing worth stealing.** No passwords, no plant details, no flags, no player
+  home addresses. Site snapshots carry no scripts, their forms post nowhere, and they are
+  shown in a sandboxed frame.
+- **It cannot be used to reach the range.** The web app only reads files the collector
+  writes. It takes no input beyond a box name and a snapshot time that must match the
+  current picture.
+
+## How it stays out of the way
+
+It is **out of scope for Red and Blue** and does not change what either team experiences.
+A Red player who attacks the scoring box may; the overview then simply shows the scoring
+box as down.
+
+- It only reads. The collector asks AWS Systems Manager (SSM) to run a read-only report on
+  each box about once a minute (who is logged in, load, connection counts) and probes service
+  ports the way the scoring engine does.
+- Kali has no SSM agent. Red presence on Kali is counted from the jump box's open SSH
+  connections to it.
+- Everything it adds on a Blue box is labeled, so Blue can tell it from an attack:
+  - `/etc/range-overview-notice.txt` (Linux) and `C:\ProgramData\range-overview-notice.txt`
+    (Windows) say what it is.
+  - On the scoring box: a system user `overview` whose description says it is a white
+    team service, `/opt/scoring/overview/README-OUT-OF-SCOPE.txt`, and two systemd
+    services (`overview-collector`, `overview-web`) with "not malware, do not touch"
+    in their descriptions.
+  - Probes come from 10.0.20.10 (the scoring box) and look like the scoring engine.
+  - The SSM agent on each box is the same one Gold uses to recover boxes.
+- Blue is told about all of this in the [company brief](acmee-brief.md).
+
+## Any setup
+
+Nothing on the page is specific to one setup. The boxes come from
+`setups/<setup>/overview-boxes.tsv` (copied to `/etc/overview/boxes.tsv` by
+`scoring/deploy.sh`), one line per box:
+
+```
+id|label|ip|zone|os|kind|port:name,port:name|snapshot path
+web|Web server|10.0.10.10|blue|linux|server|80:http|/
+bastion|Jump box + VPN|-|edge|linux|gateway|22:ssh|-
+```
+
+`zone` is `edge`, `white`, `red` or `blue`; `kind` is `server`, `pc` or `gateway`; an `ip`
+of `-` is found from the instance's Name tag (the jump box); a snapshot path makes the box's
+page appear in its detail. The map lays itself out from this list and from the screen's
+shape, so a new setup only needs its own file. Without one, the overview shows only the jump
+box and the scoring box. See [setups/acme/overview-boxes.tsv](../setups/acme/overview-boxes.tsv).
+
+## Where it lives
+
+`scoring/overview/`: `collector.py` (gathers, delays, writes
+`/var/lib/overview/state.json` and the snapshots), `app.py` (read-only Flask app on 8090)
+and `static/index.html` (the page). Installed by `scoring/deploy.sh`.

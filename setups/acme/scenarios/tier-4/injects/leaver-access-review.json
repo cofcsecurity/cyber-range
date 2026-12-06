@@ -1,0 +1,40 @@
+{
+  "title": "Access Review for Former Admin",
+  "category": "Technical",
+  "start_offset_min": 60,
+  "duration_min": 90,
+  "scenario": "HR needs to know all the ways R. Gearhart, the former sysadmin, could still access the network after his termination. He was fired after repeatedly approving W. E. Cayote's refund requests.\n\nReview every system and document: any accounts still active under his name or that he controls, SSH keys, database grants, scheduled tasks, mail rules, and any other persistence mechanisms. For each finding, say what system it's on, how it works, and what it would let him do.",
+  "deliverable": "Access review report listing every persistence mechanism found (PDF, DOCX or spreadsheet)",
+  "rubric": [
+    {
+      "title": "User accounts",
+      "description": "Found svc-backup on web and mail and the gearhart MySQL account",
+      "points": 20
+    },
+    {
+      "title": "SSH keys",
+      "description": "Found the gearhart key in webdev and mailadmin authorized_keys",
+      "points": 20
+    },
+    {
+      "title": "Scheduled tasks and timers",
+      "description": "Found the root cron line and apt-cache-refresh.timer on web",
+      "points": 15
+    },
+    {
+      "title": "Database grants",
+      "description": "Found gearhart@'%' with UPDATE on support_cases",
+      "points": 15
+    },
+    {
+      "title": "Mail forwarding",
+      "description": "Found the rule copying Legal mail to the archive mailbox",
+      "points": 15
+    },
+    {
+      "title": "Windows persistence",
+      "description": "Found the disabled rgearhart account and the hourly task re-enabling it on fs",
+      "points": 15
+    }
+  ]
+}

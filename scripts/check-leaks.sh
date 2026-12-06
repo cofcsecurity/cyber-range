@@ -40,6 +40,8 @@ report "running instances older than ${MAX_RANGE_HOURS}h" \
 if [ "$EXPECT_DOWN" -eq 1 ]; then
   report "range VPC still present" \
     "$(q ec2 describe-vpcs --filters Name=tag:Name,Values=range_vpc --query 'Vpcs[].VpcId')"
+  report "S3 plant bucket still present (range-down.sh should empty+destroy it)" \
+    "$(q s3api list-buckets --query "Buckets[?starts_with(Name,'range-plants-')].Name")"
 fi
 
 if [ -s "$ERRF" ]; then echo "ERROR these queries failed, results incomplete: $(tr '\n' ' ' < "$ERRF")" >&2; exit 2; fi

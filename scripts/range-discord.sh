@@ -8,9 +8,17 @@ CSV="setups/${RANGE_SETUP:-acme}/users.csv"
 JUMP="${JUMP_IP:-$(terraform output -raw bastion_public_ip)}"
 SCORING_PUB="$(terraform output -raw scoring_public_ip 2>/dev/null || echo '<scoring IP>')"
 SCORING_PRIV="$(terraform output -raw scoring_private_ip 2>/dev/null || echo 10.0.20.10)"
+SPECT="$(terraform output -raw spectator_url 2>/dev/null || true)"
+[ -f .range-selection.env ] && { set -a; . ./.range-selection.env; set +a; }
+# optional sections: <!-- vpn --> ... <!-- /vpn --> and <!-- spectator --> ... <!-- /spectator -->
+DROP=" "
+[ "${ENABLE_VPN:-0}" = 1 ] || DROP="${DROP}vpn "
+if [ "${ENABLE_SPECTATOR:-1}" = 0 ] || [ -z "$SPECT" ]; then DROP="${DROP}spectator "; AND=" and Help"; else AND=", spectator view"; fi
 row() { awk -F, -v b="$1" -v u="$2" '$1==b && $2==u {print $3}' "$CSV"; }
 MSG="$(sed -n '/^## Message/,$p' docs/organizers/discord-message.md | tail -n +3 \
-  | sed -e "s|{{JUMP_IP}}|$JUMP|g" -e "s|{{PLAYER_USER}}|player|g" -e "s|{{PLAYER_PASSWORD}}|$(row bastion player)|g" \
+  | awk -v drop="$DROP" '/^<!-- [a-z]+ -->$/ { if (index(drop, " " $2 " ")) skip = 1; next }
+                        /^<!-- \/[a-z]+ -->$/ { skip = 0; next } !skip' \
+  | sed -e "s|{{JUMP_IP}}|$JUMP|g" -e "s|{{SPECTATOR_URL}}|$SPECT|g" -e "s|{{SPECTATOR_AND}}|$AND|g" -e "s|{{PLAYER_USER}}|player|g" -e "s|{{PLAYER_PASSWORD}}|$(row bastion player)|g" \
         -e "s|{{SCORING_IP}}|$SCORING_PUB|g" -e "s|{{SCORING_PRIVATE}}|$SCORING_PRIV|g")"
 printf '%s\n' "$MSG"
 command -v pbcopy >/dev/null && printf '%s\n' "$MSG" | pbcopy && echo "(copied to the clipboard)" >&2
