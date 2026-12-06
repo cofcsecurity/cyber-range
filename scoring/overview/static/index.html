@@ -122,6 +122,15 @@
   .legend li { display:flex; gap:8px; align-items:center; padding:3px 0; }
   .legend svg { width:30px; height:16px; flex:none; }
   .hint { color:var(--mute); font-size:12px; margin-top:16px; line-height:1.5; }
+  /* traffic (optional): a quiet list, no motion; the colour dot says whose move it is */
+  .tr { display:flex; gap:8px; align-items:baseline; padding:5px 0; border-bottom:1px solid var(--row-line); font-size:13px; }
+  .tr .dot { width:8px; height:8px; border-radius:50%; flex:none; background:var(--line); transform:translateY(-1px); }
+  .tr.k-red .dot { background:var(--disc-red); } .tr.k-blue .dot { background:var(--disc-blue); } .tr.k-edge .dot { background:var(--disc-gold); }
+  .tr .t { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; }
+  .tr .t b { font-weight:700; }
+  .tr .m { color:var(--mute); font-size:12px; }
+  .tr .v { margin-left:auto; color:var(--mute); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .tr .blk { color:var(--ink); font-weight:600; white-space:nowrap; }
 
   /* stock-market ticker: the newest event pops in on the left, everything scrolls past on the right */
   footer { --fh:clamp(46px, 3vw, 60px); height:var(--fh); background:var(--tape); color:#d7e2ee; display:flex; align-items:stretch; overflow:hidden; border-top:2px solid #233042; }
@@ -265,6 +274,7 @@ function el(tag, attrs, parent, html) {
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 function fmtRate(b) { if (!b && b !== 0) return "–"; const u = ["B/s","kB/s","MB/s"]; let i = 0; while (b >= 1024 && i < 2) { b /= 1024; i++; } return b.toFixed(i ? 1 : 0) + " " + u[i]; }
 function fmtUp(s) { if (s === null || s === undefined || s === "") return "–"; s = +s; const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60); return d ? d+"d "+h+"h" : h ? h+"h "+m+"m" : m+"m"; }
+function fmtBytes(b) { const u = ["B","kB","MB","GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return b.toFixed(i && b < 10 ? 1 : 0) + " " + u[i]; }
 function ago(ts) { const m = Math.max(0, Math.round((state.ts - ts) / 60)); return m < 1 ? "under a minute" : m === 1 ? "1 minute" : m + " minutes"; }
 function clock(ts) { return new Date(ts * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"}); }
 
@@ -459,6 +469,27 @@ const LEGEND = `<h2>Reading the map</h2><ul class="legend">
   <li><svg viewBox="0 0 30 16"><path d="M2 13Q15 -3 28 13" fill="none" stroke="var(--disc-red)" stroke-width="2.5" stroke-dasharray="3 5" stroke-linecap="round"/></svg>Traffic between boxes; red when Red's network is one end</li>
 </ul>`;
 
+// ---- traffic (optional, ENABLE_SPECTATOR_TRAFFIC): connection records, never contents -------------
+const SVC_UP = s => /^(other port|ping)$/.test(s) ? s : s.toUpperCase();
+function trRow(c, here) {
+  const other = here ? (c.from === here ? "to " + c.to_label : "from " + c.from_label) : c.from_label + " → " + c.to_label;
+  const meta = [c.what, c.ports ? c.ports + " ports" : "", c.port ? "port " + c.port : "", c.packets.toLocaleString() + " packets"].filter(Boolean).join(", ");
+  const blk = c.blocked ? `, <span class="blk">${icon("no")}${c.blocked >= c.packets ? "blocked" : "partly blocked"}</span>` : "";
+  return `<div class="tr k-${esc(c.kind)}"><span class="dot"></span><span class="t"><b>${esc(SVC_UP(c.service))}</b> ${esc(other)}<br><span class="m">${esc(meta)}</span>${blk}</span><span class="v">${fmtBytes(c.bytes)}</span></div>`;
+}
+function trafficSection(here) {
+  const T = state.traffic; if (!T) return "";
+  const rows = here ? T.rows.filter(c => c.from === here || c.to === here) : T.rows;
+  const hm = ts => new Date(ts * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  const span = T.from && T.to ? hm(T.from) + "–" + hm(T.to) : "";
+  // the board keeps room for the rest of the range: at most four of Red's rows, then the busiest others
+  const red = rows.filter(c => c.kind === "red"), rest = rows.filter(c => c.kind !== "red");
+  const shown = here ? rows.slice(0, 8) : red.slice(0, Math.max(4, 6 - rest.length)).concat(rest).slice(0, 6), more = rows.length - shown.length + (here ? 0 : T.more || 0);
+  return (here ? `<h3>Traffic<span class="n">${esc(span)}</span></h3>` : `<h2>Traffic<span class="n">${esc(span)}</span></h2>`) +
+    (shown.length ? shown.map(c => trRow(c, here)).join("") + (more > 0 ? `<div class="none">and ${more} more</div>` : "")
+                  : `<div class="none">${here ? "No traffic to or from this box" : "No traffic between boxes"} in these two minutes</div>`);
+}
+
 function board() {
   const P = presence();
   const sec = (r, label) => `<h2><span class="swatch ${r}"></span>${label}<span class="n">${P[r].length}</span></h2>` +
@@ -467,8 +498,8 @@ function board() {
   const s = state.services;
   const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">No scored services yet</div>`;
   return sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
-    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + LEGEND +
-    `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. This page is run by the organizers and is not part of the game.</p>`;
+    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + trafficSection(null) + LEGEND +
+    `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
 }
 
 function detail(n) {
@@ -489,7 +520,7 @@ function detail(n) {
     <h2 class="box">${esc(n.label)}</h2><div class="ip">${esc(n.ip || "")}, ${n.os === "windows" ? "Windows" : "Linux"}, ${n.up ? '<span class="up-t">up</span>' : '<span class="down-t">down</span>'}</div>${alerts}
     <h3>Services</h3><div>${n.svcs.map(s => { const up = svcUp(n, s); return `<span class="pill ${up ? "up" : "down"}">${icon(up ? "ok" : "no")}<span class="nm">${esc(svcName(n, s))}</span> :${s.port}${up && s.ms !== null ? ", " + s.ms + " ms" : ""}</span>`; }).join("")}</div>
     ${n.up ? `<h3>Who is on it</h3>${ppl ? `<table>${ppl}</table>` : '<div class="none">Nobody signed in</div>'}` : ""}
-    ${health}${n.up && conns ? `<h3>Talking to</h3><table>${conns}</table>` : ""}${snap}`;
+    ${health}${state.traffic ? trafficSection(n.id) : n.up && conns ? `<h3>Talking to</h3><table>${conns}</table>` : ""}${snap}`;
 }
 
 let noiseTimer = null;

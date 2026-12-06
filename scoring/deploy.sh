@@ -29,6 +29,9 @@ BASTION_USER="${BASTION_USER:-ubuntu}"
 SCORING_USER="${SCORING_USER:-ubuntu}"
 ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}"; ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
 ENABLE_SPECTATOR="${ENABLE_SPECTATOR:-1}"; SPECTATOR_DELAY_SEC="${SPECTATOR_DELAY_SEC:-300}"
+# the traffic view's flow log group (spectator-traffic.tf); empty when ENABLE_SPECTATOR_TRAFFIC is off
+TRAFFIC_LOG_GROUP="$(terraform output -raw spectator_traffic_log_group 2>/dev/null || true)"
+case "$TRAFFIC_LOG_GROUP" in /cyber-range/*) ;; *) TRAFFIC_LOG_GROUP="";; esac
 SSH_KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$SSH_KEY" ] || { echo "[scoring] SSH key not found: $SSH_KEY (set SSH_KEY)" >&2; exit 1; }
 
@@ -67,7 +70,7 @@ log "configuring (secrets + cert on first run only)..."
 [ -f "$REPO_DIR/provision/range.env" ] || { echo "[scoring] missing $REPO_DIR/provision/range.env (demo creds); refusing to deploy" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$REPO_DIR/provision/range.env"
-box "RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+box "RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
 if [ ! -f .env ]; then
@@ -204,7 +207,7 @@ It shows people watching the range which boxes are up, who is logged in and how 
 minutes late. It does not change anything on any box. Do not stop, attack or "clean up" it: it is not malware.
 If this box or its services go down, the spectators simply see that. Details: docs/spectator.md
 NOTE
-  printf 'SPECTATOR_DELAY_SEC=%s\nAWS_REGION=us-east-1\n' "${SPECTATOR_DELAY_SEC:-300}" | sudo tee /etc/overview.env >/dev/null
+  printf 'SPECTATOR_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" | sudo tee /etc/overview.env >/dev/null
   sudo tee /etc/systemd/system/overview-collector.service >/dev/null <<UNIT
 [Unit]
 Description=Range spectator overview collector (WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue: not malware, do not touch)

@@ -58,6 +58,53 @@ scoring box).
 - **Light and dark**: it follows the device's setting; the button at the top right switches
   it and the browser remembers the choice. The header and ticker stay dark in both.
 
+## Traffic (optional)
+
+![Traffic on the board](screenshots/overview-traffic.png)
+
+The **Spectator traffic view** option (`ENABLE_SPECTATOR_TRAFFIC`, off by default; it needs the
+spectator overview) adds a **Traffic** list to the board: who is talking to whom, on which service,
+and roughly what it is. A box's detail lists its own traffic in place of "Talking to".
+
+![Traffic in a box's detail](screenshots/overview-traffic-box.png)
+
+- **What a row says**: the service (`SSH`, `HTTP`, `CALDERA`, `PORT SCAN`), the two ends by box name, and
+  what it looks like: *from Red*, *to Red*, *Scoring check*, *Caldera beacon*, *player session* (through
+  the jump box or VPN), *inside Blue*. Then the port, packets and bytes, and whether the firewall
+  blocked it. The dot is red for Red's moves, blue inside Blue, gold for players coming in, grey for
+  the scoring engine.
+- **How much**: two minutes of traffic at a time, read once a minute. One source knocking on 15 or more
+  ports of one box is a single **PORT SCAN** row. The board shows six rows, at most four of them Red's.
+  A box's detail shows eight. `state.json` keeps the top 40. Nothing moves or blinks, and nothing goes
+  to the ticker.
+
+### How it works
+
+- **Where it comes from**: [VPC Flow Logs](https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html)
+  for the range's VPC, sent to the CloudWatch log group `/cyber-range/spectator-traffic` (kept one day).
+  AWS records them outside the instances: no agent, no packet capture, no extra packets and no load on
+  any box. Red and Blue cannot see it or stop it. A record is addresses, ports, protocol, packet and byte
+  counts and accept or reject. It never holds what was sent. (`spectator-traffic.tf`)
+- **Reading it**: the collector calls CloudWatch Logs `FilterLogEvents` once a minute (`TRAFFIC_SEC`),
+  at most ten pages of 10,000 lines. The scoring box may read that one group and nothing else in
+  CloudWatch Logs. It counts each packet once, where it arrives, and drops traffic to or from outside the
+  range. (`scoring/overview/traffic.py`)
+- **Late, like the rest**: the window always ends at least `SPECTATOR_DELAY_SEC` ago and at least
+  `TRAFFIC_LAG_SEC` (default 420) ago, because AWS delivers flow logs a few minutes after the fact. So the
+  list runs a little later than the map, and the panel gives its own times.
+- **What it never shows**: no address outside the range (a player's home, AWS, mirrors), and no address
+  at all: every end is a box name or a network name such as *Blue network*. A port that is neither a
+  well-known service nor named in the setup's box list is shown as *other port*. So a planted listener's
+  port number never appears, and nothing from inside a packet is shown.
+- **Cost**: CloudWatch Logs charges for the flow log data it takes in (cents for a range night; more if
+  Red floods the network). Reading it with `FilterLogEvents` costs nothing extra.
+- **Why not something else**: a capture on the jump box or router sees only part of the network and uses
+  their CPU; the boxes' own connection lists (the SSM report above) are a snapshot once a minute, miss
+  short connections and Kali, and would mean running more on Blue's boxes.
+
+To build with it: set `ENABLE_SPECTATOR_TRAFFIC=1`, and `TF_VAR_spectator_traffic=true` for
+Terraform. `scoring/deploy.sh` picks up the log group from `terraform output spectator_traffic_log_group`.
+
 ## Fair play
 
 The page is public, so it is built so that watching it gives neither team an edge.
@@ -71,6 +118,8 @@ The page is public, so it is built so that watching it gives neither team an edg
   are refused. VPN players are held to the destinations in their role's firewall chain, which
   does not include 8090. A player on their own network can open the public address, and then
   sees the same five-minute-old picture as everyone else.
+- **Traffic, when on, is connection records only**, at least as late as the map, with every address
+  replaced by a name and odd ports unnamed (see "Traffic" above).
 - **It holds nothing worth stealing.** No passwords, no plant details, no flags, no player
   home addresses. Site snapshots carry no scripts, their forms post nowhere, and they are
   shown in a sandboxed frame.
@@ -121,5 +170,6 @@ box and the scoring box. See [setups/acme/overview-boxes.tsv](../setups/acme/ove
 ## Where it lives
 
 `scoring/overview/`: `collector.py` (gathers, delays, writes
-`/var/lib/overview/state.json` and the snapshots), `app.py` (read-only Flask app on 8090)
-and `static/index.html` (the page). Installed by `scoring/deploy.sh`.
+`/var/lib/overview/state.json` and the snapshots), `traffic.py` (the optional traffic view),
+`app.py` (read-only Flask app on 8090) and `static/index.html` (the page). Installed by
+`scoring/deploy.sh`. The traffic view's AWS side is `spectator-traffic.tf`.

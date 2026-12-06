@@ -78,3 +78,9 @@ variable "spectator_cidrs" {
   type        = list(string)
   default     = ["0.0.0.0/0"]
 }
+
+variable "spectator_traffic" {
+  description = "The spectator overview traffic view: VPC Flow Logs to a one-day CloudWatch log group the scoring box may read (spectator-traffic.tf). Off by default."
+  type        = bool
+  default     = false
+}
