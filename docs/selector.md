@@ -66,7 +66,7 @@ and teardown (full design in `docs/organizers/competition-mode-plan.md`, local):
 ```bash
 scripts/event-verify.sh        # after build, before players: verifies + stack checks
 scripts/event-start.sh         # at handover: sets T0, arms the trigger clock, re-bases injects
-scripts/event-start.sh --show  # the clock as wall-clock times
+scripts/event-start.sh --show  # the clock as wall-clock times (re-run event-start.sh to re-time everything; pruned rows are written disarmed)
 scripts/event-start.sh --fire leaver-bomb    # set off one trigger now (testing / an organizer call)
 scripts/scenario-stop.sh                     # kill switch (STOP flag + pause Caldera)
 scripts/scenario-stop.sh --restore web       # reverse a box's destructive actions from its undo journal
@@ -101,3 +101,22 @@ Terraform in the repo root. Building a second topology also needs its own
 Terraform directory and the scripts that read `terraform output` from the root
 (`range-up.sh`, `provision-range.sh`, `scoring/deploy.sh`) switched to `TF_DIR`;
 that is not done yet.
+
+### How Caldera is timed
+
+Everything is measured from **T0** (`event-start.sh`), not from the build:
+
+- With a **runsheet** (competition-day, hunt), the build holds the attack timer.
+  `event-start.sh` turns each `caldera` row into a one-shot operation at
+  T0 + offset (`range-op-*` timers on the Caldera box; an operation waits up to
+  25 minutes if the previous one is still running) and stops the rotation.
+  An adversary with no `caldera` row does not run; `event-start.sh` warns.
+- Without a runsheet, the rotation timer starts at the build. Running
+  `event-start.sh` restarts it so the grace period counts from T0.
+- The rotation interval defaults to the `range.env` value (20 min). With a
+  practice length it is worked out instead, so each adversary runs about once
+  after the grace period (never under 5 min, no upper limit).
+- Practice length: rows past it are pruned, and pruned hits are written
+  disarmed. `competition-day` and `hunt` set 435 min. A grace longer than the
+  practice length is refused; a stack's time limit is its longest scenario's.
+- Windows plants (tier-8 ws1, tier-6 fs) read the same clock.

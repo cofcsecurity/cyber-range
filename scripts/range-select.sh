@@ -93,7 +93,7 @@ RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"   # the first is the "primary" for consu
 [ -n "$GRACE_ARG" ] && { GRACE_MIN="$GRACE_ARG"; GRACE_TYPED=1; }
 [ -n "$PRACTICE_ARG" ] && PRACTICE_MIN="$PRACTICE_ARG"
 for kv in ${SETS[@]+"${SETS[@]}"}; do k="${kv%%=*}"; v="${kv#*=}"; k=$(echo "$k" | tr a-z A-Z)
-  [ "$k" = GRACE ] && { GRACE_MIN="$v"; continue; }
+  [ "$k" = GRACE ] && { GRACE_MIN="$v"; GRACE_TYPED=1; continue; }
   case "$k" in ENABLE_*) ;; *) k="ENABLE_$k";; esac
   opt_keys | grep -qx "$k" || { echo "unknown option: $k" >&2; exit 2; }; eval "$k=$(norm "$v")"; done
 for kv in ${VALS[@]+"${VALS[@]}"}; do k="${kv%%=*}"; v="${kv#*=}"
@@ -200,21 +200,33 @@ done
 # practice length (what the team gets to practise; prunes the runsheet past it)
 case "$PRACTICE_MIN" in ""|*[!0-9]*|0) echo "practice length must be a whole number of minutes (60 / 120 / 435 for a full day, or custom)" >&2; exit 2;; esac
 # per-scenario grace suggestion and time limit: the suggestion is the maximum
-# GRACE_REC_MIN of the selected scenarios, the limit the minimum TIME_LIMIT_MIN
+# GRACE_REC_MIN of the selected scenarios, the limit the maximum TIME_LIMIT_MIN
+# (a stack runs as long as its longest scenario, so a short tier must not cap it)
 REC_GRACE=""; LIMIT_MIN=""
 for c in $RANGE_SCENARIOS; do
   se="$REPO/setups/$RANGE_SETUP/scenarios/$c/scenario.env"
   g="$(meta "$se" GRACE_REC_MIN)"; l="$(meta "$se" TIME_LIMIT_MIN)"
   case "$g" in ''|*[!0-9]*) ;; *) { [ -z "$REC_GRACE" ] || [ "$g" -gt "$REC_GRACE" ]; } && REC_GRACE="$g";; esac
-  case "$l" in ''|*[!0-9]*) ;; *) { [ -z "$LIMIT_MIN" ] || [ "$l" -lt "$LIMIT_MIN" ]; } && LIMIT_MIN="$l";; esac
+  case "$l" in ''|*[!0-9]*) ;; *) { [ -z "$LIMIT_MIN" ] || [ "$l" -gt "$LIMIT_MIN" ]; } && LIMIT_MIN="$l";; esac
 done
 if [ "$(getv ENABLE_ATTACKS)" = 1 ] && [ "$GRACE_TYPED" = 0 ] && [ -n "$REC_GRACE" ] && [ "$REC_GRACE" -gt "$GRACE_MIN" ]; then
   echo "note: applying the scenarios' suggested grace period: ${GRACE_MIN} -> ${REC_GRACE} min (override with --grace or the menu)"
   GRACE_MIN="$REC_GRACE"
 fi
-if [ -n "$LIMIT_MIN" ]; then
+# the practice length is the real clock: attacks that start after it never run
+if [ "$(getv ENABLE_ATTACKS)" = 1 ]; then
+  if [ "$GRACE_MIN" -gt "$PRACTICE_MIN" ]; then
+    echo "grace period ${GRACE_MIN} min is longer than the practice length (${PRACTICE_MIN} min): scheduled attacks would never start" >&2; exit 2
+  fi
+  [ "$GRACE_MIN" -eq "$PRACTICE_MIN" ] && echo "warning: grace period equals the practice length (${PRACTICE_MIN} min) -- no attacks will occur"
+fi
+if [ "$(getv ENABLE_REHITS)" = 1 ] && [ "$(getv REHIT_MIN)" -ge "$PRACTICE_MIN" ] 2>/dev/null; then
+  echo "warning: re-hit interval ($(getv REHIT_MIN) min) is not shorter than the practice length (${PRACTICE_MIN} min) -- no hit will repeat"
+fi
+[ -n "$LIMIT_MIN" ] && [ "$PRACTICE_MIN" -gt "$LIMIT_MIN" ] && echo "note: practice length (${PRACTICE_MIN} min) is longer than the selected scenarios' designed limit (${LIMIT_MIN} min)"
+if [ "$(getv ENABLE_ATTACKS)" = 1 ] && [ -n "$LIMIT_MIN" ]; then
   if [ "$GRACE_MIN" -gt "$LIMIT_MIN" ]; then
-    echo "grace period ${GRACE_MIN} min is longer than the selected scenario's time limit (${LIMIT_MIN} min): scheduled attacks would never start inside the event" >&2
+    echo "grace period ${GRACE_MIN} min is longer than the selected scenarios' time limit (${LIMIT_MIN} min): scheduled attacks would never start inside the event" >&2
     exit 2
   fi
   [ "$GRACE_MIN" -eq "$LIMIT_MIN" ] && echo "warning: grace period equals the time limit (${LIMIT_MIN} min) -- no attacks will occur during the event"
@@ -248,7 +260,7 @@ fi
   echo "RANGE_SETUP=$RANGE_SETUP"
   echo "RANGE_SCENARIO=$RANGE_SCENARIO"
   echo "RANGE_SCENARIOS=\"$RANGE_SCENARIOS\""
-  echo "WEB_VULNS=$WEB_VULNS"; echo "GRACE_MIN=$GRACE_MIN"; echo "PRACTICE_MIN=$PRACTICE_MIN"
+  echo "WEB_VULNS=$WEB_VULNS"; echo "GRACE_MIN=$GRACE_MIN"; echo "GRACE_TYPED=$GRACE_TYPED"; echo "PRACTICE_MIN=$PRACTICE_MIN"
   echo "PLANTS_OFF=\"$PLANTS_OFF\""
   echo "CALDERA_ADVERSARIES=\"$CALDERA_ADVERSARIES\""
   for k in $(opt_keys); do echo "$k=$(getv "$k")"; done
