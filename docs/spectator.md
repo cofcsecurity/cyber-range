@@ -25,28 +25,38 @@ scoring box).
 
 - **The map**: a Packet Tracer style topology of the edge (jump box and VPN), the white
   team's scoring box, Red's network and Blue's network, with a router and a switch per
-  subnet. Each box is a device card with its address and its services, marked ✓ or ✕ as
-  well as by colour. A service is ✕ when its port is closed **or** the scoring engine's
-  check of it fails.
+  subnet. Each box is a device card with its address and its services, ticked or crossed
+  out as well as coloured. A service is crossed out when its port is closed **or** the
+  scoring engine's check of it fails, and it carries the scored check's name everywhere.
+- **What to notice**: a tab above a card says what is wrong with it: **Red inside** (a Red
+  account is signed in on a Blue box, red outline), **web failing** (the box answers but a
+  scored service does not, amber outline) or **Down 3 minutes**. The header counts the Blue
+  boxes with Red inside, and a "Reading the map" key sits under the board.
 - **Static**: a box that is down turns to TV static with **NO SIGNAL**. Its site
-  snapshot, if it has one, goes to static too while the site is down.
-- **Presence**: header counts for Blue, Red and Gold presence, a disc on each box with
-  the number of people on it, and the first two names with where they came from. The board
-  on the right lists everyone by team. "Where from" is a range address: `VPN blue3`
+  snapshot, if it has one, goes to static too while the site is down. Its detail says how
+  long it has been down.
+- **Presence**: header counts of who is on for Blue, Red and Gold, and a disc on each box
+  with the number of people on it per team. The board on the right lists everyone by team
+  with the box they are on and where they came from. "Where from" is a range address: `VPN blue3`
   (10.200.0.4) for a VPN player, `via jump box` for an SSH player. A player's own home or
   venue address is never shown.
 - **Traffic**: animated lines between boxes that are talking to each other (red when one
   end is on Red's network).
 - **Box detail**: click a box (or open `/#web`) for its services, who is on it, its health
   (load, memory, uptime, network in and out, failed services), what it is talking to, and
-  for the web and mail boxes a **snapshot of the real page** with scripts and forms removed.
+  for the web and mail boxes a **snapshot of the real page** with scripts removed and forms
+  disabled. Escape or the browser's Back button returns to the board.
 - **The ticker**: a stock-market style tape along the bottom. Each scored service runs past
-  like a quote (`WEB ▼ DOWN`, `DNS ▲ UP`), then the score, the round and recent events. The
-  newest event pops into the **LATEST** slot on the left as it happens: a box or service
-  going down or coming back, someone signing in or leaving, every fifth round.
-- **Header**: the round, Blue's score, services up (with a bar), boxes up, the delay
-  badge (`DELAYED 5:00`, or `LIVE · TESTING` with no delay), and a warning when box health
-  is more than a few minutes old.
+  like a quote (`WEB DOWN`, `DNS UP`), then the score and recent events. The newest event
+  pops into the **Latest** slot on the left as it happens: a box or service going down or
+  coming back, Red getting inside a Blue box, someone signing in or leaving, every fifth
+  round. With reduced motion set, the tape stands still.
+- **Header**: the round, Blue's score, scored services up, boxes up, Blue boxes with Red
+  inside, who is on, the delay badge (`5:00 behind`, or `Live, for testing` with no delay),
+  and a warning when box health is more than a few minutes old. If the page loses the
+  server, the map greys out and says the picture is out of date.
+- **Light and dark**: it follows the device's setting; the button at the top right switches
+  it and the browser remembers the choice. The header and ticker stay dark in both.
 
 ## Fair play
 
@@ -55,14 +65,15 @@ The page is public, so it is built so that watching it gives neither team an edg
 - **It runs late.** `SPECTATOR_DELAY_SEC` (default 300) holds back *everything*: the
   map, presence, events and the site snapshots, which are kept per picture and served only
   when the delayed state points at them. Set it to 0 only for testing; the header then says
-  `LIVE · TESTING`.
+  `Live, for testing`.
 - **Nobody inside the range can reach it.** The white subnet's network ACL denies port 8090
   from every address in the VPC and from the NAT gateway, so Kali, Caldera and every Blue box
   are refused. VPN players are held to the destinations in their role's firewall chain, which
   does not include 8090. A player on their own network can open the public address, and then
   sees the same five-minute-old picture as everyone else.
 - **It holds nothing worth stealing.** No passwords, no plant details, no flags, no player
-  home addresses. Site snapshots carry no scripts or forms.
+  home addresses. Site snapshots carry no scripts, their forms post nowhere, and they are
+  shown in a sandboxed frame.
 - **It cannot be used to reach the range.** The web app only reads files the collector
   writes. It takes no input beyond a box name and a snapshot time that must match the
   current picture.

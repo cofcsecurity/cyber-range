@@ -362,7 +362,11 @@ def main():
             for p in n["people"]:
                 key = (n["id"], p["user"], p["from"])
                 if was is not None and key not in {(n["id"], q["user"], q["from"]) for q in was["people"]}:
-                    events.append({"ts": int(t0), "kind": p["role"], "text": "%s %s signed in on %s (%s)" % (p["role"].capitalize(), p["user"], n["label"], p["from"])})
+                    if p["role"] == "red" and n["zone"] == "blue":   # the headline spectators came for
+                        txt = "Red is inside %s (as %s)" % (n["label"], p["user"])
+                    else:
+                        txt = "%s %s signed in on %s (%s)" % (p["role"].capitalize(), p["user"], n["label"], p["from"])
+                    events.append({"ts": int(t0), "kind": p["role"], "text": txt})
             if was is not None:
                 for sv in n["svcs"]:
                     ws = next((x for x in was["svcs"] if x["port"] == sv["port"]), None)
