@@ -1,3 +1,8 @@
+# The public edge of the range: subnet 10.0.0.0/24 with the bastion (jump box) players
+# SSH and VPN into, its elastic IP, and the NAT gateway the private subnets (blue,
+# red, white) use to reach the internet. Wide-open network ACL on purpose: the
+# security groups and each box's own firewall do the restricting.
+# NAT gateways: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html
 resource "aws_subnet" "bastion_subnet" {
   vpc_id            = aws_vpc.range.id
   cidr_block        = "10.0.0.0/24"

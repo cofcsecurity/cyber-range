@@ -1,3 +1,9 @@
+# Entry point: Terraform and provider versions, the VPC (10.0.0.0/16) every box
+# lives in, the internet gateway, the allow-all default security group, the SSH key
+# pair, and `range_id` (the VPC id without its prefix, used to name per-range things).
+# Subnets live in bastion.tf, bluenet.tf, rednet.tf and whitenet.tf; the tighter
+# security groups for the Linux boxes are in security-groups.tf.
+# Terraform language basics: https://developer.hashicorp.com/terraform/language
 terraform {
   required_version = ">= 1.5.0"
 

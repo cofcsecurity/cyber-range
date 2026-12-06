@@ -13,11 +13,13 @@ touches Blue's boxes.
     right away (docker exec into the scoring web container) and marks the ticket
     "applied". Gold can also reset team logins.
 
-Config comes from /etc/helpdesk.env (written by scoring/deploy.sh).
+Config comes from /etc/helpdesk.env (written by scoring/deploy.sh). The access-
+recovery tickets are carried out by recover.py on a timer, not by this app.
 """
 import functools
 import json
 import os
+import re
 import secrets
 import sqlite3
 import subprocess
@@ -51,6 +53,18 @@ BOXES = {"web": "10.0.10.10", "mail": "10.0.10.40", "mysql": "10.0.10.20",
 BOX_ADMINS = {"web": "webdev", "mail": "mailadmin", "mysql": "dbadmin",
               "samba": "fsops", "dns": "netadmin", "mongo": "mongoadmin"}
 ORGANIZER_ACCOUNTS = ("ubuntu", "ec2-user", "admin", "root")
+# Which recovery this event offers (written into /etc/helpdesk.env by deploy.sh).
+RECOVERY_ON = os.environ.get("ENABLE_RECOVERY", "1") != "0"
+WIN_LIFELINE = os.environ.get("ENABLE_WIN_LIFELINE", "0") == "1"
+WINDOWS = {"dc": "10.0.10.60", "fs": "10.0.10.50", "ws1": "10.0.10.15", "ws2": "10.0.10.25"}
+if WIN_LIFELINE:   # Windows boxes can only be recovered over SSM, so they are offered only with it
+    BOXES.update(WINDOWS)
+    BOX_ADMINS.update({b: "Administrator" for b in WINDOWS})
+if not RECOVERY_ON:
+    CATEGORIES = [c for c in CATEGORIES if c[0] != "access-recovery"]
+# A recovery ticket's account name ends up in a command on the box (recover.py), so it
+# must be a plain Linux/Windows user name and nothing else.
+ACCOUNT_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,31}$")
 RECOVERY_DELAY_MIN = int(os.environ.get("RECOVERY_DELAY_MIN", "10"))
 RECOVERY_COST = int(os.environ.get("RECOVERY_COST", "0"))
 AUTO_RECOVERY = os.environ.get("HD_AUTO_RECOVERY", "1") != "0"
@@ -72,6 +86,11 @@ CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DE
 
 
 def db():
+    """This request's SQLite connection, opened on first use and closed at teardown.
+
+    Creates the tables and the two team logins the first time. `g` is Flask's
+    per-request scratch space: https://flask.palletsprojects.com/en/latest/appcontext/
+    """
     if "db" not in g:
         os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
         g.db = sqlite3.connect(DB_PATH)
@@ -103,6 +122,7 @@ def log(actor, target, action, ok=True):
 
 
 def login_required(*roles):
+    """Decorator: the page needs a signed-in user, and one of `roles` if any are given."""
     def deco(fn):
         @functools.wraps(fn)
         def wrapper(*a, **kw):
@@ -134,6 +154,7 @@ def login():
             session["hd_user"], session["hd_role"] = name, row["role"]
             log(name, name, "login")
             nxt = request.args.get("next", "")
+            # only paths on this site: "//host" would leave it (an open redirect)
             return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("tickets"))
         else:
             log(name, name, "login", False)
@@ -149,6 +170,7 @@ def logout():
 
 
 def get_ticket(tid):
+    """A ticket the signed-in user may see: Gold sees all, Blue only its own."""
     t = db().execute("SELECT * FROM tickets WHERE id=?", (tid,)).fetchone()
     if not t:
         abort(404)
@@ -170,7 +192,9 @@ def tickets():
 
 def new_form(code=200):
     return render_template("new.html", categories=CATEGORIES, accounts=SCORING_ACCOUNTS,
-                           boxes=BOXES, box_admins=BOX_ADMINS), code
+                           boxes=BOXES, box_admins=BOX_ADMINS, auto_recovery=AUTO_RECOVERY,
+                           win_lifeline=WIN_LIFELINE, windows=sorted(WINDOWS),
+                           delay=RECOVERY_DELAY_MIN), code
 
 
 @app.route("/tickets/new", methods=["GET", "POST"])
@@ -187,11 +211,11 @@ def new_ticket():
         return new_form(400)
     if cat == "access-recovery":
         box = f.get("box", "")
-        acct = f.get("acct_user", "").strip()
+        acct = f.get("rec_user", "").strip()   # its own field name: the credential form has acct_user
         if box not in BOXES:
             flash("Pick the box you are locked out of.", "err")
             return new_form(400)
-        if not acct or acct in ORGANIZER_ACCOUNTS:
+        if not acct or acct in ORGANIZER_ACCOUNTS or not ACCOUNT_NAME.match(acct):
             flash("Name the account to recover (the box's IT admin, not an organizer account).", "err")
             return new_form(400)
         # the budget: recovery tickets already spent (rejected ones do not count)
@@ -249,7 +273,7 @@ def new_ticket():
             ok, msg = apply_ticket(db().execute("SELECT * FROM tickets WHERE id=?", (tid,)).fetchone(), "auto")
             flash("Ticket #%s applied: the scoring engine now uses the new password." % tid if ok
                   else "Ticket #%s saved but the scoring engine update failed (%s). Press Retry." % (tid, msg), "" if ok else "err")
-    elif cat in AUTO:
+    elif cat in AUTO and AUTO_REPLY:
         status, note = AUTO[cat]
         db().execute("UPDATE tickets SET status=?, handler='auto', resolution=? WHERE id=?", (status, note, tid))
         db().commit()
@@ -262,10 +286,15 @@ def new_ticket():
 @app.route("/tickets/<int:tid>")
 @login_required()
 def ticket(tid):
-    return render_template("ticket.html", t=get_ticket(tid), role=session["hd_role"])
+    return render_template("ticket.html", t=get_ticket(tid), role=session["hd_role"], auto_recovery=AUTO_RECOVERY)
 
 
 def apply_to_scoring(service, username, password):
+    """Hand the new password to the root-owned helper (sudo, no password prompt).
+
+    The values go in on stdin as JSON, so they never appear in a process list or a
+    shell command line. Returns (ok, last line of the helper's output).
+    """
     try:
         r = subprocess.run(["sudo", "-n", "/usr/local/sbin/helpdesk-apply"],
                            input=json.dumps({"service": service, "username": username, "password": password}),
@@ -296,6 +325,7 @@ def apply_ticket(t, who, note=""):
     return ok, msg
 
 
+# What happens to the ticket types nobody needs to act on (looked up when a ticket is filed).
 AUTO = {
     "service-issue": ("open", "[auto] Logged. Check the scoreboard for the failing round and your service logs first; "
                               "the Gold team will look when they can."),
@@ -303,6 +333,7 @@ AUTO = {
                            "Anything not covered there: ask your Gold contact in person."),
 }
 AUTO_APPLY = os.environ.get("HD_AUTO_APPLY", "1") != "0"
+AUTO_REPLY = os.environ.get("HD_AUTO_REPLY", "1") != "0"
 
 
 @app.route("/tickets/<int:tid>/action", methods=["POST"])
@@ -322,6 +353,18 @@ def ticket_action(tid):
         db().commit()
         log(who, "ticket %s" % tid, "ticket-reject")
         flash("Ticket #%s rejected." % tid)
+    elif act == "recover" and t["category"] == "access-recovery" and t["status"] == "open":
+        # the same code the timer runs, for one ticket, now (Gold-manual or impatient)
+        try:
+            # root reads the recovery key; the sudoers rule from scoring/deploy.sh allows exactly this
+            p = subprocess.run(["sudo", "-n", "/usr/bin/python3", "/opt/scoring/helpdesk/recover.py", "--ticket", str(tid)],
+                               capture_output=True, text=True, timeout=150)
+            ok = p.returncode == 0
+        except subprocess.TimeoutExpired:
+            ok = False
+        log(who, "ticket %s" % tid, "ticket-recover", ok)
+        flash("Recovery done; the new password is on the ticket." if ok
+              else "Recovery did not go through; the reason is on the ticket. Try scripts/gold-revive.sh.", "" if ok else "err")
     elif act in ("approve", "retry"):
         if t["category"] != "scoring-credential":
             db().execute("UPDATE tickets SET status='closed', handler=?, resolution=?, updated=CURRENT_TIMESTAMP WHERE id=?",

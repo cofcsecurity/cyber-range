@@ -79,7 +79,7 @@ Set-LocalUser -Name 'Administrator' -Password (ConvertTo-SecureString $pw -AsPla
 New-NetFirewallRule -DisplayName 'Lockout RDP' -Direction Inbound -LocalPort 3389 -Protocol TCP -Action Block | Out-Null
 "$(Get-Date -Format s) lockout fired: Administrator pw changed, 3389 blocked (pw in the SSM lifeline recovery)" |
     Add-Content "$dir\phish.log"
-"@
+'@
 Set-Content "$dir\phish-lockout.ps1" $lock
 $lockAt = [int][double]::Parse((Get-Date -UFormat %s)) + 3600   # build + 60 min
 Set-Content "$dir\.phish-lockout-at" $lockAt

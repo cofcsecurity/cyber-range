@@ -5,7 +5,7 @@
 <div class="card">
   <p><b>Type:</b> {{ t.category }} &nbsp; <b>From:</b> {{ t.requester }} &nbsp; <b>Opened:</b> {{ t.created }}</p>
   {% if t.category == 'scoring-credential' %}<p><b>Service:</b> <code>{{ t.service }}</code> &nbsp; <b>Account:</b> <code>{{ t.acct_user }}</code> &nbsp; <b>New password:</b> {{ '••••••••' if t.new_password else 'not stored' }}</p>{% endif %}
-  {% if t.category == 'access-recovery' %}<p><b>Box:</b> <code>{{ t.service }}</code> &nbsp; <b>Account:</b> <code>{{ t.acct_user }}</code>{% if t.status == 'open' %} &nbsp; <span class="muted">recovery runs automatically once the delay expires; the new password comes back below</span>{% endif %}</p>{% endif %}
+  {% if t.category == 'access-recovery' %}<p><b>Box:</b> <code>{{ t.service }}</code> &nbsp; <b>Account:</b> <code>{{ t.acct_user }}</code>{% if t.status == 'open' %} &nbsp; <span class="muted">{% if auto_recovery %}recovery runs once the delay is up; the new password comes back below{% else %}waiting for the Gold team; the new password comes back below{% endif %}</span>{% endif %}</p>{% endif %}
   <p>{{ t.body }}</p>
   {% if t.resolution or t.handler %}<hr><p><b>Handled by:</b> {{ t.handler or '-' }}<br>{{ t.resolution }}</p>{% endif %}
 </div>
@@ -13,6 +13,7 @@
 <form class="box" method="post" action="/tickets/{{ t.id }}/action" style="margin-top:16px">
   <label>Note to the Blue team (optional)</label><textarea name="resolution"></textarea>
   <button name="action" value="approve">{{ ('Retry scoring engine update' if t.status == 'approved' else 'Approve and apply to scoring engine') if t.category == 'scoring-credential' else 'Resolve' }}</button>
+  {% if t.category == 'access-recovery' and t.status == 'open' %}<button name="action" value="recover">Run the recovery now</button>{% endif %}
   {% if t.status == 'open' %}<button class="bad" name="action" value="reject">Reject</button>{% endif %}
 </form>
 {% endif %}

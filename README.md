@@ -86,7 +86,9 @@ completion notification, so a run in progress doesn't look stalled.
 
 Pick a setup (the network), a scenario (what is planted on it) and options
 (VPN, Caldera, scheduled attacks, Security Onion, grace period). Details and
-how to add your own: [docs/selector.md](docs/selector.md).
+how to add your own: [docs/selector.md](docs/selector.md). Every option and
+setting in one table: [docs/options.md](docs/options.md). Which doc to read
+for what: [docs/README.md](docs/README.md).
 
 | Shortcut script | What it does |
 |---|---|
@@ -149,13 +151,14 @@ Runbook: [scoring/README.md](scoring/README.md).
 | `scripts/baseline-probe.sh` | Read-only snapshot of every box: service ports, name resolution through `10.0.10.5`, optional firewall posture. Run it on the bastion or the scoring box. |
 | `scripts/check-connectivity.sh` | Read-only check of the intended paths between boxes. Exits 1 if any fails. Run it after changing user data, images or security groups. |
 | `scripts/check-leaks.sh` | Read-only check for billable leftovers (volumes, addresses, NAT gateways, old instances). |
+| `scripts/gold-revive.sh` | Gold's manual lifeline: new password and lockout removed on any box (Linux or Windows) over SSM, even when SSH is dead. `scripts/gold-revive.sh web`, or `ws1 Administrator`. |
 
 ## Security Onion (on-prem)
 
 Security Onion runs on our own hardware and is provided at competition time.
-The range only sets up the clients (the blue Linux boxes) and an optional
-site-to-site link (`onprem.tf`), and does nothing unless `SO_MANAGER_IP` /
-`onprem_public_ip` are set. Plan and runbook:
+The range can set up the clients (the blue Linux boxes), leave them for Blue to
+set up, or skip Security Onion entirely (a menu choice), plus an optional
+site-to-site link (`onprem.tf`) that only exists when `onprem_public_ip` is set. Plan and runbook:
 [docs/security-onion.md](docs/security-onion.md).
 
 ## Handing the range to players

@@ -27,7 +27,7 @@ SCORING_HOST="${SCORING_HOST:-$(terraform output -raw scoring_private_ip)}"
 SCORING_EIP="$(terraform output -raw scoring_public_ip 2>/dev/null || true)"
 BASTION_USER="${BASTION_USER:-ubuntu}"
 SCORING_USER="${SCORING_USER:-ubuntu}"
-ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}"
+ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}"; ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
 SSH_KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$SSH_KEY" ] || { echo "[scoring] SSH key not found: $SSH_KEY (set SSH_KEY)" >&2; exit 1; }
 
@@ -59,7 +59,7 @@ log "configuring (secrets + cert on first run only)..."
 [ -f "$REPO_DIR/provision/range.env" ] || { echo "[scoring] missing $REPO_DIR/provision/range.env (demo creds); refusing to deploy" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$REPO_DIR/provision/range.env"
-box "RESET_DB=$RESET_DB BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+box "RESET_DB=$RESET_DB BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
 if [ ! -f .env ]; then
@@ -87,7 +87,8 @@ if [ ! -f credentials.txt ] || [ "$RESET_DB" = 1 ]; then
 fi
 # Help Desk (Gold team side): Flask app on :8080 that applies approved
 # password changes to the scoring DB through `docker exec` into the web container.
-sudo apt-get install -y -qq python3-flask gunicorn >/dev/null 2>&1 || sudo apt-get install -y python3-flask gunicorn
+# boto3: recover.py sends SSM recovery commands with it
+sudo apt-get install -y -qq python3-flask gunicorn python3-boto3 >/dev/null 2>&1 || sudo apt-get install -y python3-flask gunicorn python3-boto3
 id helpdesk >/dev/null 2>&1 || sudo useradd -r -m -s /usr/sbin/nologin helpdesk
 # The helpdesk user may run exactly one root-owned wrapper, with no arguments: it
 # feeds the fixed apply.py (root-owned copy) into the scoring web container.
@@ -114,6 +115,7 @@ RECOVERY_DELAY_MIN=$RECOVERY_DELAY_MIN
 RECOVERY_COST=$RECOVERY_COST
 RECOVERY_BUDGET=$RECOVERY_BUDGET
 HD_AUTO_RECOVERY=$HD_AUTO_RECOVERY
+ENABLE_RECOVERY=$ENABLE_RECOVERY
 ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE
 RANGE_DOMAIN=$RANGE_DOMAIN
 RANGE_USER=$RANGE_USER
@@ -127,6 +129,12 @@ ENVF
   sed -i '/^helpdesk-/d' credentials.txt
   printf 'helpdesk-blue(user blueteam):%s\nhelpdesk-gold(user goldteam):%s\n' "$HB" "$HG" >> credentials.txt
 fi
+# The event switches can change between deploys without a --reset-db; refresh them
+# every run (whole numbers only, so plain sed is safe).
+for kv in "HD_AUTO_RECOVERY=$HD_AUTO_RECOVERY" "HD_AUTO_APPLY=$HD_AUTO_APPLY" "HD_AUTO_REPLY=$HD_AUTO_REPLY" "ENABLE_RECOVERY=$ENABLE_RECOVERY" "ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE" \
+          "RECOVERY_DELAY_MIN=$RECOVERY_DELAY_MIN" "RECOVERY_COST=$RECOVERY_COST" "RECOVERY_BUDGET=$RECOVERY_BUDGET"; do
+  sudo sed -i "/^${kv%%=*}=/d" /etc/helpdesk.env && echo "$kv" | sudo tee -a /etc/helpdesk.env >/dev/null
+done
 sudo tee /etc/systemd/system/helpdesk.service >/dev/null <<UNIT
 [Unit]
 Description=Range help desk
