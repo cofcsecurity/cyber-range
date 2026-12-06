@@ -10,11 +10,10 @@
   (function () { var t = null; try { t = localStorage.getItem("overview-theme"); } catch (e) {}
     if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     document.documentElement.dataset.theme = t;
-    // motion and the calm profile: the visitor's saved choice, else off/on when the system asks for reduced motion
-    var m = null, c = null; try { m = localStorage.getItem("overview-motion"); c = localStorage.getItem("overview-calm"); } catch (e) {}
+    // motion: the visitor's saved choice, else off when the system asks for reduced motion
+    var m = null; try { m = localStorage.getItem("overview-motion"); } catch (e) {}
     var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.documentElement.dataset.motion = m === "on" || m === "off" ? m : (still ? "off" : "on");
-    document.documentElement.dataset.calm = c === "on" || c === "off" ? c : "off"; })();
+    document.documentElement.dataset.motion = m === "on" || m === "off" ? m : (still ? "off" : "on"); })();
 </script>
 <style>
   /* Two themes over one set of roles. The header and ticker are broadcast chrome and stay dark in both. */
@@ -212,15 +211,16 @@
     #latest { min-width:0; max-width:none; border-right:0; border-bottom:1px solid #233042; padding:8px 14px; }
     #tape { height:38px; line-height:38px; font-size:14px; }
   }
-  /* motion off (the header toggle; off by default when the system asks for reduced motion): nothing moves */
+  /* motion off (the header switch; off by default when the system asks for reduced motion): nothing moves,
+     the tape is hidden (the latest headline stays), and the page updates every 30 seconds */
   [data-motion="off"] .flow, [data-motion="off"] #track, [data-motion="off"] #latest.pop { animation:none; }
-  [data-motion="off"] #track { position:static; white-space:normal; padding:0 12px; }
-  /* calm profile: no motion (set with it), no scrolling tape, softer colour on the map, fewer updates */
-  [data-calm="on"] #tape { display:none; } [data-calm="on"] #latest { max-width:none; flex:1; border-right:0; }
-  [data-calm="on"] #map { filter:saturate(.55); } [data-calm="on"] .flow { opacity:.5; }
-  .toggles { display:flex; gap:6px; flex:none; }
-  .tg { height:34px; padding:0 10px; border-radius:8px; border:1px solid #2f3d4e; background:var(--night2); color:#dfe7f0; cursor:pointer; font:600 13px/1 inherit; font-family:inherit; display:inline-flex; align-items:center; gap:6px; }
-  .tg:hover { background:#223041; } .tg[aria-pressed="true"] { background:#dfe7f0; color:#0f1720; border-color:#dfe7f0; }
+  [data-motion="off"] #tape { display:none; } [data-motion="off"] #latest { max-width:none; flex:1; border-right:0; }
+  .tg { height:34px; padding:0 10px 0 8px; border-radius:8px; border:1px solid #2f3d4e; background:var(--night2); color:#dfe7f0; cursor:pointer; font:600 13px/1 inherit; font-family:inherit; display:inline-flex; align-items:center; gap:8px; flex:none; }
+  .tg:hover { background:#223041; }
+  .tg .sw { width:30px; height:18px; border-radius:9px; background:#3d4b5c; position:relative; flex:none; transition:background .15s; }
+  .tg .sw::after { content:""; position:absolute; left:2px; top:2px; width:14px; height:14px; border-radius:50%; background:#dfe7f0; transition:transform .15s; }
+  .tg[aria-checked="true"] .sw { background:#4ade80; } .tg[aria-checked="true"] .sw::after { transform:translateX(12px); background:#0f1720; }
+  [data-motion="off"] .tg .sw, [data-motion="off"] .tg .sw::after { transition:none; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
   .skip { position:absolute; left:8px; top:-40px; z-index:5; background:#fff; color:#0f1720; padding:6px 12px; border-radius:6px; font-weight:700; }
   .skip:focus { top:8px; }
@@ -256,10 +256,7 @@
     <div class="stat"><b id="pred" class="red">0</b><span>Red on</span></div>
     <div class="stat"><b id="pgold" class="gold">0</b><span>Gold on</span></div>
   </div>
-  <div class="toggles" role="group" aria-label="View settings">
-    <button id="motion" class="tg" type="button" aria-pressed="true">Motion</button>
-    <button id="calm" class="tg" type="button" aria-pressed="false">Calm</button>
-  </div>
+  <button id="motion" class="tg" type="button" role="switch" aria-checked="true" title="Animation, the scrolling tape and 4-second updates"><span class="sw" aria-hidden="true"></span><span id="motionlbl">Motion on</span></button>
   <button id="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
 </header>
 <main>
@@ -290,7 +287,6 @@ let state = null, selected = (location.hash || "").slice(1) || null;   // /#web 
 let POS = {}, ZONEOF = {}, lastEventKey = null, tapeKey = "", layoutKey = "", flowKey = "", panelKey = "";
 
 const still = () => document.documentElement.dataset.motion === "off";
-const calm = () => document.documentElement.dataset.calm === "on";
 const icon = (id, cls) => `<svg class="i${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
 function el(tag, attrs, parent, html) {
   const e = document.createElementNS(NS, tag);
@@ -721,25 +717,22 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
 });
 themeButton();
 
-// ---- motion and calm: visible toggles, remembered in this browser -------------------------------
-function viewButtons() {
-  const mo = !still(), ca = calm();
-  $("motion").setAttribute("aria-pressed", mo); $("motion").textContent = mo ? "Motion on" : "Motion off";
-  $("motion").title = mo ? "Stop all animation" : "Allow animation";
-  $("calm").setAttribute("aria-pressed", ca); $("calm").textContent = ca ? "Calm on" : "Calm off";
-  $("calm").title = "Calm: no motion, no scrolling tape, softer colours, updates every 30 seconds";
+// ---- motion: one visible switch, remembered in this browser ---------------------------------------
+function motionButton() {
+  const on = !still();
+  $("motion").setAttribute("aria-checked", on); $("motionlbl").textContent = on ? "Motion on" : "Motion off";
 }
-function setView(k, v) {
-  document.documentElement.dataset[k] = v;
-  try { localStorage.setItem("overview-" + k, v); } catch (e) {}
+function setMotion(v, remember) {
+  document.documentElement.dataset.motion = v;
+  if (remember) try { localStorage.setItem("overview-motion", v); } catch (e) {}
+  motionButton(); tapeKey = ""; flowKey = ""; layoutKey = ""; schedule(); render();
 }
-$("motion").addEventListener("click", () => { setView("motion", still() ? "on" : "off"); if (!still() && calm()) setView("calm", "off"); viewButtons(); tapeKey = ""; flowKey = ""; render(); });
-$("calm").addEventListener("click", () => { const on = !calm(); setView("calm", on ? "on" : "off"); if (on) setView("motion", "off"); viewButtons(); tapeKey = ""; flowKey = ""; schedule(); render(); });
-viewButtons();
-// the organizers can make calm the default for everyone (SPECTATOR_CALM=1); a visitor's own choice still wins
+$("motion").addEventListener("click", () => setMotion(still() ? "on" : "off", true));
+motionButton();
+// the organizers can turn motion off by default for everyone (SPECTATOR_MOTION=0); a visitor's own choice still wins
 function serverDefault() {
-  let saved = null; try { saved = localStorage.getItem("overview-calm"); } catch (e) {}
-  if (saved === null && state && state.calm_default && !calm()) { document.documentElement.dataset.calm = "on"; document.documentElement.dataset.motion = "off"; viewButtons(); schedule(); }
+  let saved = null; try { saved = localStorage.getItem("overview-motion"); } catch (e) {}
+  if (saved === null && state && state.motion_default === "off" && !still()) setMotion("off", false);
 }
 
 let lastBody = "";
@@ -753,9 +746,9 @@ async function tick() {
   catch (e) { document.body.classList.add("offline"); $("delay").className = "badge stale"; $("delay").textContent = "Offline"; $("sub").textContent = "Lost the connection to the overview, retrying"; }
 }
 let rz = null; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 150); });
-// page updates: every 4 seconds, every 30 in the calm profile
+// page updates: every 4 seconds, every 30 with motion off
 let timer = null;
-function schedule() { clearInterval(timer); timer = setInterval(tick, calm() ? 30000 : 4000); }
+function schedule() { clearInterval(timer); timer = setInterval(tick, still() ? 30000 : 4000); }
 tick(); schedule();
 </script>
 </body>

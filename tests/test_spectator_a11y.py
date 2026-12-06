@@ -1,5 +1,5 @@
 """The spectator page stays usable for everyone: a visible motion toggle that follows reduced motion and is
-remembered, a calm profile, a quiet live region, keyboard access, and text contrast of 4.5:1 or better."""
+remembered, a quiet live region, keyboard access, and text contrast of 4.5:1 or better."""
 import os
 import re
 
@@ -40,15 +40,15 @@ def test_text_contrast(name, fg, bg):
 def test_motion_toggle_follows_reduced_motion_and_is_remembered():
     head = HTML.split("</script>")[0]
     assert "prefers-reduced-motion: reduce" in head and 'localStorage.getItem("overview-motion")' in head
-    assert 'id="motion"' in HTML and 'aria-pressed' in HTML and 'id="calm"' in HTML
+    assert 'id="motion"' in HTML and 'role="switch" aria-checked="true"' in HTML and 'id="calm"' not in HTML
     # everything that moves is switched off by the one setting, not by the media query alone
     assert '[data-motion="off"] .flow' in HTML and '[data-motion="off"] #track' in HTML
     assert HTML.count("prefers-reduced-motion") == 1
 
 
-def test_calm_profile_hides_the_tape_and_slows_updates():
-    assert '[data-calm="on"] #tape { display:none; }' in HTML
-    assert "calm() ? 30000 : 4000" in HTML and "calm_default" in HTML
+def test_motion_off_hides_the_tape_and_slows_updates():
+    assert '[data-motion="off"] #tape { display:none; }' in HTML
+    assert "still() ? 30000 : 4000" in HTML and 'state.motion_default === "off"' in HTML
 
 
 def test_live_region_is_quiet():
