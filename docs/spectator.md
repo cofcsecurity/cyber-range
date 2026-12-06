@@ -58,13 +58,13 @@ scoring box).
   inside, who is on, the delay badge (`5:00 behind`, or `Live, for testing` with no delay),
   and a warning when box health is more than a few minutes old. If the page loses the
   server, the map greys out and says the picture is out of date.
-- **Motion and Calm**: two buttons at the top right. **Motion** stops every animation (the dashes, the
-  tape, the static, the pop of a new headline). It starts off when the device asks for reduced motion.
-  **Calm** is a quiet profile: no motion, no scrolling tape (the latest headline stays), softer colours on
-  the map, and updates every 30 seconds instead of every 4. The browser remembers both. Organizers can make
-  Calm the default for everyone with `SPECTATOR_CALM=1`; a visitor can still turn it off.
+- **Motion**: a switch at the top right. Off stops every animation (the dashes, the static, the pop of
+  a new headline), hides the scrolling tape (the latest headline stays) and slows updates from every 4
+  seconds to every 30. It starts off when the device asks for reduced motion, and the browser remembers
+  the choice. Organizers can turn it off by default for everyone with `SPECTATOR_MOTION=0`; a visitor can
+  still turn it back on.
 
-  ![Calm](screenshots/overview-calm.png)
+  ![Motion off](screenshots/overview-calm.png)
 - **Accessibility**: every text colour has a contrast of at least 4.5:1 in both themes (checked by
   `tests/test_spectator_a11y.py`). No state is shown by colour alone: lines differ by dash, services by
   tick or cross and strike-through, boxes by their tab text. Every box and every person on the board opens
