@@ -241,7 +241,9 @@ def new_ticket():
         service, pw = box, ""
         subject = subject or "Access recovery for %s (%s)" % (box, acct)
         body = body or ("Blue team is locked out of %s. Please reset %s to a fresh password, "
-                        "remove the DenyUsers drop-in and send the password back." % (box, acct))
+                        "remove the lockout (%s) and send the password back."
+                        % (box, acct, "the firewall block on remote desktop and the disabled account"
+                           if box in ("dc", "fs", "ws1", "ws2") else "the DenyUsers drop-in"))
     elif cat == "scoring-credential":
         service, acct, pw = f.get("service", ""), f.get("acct_user", "").strip(), f.get("new_password", "")
         if service not in SCORING_ACCOUNTS or not acct or not pw:

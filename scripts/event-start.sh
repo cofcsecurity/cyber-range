@@ -59,11 +59,15 @@ cal()   { ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY" "ubuntu@$CALDERA_IP" "$@"
 calin() { ssh    "${OPTS[@]}" -o "ProxyCommand=$PROXY" "ubuntu@$CALDERA_IP" "$@"; }
 
 ensure_clock_server() {
-  # read-only static server for the clock dir; idempotent
-  cal 'sudo install -d -m 755 /opt/caldera/clock && \
-    (test -f /etc/systemd/system/range-clock.service || \
-     printf "[Unit]\nDescription=Range trigger clock (read-only)\nAfter=network.target\n[Service]\nExecStart=/usr/bin/python3 -m http.server 8899 --directory /opt/caldera/clock --bind '"$CALDERA_IP"'\nRestart=always\n[Install]\nWantedBy=multi-user.target\n" | sudo tee /etc/systemd/system/range-clock.service >/dev/null) && \
-    sudo systemctl daemon-reload && sudo systemctl enable --now range-clock.service >/dev/null 2>&1; true'
+  # read-only static server; idempotent. The plants ask for /clock/<trigger>, so the server
+  # root is a small directory holding only a `clock` link to the clock files (serving
+  # /opt/caldera itself would expose the Caldera install). The files have no extension, which
+  # python serves as application/octet-stream; Windows PowerShell then returns the body as
+  # bytes and the plants' .Trim() fails, so the handler below answers text/plain.
+  cal 'sudo install -d -m 755 /opt/caldera/clock /opt/caldera/www && sudo ln -sfn /opt/caldera/clock /opt/caldera/www/clock && \
+    printf "import functools, http.server, sys\nH = http.server.SimpleHTTPRequestHandler\nH.extensions_map[\"\"] = \"text/plain\"\nhttp.server.ThreadingHTTPServer((sys.argv[1], 8899), functools.partial(H, directory=\"/opt/caldera/www\")).serve_forever()\n" | sudo tee /opt/caldera/clock-server.py >/dev/null && \
+    printf "[Unit]\nDescription=Range trigger clock (read-only)\nAfter=network.target\n[Service]\nExecStart=/usr/bin/python3 /opt/caldera/clock-server.py '"$CALDERA_IP"'\nRestart=always\n[Install]\nWantedBy=multi-user.target\n" | sudo tee /etc/systemd/system/range-clock.service >/dev/null && \
+    sudo systemctl daemon-reload && sudo systemctl enable range-clock.service >/dev/null 2>&1 && sudo systemctl restart range-clock.service; true'
 }
 write_clock() { # name epoch
   cal "sudo install -d -m 755 /opt/caldera/clock && printf '%s\n' '$2' | sudo tee /opt/caldera/clock/$1 >/dev/null"

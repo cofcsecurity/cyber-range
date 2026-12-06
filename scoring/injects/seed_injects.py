@@ -67,6 +67,7 @@ def seed_templates(catalog, event_start=None, max_offset=None, scale=1.0):
     """
     created = 0
     skipped = 0
+    rebased = 0
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     for idx, t_def in enumerate(catalog):
         title = t_def.get("title")
@@ -78,7 +79,15 @@ def seed_templates(catalog, event_start=None, max_offset=None, scale=1.0):
             print(f"note: inject '{title}' releases at T+{offset} min, past the "
                   f"{max_offset} min practice length; not seeded", file=sys.stderr)
             continue
-        if db.session.query(Template).filter(Template.title == title).first() is not None:
+        existing = db.session.query(Template).filter(Template.title == title).first()
+        if existing is not None:
+            # Seeded at build time, so its window counts from the build. When an event
+            # start is given (event-start.sh), move the window to count from that instead.
+            if event_start is not None and not t_def.get("start_time"):
+                existing.start_time = event_start + timedelta(minutes=offset)
+                existing.end_time = existing.start_time + timedelta(
+                    minutes=max(10, int(int(t_def.get("duration_min", 720)) * scale)))
+                rebased += 1
             skipped += 1
             continue
 
@@ -120,6 +129,8 @@ def seed_templates(catalog, event_start=None, max_offset=None, scale=1.0):
         created += 1
 
     db.session.commit()
+    if rebased:
+        print(f"re-based {rebased} existing inject window(s) on the event start")
     return created, skipped
 
 

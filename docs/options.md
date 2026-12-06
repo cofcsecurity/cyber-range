@@ -13,7 +13,7 @@ text. How to use them: [selector.md](selector.md).
 | Beacons (agents) | `ENABLE_BEACONS` | on | Caldera server | Caldera foothold agents on web, mail and mongo. |
 | Scheduled attacks | `ENABLE_ATTACKS` | on | Beacons (agents) | Caldera starts the next attack on a timer. Off = Caldera only acts when someone on red tells it to. |
 | Security Onion | `ENABLE_SO` | off |  | A Security Onion grid comes with this event. Below you choose who sets up the log forwarding on the boxes. |
-| Destructive red | `ENABLE_DESTRUCTIVE` | off |  | Hits run: red takes scored services down through doors Blue can close. Off = plants only, the guard refuses every manifest action. |
+| Destructive red | `ENABLE_DESTRUCTIVE` | off | Caldera server | Hits run: red takes scored services down through doors Blue can close. Off = plants only, the guard refuses every manifest action. Hits read their timer from the Caldera box, so this needs it. |
 | Lockouts | `ENABLE_LOCKOUT` | off | Destructive red, Access-recovery desk | Hits may change Blue's passwords, end sessions, deny SSH/RDP. The harshest hits; needs the recovery desk. |
 | Access-recovery desk | `ENABLE_RECOVERY` | off |  | Lets players file tickets to get back into a locked box. Lockouts need it. |
 | Windows lifeline | `ENABLE_WIN_LIFELINE` | off | Access-recovery desk | Lets the help desk recover Windows boxes too (over SSM). Off = Windows tickets are not offered; Gold can still recover them by hand. |

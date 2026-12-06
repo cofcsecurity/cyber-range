@@ -111,15 +111,18 @@ def linux_recovery_commands(acct, pw, sudo):
 
 
 def windows_recovery_commands(acct, pw):
-    """The Windows recovery: new password (account created if missing), RDP open again.
+    """The Windows recovery: new password and the account enabled (created if missing on a member box; a domain controller uses its AD account), RDP open again.
 
     The lockout adds a *block* rule ("Lockout RDP"), and a block beats any allow in
     Windows Firewall, so it has to be removed, not just the allow rule re-enabled.
     """
     return ["$ErrorActionPreference = 'Stop'",
             "$p = ConvertTo-SecureString '%s' -AsPlainText -Force" % pw,
-            "if (Get-LocalUser -Name '%s' -ErrorAction SilentlyContinue) { Set-LocalUser -Name '%s' -Password $p }"
-            " else { New-LocalUser -Name '%s' -Password $p -FullName 'Recovered account' | Out-Null }" % (acct, acct, acct),
+            # a domain controller has no local accounts: its users are in Active Directory
+            "if ((Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4) {"
+            " Set-ADAccountPassword -Identity '%s' -Reset -NewPassword $p; Enable-ADAccount -Identity '%s'; Unlock-ADAccount -Identity '%s' }"
+            " elseif (Get-LocalUser -Name '%s' -ErrorAction SilentlyContinue) { Set-LocalUser -Name '%s' -Password $p; Enable-LocalUser -Name '%s' }"
+            " else { New-LocalUser -Name '%s' -Password $p -FullName 'Recovered account' | Out-Null }" % ((acct,) * 7),
             "Get-NetFirewallRule -DisplayName 'Lockout RDP' -ErrorAction SilentlyContinue | Remove-NetFirewallRule",
             "Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue",
             "'recovered %s'" % acct]
@@ -230,11 +233,22 @@ def apply_recovery(t, env, db):
     return False
 
 
+def open_db(path):
+    """Open the help desk database that already exists; never create it.
+
+    recover.py runs as root from a timer, and the app (user helpdesk) creates the
+    database on its first request. If this script created the file first it would be
+    root-owned and empty, and the app could not write to it.
+    """
+    db = sqlite3.connect("file:%s?mode=rw" % path, uri=True)
+    db.row_factory = sqlite3.Row
+    return db
+
+
 def run_one(env, tid):
     """`recover.py --ticket N`: Gold pressed "Run the recovery now" on an open
     ticket. Runs whatever the auto mode is, and without waiting for the delay."""
-    db = sqlite3.connect(env.get("HELPDESK_DB", "/var/lib/helpdesk/helpdesk.db"))
-    db.row_factory = sqlite3.Row
+    db = open_db(env.get("HELPDESK_DB", "/var/lib/helpdesk/helpdesk.db"))
     t = db.execute("SELECT * FROM tickets WHERE id=? AND category='access-recovery' AND status='open'",
                    (tid,)).fetchone()
     if t is None:
@@ -252,14 +266,16 @@ def main():
         return 0
     db_path = env.get("HELPDESK_DB", "/var/lib/helpdesk/helpdesk.db")
     try:
-        db = sqlite3.connect(db_path)
-        db.row_factory = sqlite3.Row
+        db = open_db(db_path)
         now = int(time.time())
         due = db.execute("SELECT * FROM tickets WHERE category='access-recovery' "
                          "AND status='open' AND due_at IS NOT NULL AND due_at <= ? "
                          "ORDER BY due_at", (now,)).fetchall()
         applied = sum(1 for t in due if apply_recovery(t, env, db))
     except sqlite3.Error as e:
+        if "unable to open" in str(e) or "no such table" in str(e):
+            print("recover: help desk database not set up yet; nothing to do")
+            return 0
         sys.stderr.write("recover: %s\n" % e)
         return 1
     print("recover: %d due, %d applied" % (len(due), applied))
