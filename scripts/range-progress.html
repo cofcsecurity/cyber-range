@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Range build progress</title>
+<style>
+:root{
+  --bg:#12151b; --card:#1b2029; --ink:#e8ebf1; --mute:#9aa3b2; --line:#2c3341; --accent:#6c93ff;
+  --ok:#4cc27a; --warn:#e5a53a; --err:#ff7b6e; --chip:#262d3a; color-scheme:dark;
+}
+html[data-theme=light]{
+  --bg:#f5f6f8; --card:#fff; --ink:#1b1f27; --mute:#5d6676; --line:#dfe3ea; --accent:#2457d6;
+  --ok:#17803d; --warn:#9a5b00; --err:#b42318; --chip:#eef1f6; color-scheme:light;
+}
+*{box-sizing:border-box}
+html{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+body{margin:0}
+header{padding:18px 28px 6px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;font-weight:650}
+header .sub{color:var(--mute)}
+main{max-width:760px;margin:0 auto;padding:12px 28px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:16px}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 10px;font-weight:650}
+.head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.pct{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.state{font-weight:650}
+.eta{color:var(--mute);margin-left:auto;font-variant-numeric:tabular-nums}
+.track{height:10px;background:var(--line);border-radius:6px;overflow:hidden}
+.track i{display:block;height:100%;width:0;background:var(--accent);border-radius:6px;transition:width .6s ease}
+.s-ok .track i{background:var(--ok)} .s-failed .track i{background:var(--err)} .s-stopped .track i{background:var(--warn)}
+.s-ok .state{color:var(--ok)} .s-failed .state{color:var(--err)} .s-stopped .state{color:var(--warn)}
+ol.phases{list-style:none;margin:18px 0 0;padding:0}
+ol.phases li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line)}
+ol.phases li:first-child{border-top:0}
+.g{font-weight:700;text-align:center}
+li.done .g{color:var(--ok)} li.active .g{color:var(--accent)} li.failed .g{color:var(--err)} li.stopped .g{color:var(--warn)}
+li.pending{color:var(--mute)}
+li.active .lab,li.failed .lab{font-weight:650}
+.det{color:var(--mute);font-size:13px;text-align:right;overflow-wrap:anywhere}
+.msg{border-radius:9px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+.msg.err{background:color-mix(in srgb,var(--err) 14%,transparent)}
+.msg.warn{background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.msg.ok{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.msg ul{margin:6px 0 0;padding-left:18px}
+pre{margin:0;font:12.5px/1.45 Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mute)}
+pre.sum{color:var(--ink)}
+.foot{color:var(--mute);font-size:13px}
+code{font:12.5px Menlo,Consolas,monospace;background:var(--chip);border-radius:5px;padding:1px 5px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header><h1>Range build</h1><span class="sub" id="started"></span></header>
+<main>
+  <section class="card" id="top">
+    <div class="head"><span class="pct" id="pct">0%</span><span class="state" id="state">Starting</span><span class="eta" id="eta"></span></div>
+    <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="state" id="track"><i id="fill"></i></div>
+    <ol class="phases" id="phases"></ol>
+  </section>
+  <section id="msgs"></section>
+  <section class="card hidden" id="sumCard"><h2>The range</h2><pre class="sum" id="sum"></pre>
+    <p class="foot">The passwords are on your clipboard (they are never written to the log).</p></section>
+  <section class="card" id="lastCard"><h2>Latest from the log</h2><pre id="last"></pre></section>
+  <p class="foot" id="foot">You can close this page; the build carries on and a notification arrives when it ends.
+    To check later, run <code>scripts/range-status.sh</code>.</p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+if (matchMedia("(prefers-color-scheme: light)").matches) document.documentElement.dataset.theme = "light";
+const GLYPH = {done: "✔", active: "▸", failed: "✖", stopped: "▲", pending: ""};
+const STATE = {running: "Building", ok: "Built", failed: "Failed", stopped: "Stopped before the end", waiting: "Starting", nostart: "Not started"};
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+function draw(s) {
+  $("top").className = "card s-" + s.state;
+  $("pct").textContent = (s.percent || 0) + "%";
+  $("fill").style.width = (s.percent || 0) + "%";
+  $("track").setAttribute("aria-valuenow", s.percent || 0);
+  $("state").textContent = (STATE[s.state] || s.state) + (s.state === "ok" && s.warnings ? ", with warnings" : "");
+  let eta = "";
+  if (s.state === "running") eta = s.long ? "Taking longer than usual" : (s.eta >= 60 ? "About " + s.eta_text + " left, done around " + s.eta_clock : s.eta ? "Under a minute left" : "Nearly done");
+  $("eta").textContent = eta;
+  $("started").textContent = s.started_clock ? "started " + s.started_clock : "";
+  document.title = (s.state === "running" ? s.percent + "% · " : (STATE[s.state] || "") + " · ") + "Range build";
+  $("phases").innerHTML = (s.phases || []).map(p => '<li class="' + p.state + '"><span class="g" aria-hidden="true">' + GLYPH[p.state] +
+    '</span><span class="lab">' + esc(p.label) + '</span><span class="det">' + esc(p.detail || "") + "</span></li>").join("");
+  let m = "";
+  if (s.state === "waiting") m += '<p class="msg warn">Waiting for the build to start. It begins once the selector closes.</p>';
+  if (s.state === "nostart") m += '<p class="msg err">No build has started. If you began it from a terminal, look there; otherwise start it again.</p>';
+  if (s.state === "failed") m += '<div class="msg err"><b>' + esc(s.reason || "The build failed") + ".</b>" +
+    (s.errors && s.errors.length ? "<ul>" + s.errors.map(e => "<li>" + esc(e) + "</li>").join("") + "</ul>" : "") +
+    "<div>Full log: <code>" + esc(s.log || "") + "</code></div></div>";
+  else if (s.errors && s.errors.length) m += '<div class="msg err"><b>Terraform reported an error, so the range may be incomplete.</b><ul>' +
+    s.errors.map(e => "<li>" + esc(e) + "</li>").join("") + "</ul></div>";
+  if (s.warns && s.warns.length) m += '<div class="msg warn"><b>Warnings</b><ul>' + s.warns.map(e => "<li>" + esc(e) + "</li>").join("") + "</ul></div>";
+  if (s.state === "stopped") m += '<p class="msg warn">The build is no longer running and did not finish. The log says how far it got: <code>' + esc(s.log || "") + "</code></p>";
+  $("msgs").innerHTML = m;
+  const done = s.state === "ok" && s.summary && s.summary.length;
+  $("sumCard").classList.toggle("hidden", !done);
+  if (done) $("sum").textContent = s.summary.join("\n");
+  $("lastCard").classList.toggle("hidden", !!done || !(s.last && s.last.length));
+  $("last").textContent = (s.last || []).join("\n");
+  if (["ok", "failed", "stopped", "nostart"].includes(s.state))
+    $("foot").textContent = "The log: " + (s.log || s.log_dir || "") + (s.state === "ok" ? "" : ". To check again, run scripts/range-status.sh");
+}
+let finished = false, misses = 0;
+async function poll() {
+  try {
+    const r = await fetch("/api/status", {headers: {"X-Token": TOKEN}, cache: "no-store"});
+    if (!r.ok) throw new Error(r.status);
+    const s = await r.json(); misses = 0; draw(s);
+    finished = ["ok", "failed", "stopped", "nostart"].includes(s.state);
+  } catch (e) {
+    if (++misses > 3) { $("foot").textContent = "This page stopped updating (its little server has closed). Check the build with scripts/range-status.sh"; finished = true; }
+  }
+  if (!finished) setTimeout(poll, 2000);
+}
+poll();
+</script>
+</body>
+</html>

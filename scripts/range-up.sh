@@ -67,49 +67,78 @@ cd "$REPO_DIR"
 
 LOG_DIR="$HOME/Library/Logs/cyber-range"
 mkdir -p "$LOG_DIR"
-LOG_FILE="$LOG_DIR/range-up-$(date +%Y%m%d-%H%M%S).log"
+# RANGE_BUILD_CHILD=1: this run is the detached build that a terminal run started (below); that run
+# already made the log, checked the AWS account and said the build started.
+CHILD="${RANGE_BUILD_CHILD:-0}"
+if [ "$CHILD" = 1 ]; then LOG_FILE="$RANGE_LOG_FILE"
+else LOG_FILE="$LOG_DIR/range-up-$(date +%Y%m%d-%H%M%S).log"; : > "$LOG_FILE"; fi
+# Progress marks for scripts/range-status.sh (the terminal and browser progress views):
+# one line each, "#progress key=value ... t=<epoch seconds>", in the log only.
+mark() { print -r -- "#progress $* t=$(date +%s)" >> "$LOG_FILE"; }
+PHASES="terraform provision vpn"
+[ "$ENABLE_SCORING" != 0 ] && PHASES="$PHASES scoring"
+[ "${CLOCK_START:-manual}" = build ] && PHASES="$PHASES clock"
+PHASES="$PHASES summary"
+if [ "$CHILD" != 1 ]; then
+mark start phases="\"$PHASES\"" scenarios="\"$RANGE_SCENARIOS\""
 
 ACTUAL_ACCOUNT="$(aws sts get-caller-identity --query Account --output text 2>&1)" || {
   osascript -e "display notification \"AWS_PROFILE=$AWS_PROFILE failed to authenticate\" with title \"Cyber Range\" sound name \"Basso\""
-  echo "Failed to resolve AWS identity for profile $AWS_PROFILE: $ACTUAL_ACCOUNT" | tee "$LOG_FILE"
+  echo "Failed to resolve AWS identity for profile $AWS_PROFILE: $ACTUAL_ACCOUNT" | tee -a "$LOG_FILE"
+  mark end=failed reason="\"AWS login failed for profile $AWS_PROFILE\""
   exit 1
 }
 if [ "$ACTUAL_ACCOUNT" != "$EXPECTED_ACCOUNT" ]; then
   osascript -e "display notification \"Wrong AWS account: got $ACTUAL_ACCOUNT, expected $EXPECTED_ACCOUNT\" with title \"Cyber Range\" sound name \"Basso\""
-  echo "Refusing to run: AWS_PROFILE=$AWS_PROFILE resolved to account $ACTUAL_ACCOUNT, expected $EXPECTED_ACCOUNT" | tee "$LOG_FILE"
+  echo "Refusing to run: AWS_PROFILE=$AWS_PROFILE resolved to account $ACTUAL_ACCOUNT, expected $EXPECTED_ACCOUNT" | tee -a "$LOG_FILE"
+  mark end=failed reason="\"wrong AWS account ($ACTUAL_ACCOUNT)\""
   exit 1
 fi
 
 osascript -e "display notification \"Building range under $AWS_PROFILE (account $ACTUAL_ACCOUNT) - this takes a few minutes, watch for the completion notification.\" with title \"Cyber Range\" subtitle \"Build started\""
+fi
 
-STATUS=0
-{
+build_range() {
+local STATUS=0 PROV_WARN=0
+mark phase=terraform
+# Every step's exit status counts. (The old block sat on the left of `|| STATUS=$?`, where
+# the shell turns `set -e` off, so a failed apply went on to provisioning and "Build complete".)
+(
   echo "=== Range build started: $(date) ==="
   echo "AWS profile: $AWS_PROFILE (account $ACTUAL_ACCOUNT)"
-  terraform init -input=false
-  terraform plan -input=false -out=tfplan
-  terraform apply -input=false -auto-approve tfplan
+  rc=0
+  { terraform init -input=false && terraform plan -input=false -out=tfplan && terraform apply -input=false -auto-approve tfplan; } || rc=$?
   rm -f tfplan
-  echo "=== Range build finished: $(date) ==="
-} 2>&1 | tee "$LOG_FILE" || STATUS=$?
+  if [ "$rc" -eq 0 ]; then echo "=== Range build finished: $(date) ==="; else echo "=== Terraform FAILED (exit $rc): $(date) ==="; fi
+  exit "$rc"
+) 2>&1 | tee -a "$LOG_FILE" || STATUS=$?
 
 if [ "$STATUS" -eq 0 ]; then
   # Configure the blue Linux boxes (DNS, MySQL, web, mail, Samba, Mongo) + the VPN.
   # Non-fatal: the range itself is already built.
-  if ! "$REPO_DIR/scripts/provision-range.sh" 2>&1 | tee -a "$LOG_FILE"; then
+  mark phase=provision
+  if ! RANGE_PROGRESS_MARKS=1 "$REPO_DIR/scripts/provision-range.sh" 2>&1 | tee -a "$LOG_FILE"; then
+    PROV_WARN=1
     echo "WARN: provisioning had failures; re-run scripts/provision-range.sh" | tee -a "$LOG_FILE"
   fi
+  mark phase=vpn
   "$REPO_DIR/scripts/vpn-configs.sh" 2>&1 | tee -a "$LOG_FILE" || true
   # Bring up the scoring engine (non-fatal: the range itself is already built).
   if [ "$ENABLE_SCORING" = 0 ]; then echo "scoring box not built (ENABLE_SCORING=0): skipping the scoring deploy" | tee -a "$LOG_FILE"
-  elif ! "$REPO_DIR/scoring/deploy.sh" 2>&1 | tee -a "$LOG_FILE"; then
-    echo "WARN: scoring deploy failed; re-run scoring/deploy.sh" | tee -a "$LOG_FILE"
-    osascript -e "display notification \"Range built, but scoring deploy failed - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
+  else
+    mark phase=scoring
+    if ! "$REPO_DIR/scoring/deploy.sh" 2>&1 | tee -a "$LOG_FILE"; then
+      PROV_WARN=1
+      echo "WARN: scoring deploy failed; re-run scoring/deploy.sh" | tee -a "$LOG_FILE"
+      osascript -e "display notification \"Range built, but scoring deploy failed - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
+    fi
   fi
   # CLOCK_START=build: T0 is the end of the build. (manual: the organizer runs event-start.sh.)
   if [ "${CLOCK_START:-manual}" = build ]; then
+    mark phase=clock
     "$REPO_DIR/scripts/event-start.sh" 2>&1 | tee -a "$LOG_FILE" || echo "WARN: event-start.sh failed; run it by hand" | tee -a "$LOG_FILE"
   fi
+  mark phase=summary
   BASTION_IP="$(terraform output -raw bastion_public_ip 2>/dev/null || true)"
   SCORING_IP="$(terraform output -raw scoring_public_ip 2>/dev/null || true)"
   VPN_COUNT="$(find "$REPO_DIR/vpn-configs" -name "*.conf" 2>/dev/null | wc -l | tr -d ' ')"
@@ -153,15 +182,46 @@ Caldera (http://10.0.30.20:8888):
 $CALDERA_CREDS
 Scored service accounts (one password each): range_user $(rpw RANGE_DB_PASSWORD), sambauser $(rpw RANGE_SMB_PASSWORD), mailbox $(rpw RANGE_MAIL_PASSWORD)
 Per-box logins: setups/${RANGE_SETUP:-acme}/users.csv"
+  SUB="Build complete"; [ "$PROV_WARN" = 1 ] && SUB="Build complete, with warnings (see the log)"
   if [ -n "$BASTION_IP" ]; then
     printf '%s\n' "$CLIP" | pbcopy   # summary + passwords go to the clipboard only
     VPN_NOTE="${VPN_COUNT} VPN configs"; [ "$ENABLE_VPN" = 0 ] && VPN_NOTE="SSH only"
-    osascript -e "display notification \"Scoreboard: https://${SCORING_IP:-?} | Details copied to clipboard | ${VPN_NOTE}\" with title \"Cyber Range\" subtitle \"Build complete\" sound name \"Glass\""
+    osascript -e "display notification \"Scoreboard: https://${SCORING_IP:-?} | Details copied to clipboard | ${VPN_NOTE}\" with title \"Cyber Range\" subtitle \"$SUB\" sound name \"Glass\""
   else
-    osascript -e 'display notification "Range build complete (jumpbox IP unavailable)" with title "Cyber Range" sound name "Glass"'
+    osascript -e "display notification \"Range build complete (jumpbox IP unavailable)\" with title \"Cyber Range\" subtitle \"$SUB\" sound name \"Glass\""
   fi
+  mark end=ok warnings=$PROV_WARN
 else
   osascript -e "display notification \"Range build FAILED - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
+  mark end=failed reason="\"terraform stopped with an error (exit $STATUS)\""
 fi
+return "$STATUS"
+}
 
+# In a terminal: build in the background and show the progress view (bar, phase, time left).
+# Leaving the view (q or Ctrl-C) does not stop the build. RANGE_PROGRESS=0 shows the raw
+# output instead, as does a run with no terminal (a Shortcut) or no python3.
+# The build runs as its own session (setsid), so closing the terminal window cannot stop it.
+# (A trap '' HUP in a subshell is not enough: zsh does not pass the ignore on to the
+# subshell's pipelines, and terraform died with the window.)
+if [ "$CHILD" = 1 ]; then
+  mark pid=$$
+  STATUS=0; build_range || STATUS=$?
+  exit "$STATUS"
+fi
+if [ -t 1 ] && [ "${RANGE_PROGRESS:-1}" != 0 ] && command -v python3 >/dev/null 2>&1; then
+  RANGE_BUILD_CHILD=1 RANGE_LOG_FILE="$LOG_FILE" ACTUAL_ACCOUNT="$ACTUAL_ACCOUNT" \
+    python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' zsh "$0" < /dev/null > /dev/null 2>&1 &
+  BUILD_PID=$!
+  trap 'true' INT
+  W=0; python3 "$SCRIPT_DIR/range-status.py" --watch --log "$LOG_FILE" || W=$?
+  trap - INT
+  if kill -0 "$BUILD_PID" 2>/dev/null; then
+    echo "The build carries on in the background. Check on it: scripts/range-status.sh (or --watch)"
+    exit 0
+  fi
+  exit "$W"
+fi
+mark pid=$$
+STATUS=0; build_range || STATUS=$?
 exit "$STATUS"
