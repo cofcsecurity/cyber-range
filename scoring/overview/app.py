@@ -23,7 +23,7 @@ def headers(r):
         # the page itself may run its own script; snapshots are shown in a sandboxed iframe and
         # bring their own stricter policy (setdefault keeps it). The page is a file response
         # (direct_passthrough), which must not skip this.
-        r.headers.setdefault("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'")
+        r.headers.setdefault("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'none'; connect-src 'self'; script-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'")
     return r
 
 
@@ -79,9 +79,10 @@ def snapshot(name, ts):
     # a box id (the collector's own key) and nothing else; send_from_directory refuses any path outside DATA
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", name) or shown.get(name) != ts:
         abort(404)
-    r = send_from_directory(DATA, "snap-%s-%d.html" % (name, ts), mimetype="text/html", max_age=0)
-    # inert: no scripts (stripped by the collector, blocked again here), no forms, no outside loads
-    r.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'"
+    # a still picture made on the scoring box: an image, nothing to click, no path to the service
+    r = send_from_directory(DATA, "snap-%s-%d.png" % (name, ts), mimetype="image/png", max_age=0)
+    r.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    r.headers["Content-Disposition"] = "inline"
     return r
 
 

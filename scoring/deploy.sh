@@ -116,6 +116,9 @@ fi
 # password changes to the scoring DB through `docker exec` into the web container.
 # boto3: recover.py sends SSM recovery commands with it
 sudo apt-get install -y -qq python3-flask gunicorn python3-boto3 >/dev/null 2>&1 || sudo apt-get install -y python3-flask gunicorn python3-boto3
+# the spectator overview's still pictures of service pages (scoring/overview/picture.py); without it the
+# page says there is no picture, nothing else breaks
+if [ "${ENABLE_SPECTATOR:-1}" = 1 ]; then sudo apt-get install -y -qq wkhtmltopdf xvfb >/dev/null 2>&1 || echo "[scoring] wkhtmltopdf not installed: spectators get no page pictures"; fi
 id helpdesk >/dev/null 2>&1 || sudo useradd -r -m -s /usr/sbin/nologin helpdesk
 # The helpdesk user may run exactly one root-owned wrapper, with no arguments: it
 # feeds the fixed apply.py (root-owned copy) into the scoring web container.

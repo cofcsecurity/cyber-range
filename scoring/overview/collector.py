@@ -16,7 +16,7 @@ import base64, json, os, re, socket, ssl, sys, time, urllib.request
 from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import feed, spoilers  # noqa: E402  (siblings: the shared feed and spoiler control)
+import feed, picture, spoilers  # noqa: E402  (siblings: the shared feed, pictures, spoiler control)
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
 TELEMETRY_SEC = int(os.environ.get("TELEMETRY_SEC", "60"))
@@ -186,22 +186,22 @@ class Clean(HTMLParser):
 
 
 def snapshot(name, ip, port, path):
+    """Fetch the page once, strip it, and keep only a still picture of it. -> (ts, None) or (None, reason)."""
     url = "http://%s:%d%s" % (ip, port, path)
     try:
         body, _ = http(url, 6, 800_000)
-        c = Clean(url); c.feed(body.decode("utf8", "ignore"))
-        html = "<!doctype html><meta charset=utf-8><style>body{margin:8px}</style>" + spoilers.load().text("".join(c.out))
-        ts = int(time.time())
-        # one file per picture, so the page can show the one that matches the DELAYED state (a live
-        # snapshot would let a player watch the other side's site in real time)
-        tmp = os.path.join(DATA, "snap-%s-%d.html.tmp" % (name, ts))
-        open(tmp, "w").write(html); os.replace(tmp, os.path.join(DATA, "snap-%s-%d.html" % (name, ts)))
-        for f in os.listdir(DATA):   # keep the delay plus some slack
-            m = re.fullmatch(r"snap-[a-z0-9_-]+-(\d+)\.html", f)
-            if m and int(m.group(1)) < ts - DELAY_SEC - 600: os.remove(os.path.join(DATA, f))
-        return ts
     except Exception:
-        return None
+        return None, "the page did not answer"
+    c = Clean(url); c.feed(body.decode("utf8", "ignore"))
+    html = "<!doctype html><meta charset=utf-8><style>body{margin:8px;background:#fff}</style>" + spoilers.load().text("".join(c.out))
+    ts = int(time.time())
+    # one file per picture, so the page can show the one that matches the DELAYED state (a live
+    # picture would let a player watch the other side's site in real time)
+    why = picture.render(html, os.path.join(DATA, "snap-%s-%d.png" % (name, ts)))
+    for f in os.listdir(DATA):   # keep the delay plus some slack; old HTML snapshots from earlier builds go too
+        m = re.fullmatch(r"snap-[a-z0-9_-]+-(\d+)\.(png|html)", f)
+        if m and (m.group(2) == "html" or int(m.group(1)) < ts - DELAY_SEC - 600): os.remove(os.path.join(DATA, f))
+    return (None, why) if why else (ts, None)
 
 
 # ---- AWS SSM telemetry --------------------------------------------------------------------
@@ -311,7 +311,7 @@ def main():
         import traffic as tr
         logs = boto3.client("logs", region_name=REGION)
     prev, prev_net, events, cache = {}, {}, [], {"ips": {}, "round": None}
-    snaps, history = {}, []
+    snaps, snap_why, history = {}, {}, []
     while True:
         t0 = time.time()
         if t0 - last_tele >= TELEMETRY_SEC:
@@ -320,9 +320,11 @@ def main():
             last_tele = time.time()
         if t0 - last_snap >= 30:
             for n, (_, ip, port, path) in SNAPS.items():
-                if n in spoilers.load().nosnap: snaps.pop(n, None); continue
-                ts = snapshot(n, ip, port, path)
-                if ts: snaps[n] = ts
+                if n in spoilers.load().nosnap:
+                    snaps.pop(n, None); snap_why[n] = "the organizers do not show this page"; continue
+                ts, why = snapshot(n, ip, port, path)
+                if ts: snaps[n] = ts; snap_why.pop(n, None)
+                else: snap_why[n] = why
             last_snap = time.time()
         bastion_ip = cache.get("bastion_ip")   # its address is DHCP: found by its Name tag
         if logs and t0 - last_traffic >= TRAFFIC_SEC:
@@ -417,7 +419,7 @@ def main():
         state = {"ts": int(t0), "title": TITLE, "round": rnd, "score": {"labels": bar.get("labels", []), "service": bar.get("service_scores", []),
                  "inject": bar.get("inject_scores", []), "total": bar.get("adjusted_scores", [])},
                  "services": svc_rows, "nodes": nodes, "edges": [{"a": a, "b": b, "n": n} for (a, b), n in edges.items()],
-                 "vpn": vpn, "events": events, "snaps": snaps, "telemetry_age": int(t0 - last_tele)}
+                 "vpn": vpn, "events": events, "snaps": dict(snaps), "snap_why": dict(snap_why), "telemetry_age": int(t0 - last_tele)}
         rules = spoilers.load()
         state = rules.scrub(state)
         new_ev = [e for e in state["events"] if e["ts"] > cache.get("fed", 0)]
