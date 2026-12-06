@@ -27,3 +27,4 @@ player-credentials.txt
 .env
 .env.*
 !.env.example
+.pytest_cache/

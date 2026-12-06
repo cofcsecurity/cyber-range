@@ -144,7 +144,8 @@ class Clean(HTMLParser):
         if self.skip: return
         if tag == "link" and "stylesheet" in (a.get("rel") or "") and a.get("href"):
             body, _ = self._inline(a["href"])
-            if body: self.out.append("<style>%s</style>" % re.sub(r"url\(([^)]+)\)", lambda m: self._css_url(m), body.decode("utf8", "ignore"))); return
+            # "</" inside the CSS would close the <style> and let markup through: escape it
+            if body: self.out.append("<style>%s</style>" % re.sub(r"url\(([^)]+)\)", lambda m: self._css_url(m), body.decode("utf8", "ignore")).replace("</", "<\\/")); return
         if tag == "img" and a.get("src"):
             body, ct = self._inline(a["src"])
             if body and ct.startswith("image/"): a["src"] = "data:%s;base64,%s" % (ct, base64.b64encode(body).decode())

@@ -16,8 +16,10 @@ def headers(r):
     r.headers["Cache-Control"] = "no-store"
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Referrer-Policy"] = "no-referrer"
-    if r.mimetype == "text/html" and r.direct_passthrough is False:
-        # the page itself may run its own script; snapshots are shown in a sandboxed iframe
+    if r.mimetype == "text/html":
+        # the page itself may run its own script; snapshots are shown in a sandboxed iframe and
+        # bring their own stricter policy (setdefault keeps it). The page is a file response
+        # (direct_passthrough), which must not skip this.
         r.headers.setdefault("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'")
     return r
 
