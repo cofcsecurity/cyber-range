@@ -70,6 +70,22 @@ log "configuring (secrets + cert on first run only)..."
 [ -f "$REPO_DIR/provision/range.env" ] || { echo "[scoring] missing $REPO_DIR/provision/range.env (demo creds); refusing to deploy" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$REPO_DIR/provision/range.env"
+
+# What spectators must never see (scoring/overview/spoilers.py, docs/spectator-plan.md): the setup's and each
+# scenario's spectator-never-show.txt, the range passwords, and the web flaws planted this build.
+never_show() {
+  local s="${RANGE_SETUP:-acme}" sc f
+  echo "# written by scoring/deploy.sh: what the spectator overview never shows"
+  f="$REPO_DIR/setups/$s/spectator-never-show.txt"; [ -f "$f" ] && cat "$f"
+  for sc in ${RANGE_SCENARIOS:-${RANGE_SCENARIO:-baseline}}; do
+    f="$REPO_DIR/setups/$s/scenarios/$sc/spectator-never-show.txt"; [ -f "$f" ] && cat "$f"
+    f="$REPO_DIR/setups/$s/scenarios/$sc/scenario.env"
+    [ -f "$f" ] && (WEB_VULNS=""; . "$f" >/dev/null 2>&1; echo "$WEB_VULNS") | tr ', ' '\n\n' | sed -n 's/^\([a-z0-9]*_[a-z0-9_]*\)$/text: \1/p'
+  done
+  for v in "${RANGE_DB_PASSWORD:-}" "${RANGE_SMB_PASSWORD:-}" "${RANGE_MAIL_PASSWORD:-}"; do [ -n "$v" ] && printf 'text: %s\n' "$v"; done
+  true
+}
+never_show | box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/never-show.txt >/dev/null && sudo chmod 600 /etc/overview/never-show.txt'
 box "RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
@@ -201,6 +217,8 @@ if [ "${ENABLE_SPECTATOR:-1}" = 1 ]; then
   id overview >/dev/null 2>&1 || sudo useradd -r -m -d /var/lib/overview -s /usr/sbin/nologin overview
   sudo usermod -c "Range spectator overview - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview
   sudo install -d -o overview -g overview -m 755 /var/lib/overview
+  # the web app (user overview) applies the spoiler list too: readable by root and the overview group only
+  [ -f /etc/overview/never-show.txt ] && sudo chgrp overview /etc/overview/never-show.txt && sudo chmod 640 /etc/overview/never-show.txt
   sudo tee /opt/scoring/overview/README-OUT-OF-SCOPE.txt >/dev/null <<'NOTE'
 Range spectator overview: WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue.
 It shows people watching the range which boxes are up, who is logged in and how busy the network is, a few

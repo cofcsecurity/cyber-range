@@ -133,6 +133,11 @@ The page is public, so it is built so that watching it gives neither team an edg
   sees the same five-minute-old picture as everyone else.
 - **Traffic, when on, is connection records only**, at least as late as the map, with every address
   replaced by a name and odd ports unnamed (see "Traffic" above).
+- **A never-show list.** Words, patterns, events and fields on `/etc/overview/never-show.txt` are hidden
+  from everything spectators get: the picture, the feed, snapshots, and later the timeline and exports.
+  `scoring/deploy.sh` builds it from `setups/<setup>/spectator-never-show.txt`, each scenario's own
+  `spectator-never-show.txt`, the range passwords and the web flaws planted in this build. The collector
+  applies it when writing and the web app again when serving. See [the plan](spectator-plan.md), stage 1.
 - **It holds nothing worth stealing.** No passwords, no plant details, no flags, no player
   home addresses. Site snapshots carry no scripts, their forms post nowhere, and they are
   shown in a sandboxed frame.

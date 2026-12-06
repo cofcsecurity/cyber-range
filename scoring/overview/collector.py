@@ -15,6 +15,9 @@ The web app never talks to the range: it only reads the files this process write
 import base64, json, os, re, socket, ssl, sys, time, urllib.request
 from html.parser import HTMLParser
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import feed, spoilers  # noqa: E402  (siblings: the shared feed and spoiler control)
+
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
 TELEMETRY_SEC = int(os.environ.get("TELEMETRY_SEC", "60"))
 # Spectators see the range this many seconds late (a delayed broadcast), so nobody on Red or Blue can use the
@@ -185,7 +188,7 @@ def snapshot(name, ip, port, path):
     try:
         body, _ = http(url, 6, 800_000)
         c = Clean(url); c.feed(body.decode("utf8", "ignore"))
-        html = "<!doctype html><meta charset=utf-8><style>body{margin:8px}</style>" + "".join(c.out)
+        html = "<!doctype html><meta charset=utf-8><style>body{margin:8px}</style>" + spoilers.load().text("".join(c.out))
         ts = int(time.time())
         # one file per picture, so the page can show the one that matches the DELAYED state (a live
         # snapshot would let a player watch the other side's site in real time)
@@ -315,6 +318,7 @@ def main():
             last_tele = time.time()
         if t0 - last_snap >= 30:
             for n, (_, ip, port, path) in SNAPS.items():
+                if n in spoilers.load().nosnap: snaps.pop(n, None); continue
                 ts = snapshot(n, ip, port, path)
                 if ts: snaps[n] = ts
             last_snap = time.time()
@@ -375,7 +379,7 @@ def main():
         for n in nodes:
             was = prev.get(n["id"])
             if was is not None and was["up"] != n["up"]:
-                events.append({"ts": int(t0), "kind": "up" if n["up"] else "down", "text": "%s is %s" % (n["label"], "back up" if n["up"] else "DOWN")})
+                events.append({"ts": int(t0), "kind": "up" if n["up"] else "down", "box": n["id"], "text": "%s is %s" % (n["label"], "back up" if n["up"] else "DOWN")})
             for p in n["people"]:
                 key = (n["id"], p["user"], p["from"])
                 if was is not None and key not in {(n["id"], q["user"], q["from"]) for q in was["people"]}:
@@ -383,16 +387,16 @@ def main():
                         txt = "Red is inside %s (as %s)" % (n["label"], p["user"])
                     else:
                         txt = "%s %s signed in on %s (%s)" % (p["role"].capitalize(), p["user"], n["label"], p["from"])
-                    events.append({"ts": int(t0), "kind": p["role"], "text": txt})
+                    events.append({"ts": int(t0), "kind": p["role"], "box": n["id"], "role": p["role"], "act": "red_in" if p["role"] == "red" and n["zone"] == "blue" else "signin", "text": txt})
             if was is not None:
                 for sv in n["svcs"]:
                     ws = next((x for x in was["svcs"] if x["port"] == sv["port"]), None)
                     if ws and ws["up"] != sv["up"] and n["up"] == was["up"]:
-                        events.append({"ts": int(t0), "kind": "up" if sv["up"] else "down", "text": "%s %s %s" % (n["label"], sv["name"], "restored" if sv["up"] else "DOWN")})
+                        events.append({"ts": int(t0), "kind": "up" if sv["up"] else "down", "box": n["id"], "svc": sv["name"], "text": "%s %s %s" % (n["label"], sv["name"], "restored" if sv["up"] else "DOWN")})
                 now_p = {(q["user"], q["from"]) for q in n["people"]}
                 for q in was["people"]:
                     if (q["user"], q["from"]) not in now_p:
-                        events.append({"ts": int(t0), "kind": "left", "text": "%s %s left %s" % (q["role"].capitalize(), q["user"], n["label"])})
+                        events.append({"ts": int(t0), "kind": "left", "box": n["id"], "role": q["role"], "text": "%s %s left %s" % (q["role"].capitalize(), q["user"], n["label"])})
             prev[n["id"]] = n
         events = events[-60:]
         overview = jget("/api/overview/data") or {}
@@ -403,10 +407,24 @@ def main():
         if rd is not None and cache.get("round") is not None and rd != cache["round"] and rd % 5 == 0:
             events.append({"ts": int(t0), "kind": "round", "text": "Round %s scored" % rd})
         cache["round"] = rd
+        paused = bool(isinstance(rnd, dict) and rnd.get("engine_paused"))
+        if cache.get("paused") is not None and paused != cache["paused"]:
+            events.append({"ts": int(t0), "kind": "round", "act": "paused" if paused else "resumed",
+                           "text": "The organizers paused the event" if paused else "The event is running again"})
+        cache["paused"] = paused
         state = {"ts": int(t0), "title": TITLE, "round": rnd, "score": {"labels": bar.get("labels", []), "service": bar.get("service_scores", []),
                  "inject": bar.get("inject_scores", []), "total": bar.get("adjusted_scores", [])},
                  "services": svc_rows, "nodes": nodes, "edges": [{"a": a, "b": b, "n": n} for (a, b), n in edges.items()],
                  "vpn": vpn, "events": events, "snaps": snaps, "telemetry_age": int(t0 - last_tele)}
+        rules = spoilers.load()
+        state = rules.scrub(state)
+        new_ev = [e for e in state["events"] if e["ts"] > cache.get("fed", 0)]
+        feed.append(os.path.join(DATA, "feed.jsonl"), new_ev)
+        if new_ev: cache["fed"] = max(e["ts"] for e in new_ev)
+        feed.append(os.path.join(DATA, "samples.jsonl"), [feed.sample(state)])
+        if t0 - cache.get("trimmed", 0) > 600:
+            for f in ("feed.jsonl", "samples.jsonl"): feed.trim(os.path.join(DATA, f), t0)
+            cache["trimmed"] = t0
         history.append(state)
         due = [h for h in history if h["ts"] <= t0 - DELAY_SEC]
         shown = due[-1] if due else None
@@ -419,7 +437,7 @@ def main():
             if traffic and traffic["to"] <= shown["ts"]: out["traffic"] = dict(traffic, error=traffic_err)
             else: out["traffic"] = {"rows": [], "boxes": {}, "waiting": not traffic_err, "error": traffic_err}
         tmp = os.path.join(DATA, "state.json.tmp")
-        open(tmp, "w").write(json.dumps(out)); os.replace(tmp, os.path.join(DATA, "state.json"))
+        open(tmp, "w").write(json.dumps(spoilers.load().scrub(out))); os.replace(tmp, os.path.join(DATA, "state.json"))
         time.sleep(max(1, CYCLE_SEC - (time.time() - t0)))
 
 
