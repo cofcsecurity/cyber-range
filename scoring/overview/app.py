@@ -3,8 +3,11 @@
 almost nothing: it serves one page, the collector's latest state.json, and the collector's
 sanitised page snapshots. It has no way to reach a range box and takes no input beyond a fixed
 set of snapshot names. See collector.py for where the data comes from."""
-import json, os, re
-from flask import Flask, Response, abort, send_from_directory
+import json, os, re, sys
+from flask import Flask, Response, abort, request, send_from_directory
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import feed, spoilers  # noqa: E402
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,12 +32,41 @@ def index():
     return send_from_directory(os.path.join(HERE, "static"), "index.html")
 
 
+def delayed():
+    try:
+        return json.load(open(os.path.join(DATA, "state.json")))
+    except (OSError, ValueError):
+        return None
+
+
 @app.route("/api/state")
 def state():
-    try:
-        return Response(open(os.path.join(DATA, "state.json")).read(), mimetype="application/json")
-    except OSError:
+    s = delayed()
+    if s is None:
         return Response(json.dumps({"starting": True}), mimetype="application/json")
+    # scrubbed again here: the collector already did, but one missed path must not be enough to leak
+    return Response(json.dumps(spoilers.load().scrub(s)), mimetype="application/json")
+
+
+MAX_SAMPLES = 720
+
+
+@app.route("/api/feed")
+def feed_api():
+    """The shared feed, never newer than the delayed picture. ?since=<unix seconds> (default: 2 hours)."""
+    s = delayed()
+    upto = s.get("ts") if s and not s.get("starting") else None
+    if not upto:
+        return Response(json.dumps({"upto": None, "events": [], "samples": []}), mimetype="application/json")
+    since = request.args.get("since", "")
+    since = int(since) if since.isdigit() else upto - 7200
+    ev = feed.read(os.path.join(DATA, "feed.jsonl"), upto, since)
+    sm = feed.read(os.path.join(DATA, "samples.jsonl"), upto, since, limit=20000)
+    if len(sm) > MAX_SAMPLES:          # thin evenly, keep the newest
+        step = len(sm) / MAX_SAMPLES
+        sm = [sm[int(i * step)] for i in range(MAX_SAMPLES - 1)] + [sm[-1]]
+    body = spoilers.load().scrub({"upto": upto, "delay": s.get("delay"), "events": ev, "samples": sm})
+    return Response(json.dumps(body), mimetype="application/json")
 
 
 @app.route("/api/snapshot/<name>/<int:ts>")
