@@ -188,6 +188,7 @@
   .chip { font-size:12px; fill:#fff; font-weight:600; }
   [data-theme="dark"] .chip { fill:#0d131a; }
   .chip.down { text-decoration:line-through; }
+  .chip-bg.more { fill:var(--card); stroke:var(--card-line); } .chip.more, [data-theme="dark"] .chip.more { fill:var(--ink); }
   .chipmark { fill:none; stroke:#fff; } [data-theme="dark"] .chipmark { stroke:#0d131a; }
   .disc { stroke:var(--card); stroke-width:1.5; } .disc.blue { fill:var(--disc-blue); } .disc.red { fill:var(--disc-red); } .disc.gold { fill:var(--disc-gold); }
   .disctext { font-size:12.5px; font-weight:800; fill:#fff; text-anchor:middle; } .disctext.gold { fill:#1f1400; }
@@ -196,6 +197,16 @@
   .tab.degraded { fill:#1f1400; } .tab.down { fill:var(--card); }
   .downlbl { font-size:12px; font-weight:800; fill:#fff; text-anchor:middle; letter-spacing:1.5px; }
   .static-bg { fill:#222; }
+
+  .title h1 { white-space:nowrap; }
+  /* too narrow for the title and every number on one line: the title takes a row of its own, with the
+     delay and the picture time beside it, so neither is squeezed to an ellipsis */
+  @media (min-width: 901px) and (max-width: 1439px) {
+    header { flex-wrap:wrap; row-gap:6px; padding:8px 20px; }
+    .title { flex:1 0 100%; display:flex; align-items:baseline; gap:14px; }
+    .title .sub { margin-top:0; min-width:0; }
+    .who-on { margin-right:auto; }
+  }
 
   @media (min-width: 1700px) {
     aside { width:400px; font-size:15px; }
@@ -464,14 +475,29 @@ function card(n) {
   let ox = -CW/2 + 13;
   if (n.up) for (const r of ["red","blue","gold"]) if (cnt[r]) { el("circle", {cx:ox, cy:-CH/2 + 13, r:9.5, class:"disc " + r}, g); el("text", {x:ox, y:-CH/2 + 17.5, class:"disctext " + r}, g, cnt[r]); ox += 21; }
   // services under the card: a tick or a struck-through cross, not colour alone
-  const sv = n.svcs.slice(0, 3), gap = 4;
-  const lbl = sv.map(s => { const t = svcName(n, s); return t.length > 9 ? t.slice(0, 8) + "…" : t; });
-  const ws = lbl.map(t => t.length * 6.8 + 26);
-  let x = -(ws.reduce((a, b) => a + b, 0) + gap * (sv.length - 1)) / 2;
-  sv.forEach((s, i) => { const up = svcUp(n, s), k = up ? "up" : "down";
-    el("rect", {x, y:CH/2 + 6, width:ws[i], height:18, rx:9, class:"chip-bg " + k}, g);
-    el("path", {d: up ? `M${x+8} ${CH/2+15.5}l2.6 2.6 4.6-5.4` : `M${x+8.5} ${CH/2+12}l5 5m0-5-5 5`, class:"chipmark", "stroke-width":1.8, "stroke-linecap":"round", "stroke-linejoin":"round"}, g);
-    el("text", {x:x + 19, y:CH/2 + 19.3, class:"chip " + k}, g, esc(lbl[i])); x += ws[i] + gap; });
+  // measured, not guessed: the row stays within the card's width so it never runs into the next card.
+  // Failing services come first; the ones that do not fit become a "+N" chip (the detail lists them all).
+  const gap = 4, yc = CH/2 + 19.3;
+  const chips = [...n.svcs].sort((a, b) => svcUp(n, a) - svcUp(n, b)).map(s => {
+    const t = svcName(n, s), k = svcUp(n, s) ? "up" : "down";
+    const e = el("text", {x:0, y:yc, class:"chip " + k}, g, esc(t.length > 9 ? t.slice(0, 8) + "…" : t));
+    return {k, e, w: e.getComputedTextLength() + 27}; });
+  const m = el("text", {x:0, y:yc, class:"chip more"}, g, "+" + chips.length), mw = m.getComputedTextLength() + 16;
+  const rowW = k => chips.slice(0, k).reduce((t, c) => t + c.w + gap, 0) + (k < chips.length ? mw : -gap);
+  let k = chips.length; while (k > 1 && rowW(k) > CW) k--;
+  chips.slice(k).forEach(c => c.e.remove());
+  const shown = chips.slice(0, k);
+  if (k < chips.length) { m.textContent = "+" + (chips.length - k); shown.push({k:"more", e:m, w:mw}); } else m.remove();
+  const c0 = shown[0], room = CW - (shown.length > 1 ? mw + gap : 0);   // one long name alone: shorten it to fit
+  if (c0 && c0.w > room) { let t = c0.e.textContent.replace(/…$/, "");
+    while (t.length > 2 && c0.e.getComputedTextLength() + 27 > room) { t = t.slice(0, -1); c0.e.textContent = t + "…"; }
+    c0.w = c0.e.getComputedTextLength() + 27; }
+  let x = -(shown.reduce((t, c) => t + c.w + gap, 0) - gap) / 2;
+  for (const c of shown) {
+    g.insertBefore(el("rect", {x, y:CH/2 + 6, width:c.w, height:18, rx:9, class:"chip-bg " + c.k}, g), c.e);
+    if (c.k !== "more") el("path", {d: c.k === "up" ? `M${x+8} ${CH/2+15.5}l2.6 2.6 4.6-5.4` : `M${x+8.5} ${CH/2+12}l5 5m0-5-5 5`, class:"chipmark", "stroke-width":1.8, "stroke-linecap":"round", "stroke-linejoin":"round"}, g);
+    c.e.setAttribute("x", x + (c.k === "more" ? 8 : 19)); x += c.w + gap;
+  }
 }
 
 // whose connection it is. Red: Red's network is one end, or a player through the jump box onto a box where Red
