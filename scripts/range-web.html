@@ -148,8 +148,8 @@ small.bad,#practiceNote.bad{color:var(--err)}
 .meter.top{display:none}
 @media(max-width:920px){.meter.top{display:grid}}
 /* preset cards, grouped */
-h3.grp{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px;font-weight:650}
-h3.grp:first-child{margin-top:0}
+h2.grp{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px;font-weight:650}
+h2.grp:first-child{margin-top:0}
 .pcard{position:relative;display:flex;flex-direction:column;gap:6px}
 .pcard .t{font-weight:600}
 .pcard .d{color:var(--mute);font-size:13px;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -185,7 +185,7 @@ details.grpbox>summary{padding:0;font-size:12px;letter-spacing:.07em;text-transf
     <div class="step" data-step="1">
       <h1>Start</h1>
       <p class="lead">Begin from a preset, one of your own or a ready-made one, or skip this and build from scratch in the next steps. Each shows how hard it is, how long it runs and roughly what it costs.</p>
-      <div id="setupBox"><h3 class="grp">Network</h3><div class="grid g-presets" id="setups"></div></div>
+      <div id="setupBox"><h2 class="grp">Network</h2><div class="grid g-presets" id="setups"></div></div>
       <div id="presets"></div>
       <p class="hint" id="presetHint" style="margin-top:14px"></p>
     </div>
@@ -407,7 +407,7 @@ function renderPresets() {
   const order = ["yours", "Learn", "Cheap", "Practice", "Single tier", "Event", "Hard"].concat(Object.keys(groups).filter(g => !["yours", "Learn", "Cheap", "Practice", "Single tier", "Event", "Hard"].includes(g)));
   const wrap = (g, inner) => g === "Single tier"
     ? '<details class="grpbox"><summary>' + esc(GROUP_NOTE[g]) + ' (' + groups[g].length + ')</summary>' + inner + '</details>'
-    : '<h3 class="grp">' + esc(GROUP_NOTE[g] || g) + '</h3>' + inner;
+    : '<h2 class="grp">' + esc(GROUP_NOTE[g] || g) + '</h2>' + inner;
   $("presets").innerHTML = order.filter(g => groups[g]).map(g => wrap(g, '<div class="grid g-presets">' + groups[g].map(p => {
       const title = /^tier-\d+$/.test(p.id) ? "Tier " + p.id.slice(5) + " only" : p.id;
       return '<div class="card pcard" role="button" tabindex="0" data-preset="' + esc(p.id) + '">' + (p.yours ? '<button type="button" class="x" data-delpreset="' + esc(p.id) + '" aria-label="Delete preset ' + esc(p.id) + '" title="Delete this preset">\u00d7</button>' : '') +
