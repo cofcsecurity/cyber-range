@@ -65,6 +65,11 @@ Spectator overview:     http://<IP>:8090
 The summary is also on your clipboard. Logs are in
 `~/Library/Logs/cyber-range/`.
 
+To see how far along a build is, run `scripts/range-status.sh` (add `--watch` to follow
+it). It reads the log, so it works whether you started the build from a terminal, the
+browser page or a Shortcut. If the build ended with an error it says so and shows the
+Terraform message.
+
 ## 3. Check it before players arrive
 
 1. Open the scoreboard URL from the summary (accept the self-signed

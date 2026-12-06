@@ -155,6 +155,16 @@ stage_of() {
   case "$1" in dns) echo 1;; mysql|mail|samba|mongo|caldera) echo 2;; web) echo 3;; agents-*|so-*) echo 4;; vpn) echo 6;; *) echo 5;; esac   # vpn and users-bastion share the bastion's package lock
 }
 JOBS="${PROVISION_JOBS:-5}"; OUT="$(mktemp -d)"; trap 'rm -f "$KH"; rm -rf "$OUT"' EXIT
+# Progress marks for scripts/range-status.sh, only when range-up.sh asks (RANGE_PROGRESS_MARKS=1):
+# "#progress step=<n>/<total> label=..." before each stage and each scenario hook.
+STEP=0; STEPS=0
+if [ "${RANGE_PROGRESS_MARKS:-0}" = 1 ]; then
+  for stage in 1 2 3 4 5 6; do
+    for row in "${PLAN[@]}"; do read -r name ip user <<<"$row"; if [ "$(stage_of "$name")" = "$stage" ] && wanted "$name"; then STEPS=$((STEPS + 1)); break; fi; done
+  done
+  if [ -z "${*:-}" ]; then for SC in $RANGE_SCENARIOS; do [ -x "setups/${RANGE_SETUP:-acme}/scenarios/$SC/apply.sh" ] && STEPS=$((STEPS + 1)); done; fi
+fi
+step_mark() { [ "${RANGE_PROGRESS_MARKS:-0}" = 1 ] || return 0; STEP=$((STEP + 1)); echo "#progress step=$STEP/$STEPS label=\"$1\" t=$(date +%s)"; }
 for stage in 1 2 3 4 5 6; do
   names=(); rows=()
   for row in "${PLAN[@]}"; do
@@ -162,6 +172,7 @@ for stage in 1 2 3 4 5 6; do
     if [ "$(stage_of "$name")" = "$stage" ] && wanted "$name"; then names+=("$name"); rows+=("$row"); fi
   done
   [ ${#names[@]} -gt 0 ] || continue
+  step_mark "stage $stage: ${names[*]}"
   i=0
   while [ $i -lt ${#names[@]} ]; do
     while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$JOBS" ]; do sleep 1; done
@@ -182,6 +193,7 @@ if [ -z "${*:-}" ]; then
   for SC in $RANGE_SCENARIOS; do
     HOOK="setups/${RANGE_SETUP:-acme}/scenarios/$SC/apply.sh"
     [ -x "$HOOK" ] || continue
+    step_mark "scenario $SC"
     echo "[provision] scenario ${SC}..."
     RANGE_SCENARIO="$SC" "$HOOK" || FAIL=1
   done
