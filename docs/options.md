@@ -37,9 +37,9 @@ text. How to use them: [selector.md](selector.md).
 | Recovery tickets allowed per team (0 = unlimited) | `RECOVERY_BUDGET` | `0` | a whole number |
 | Access-recovery tickets fixed automatically | `HD_AUTO_RECOVERY` | `1` | 0, 1 |
 | How far red spreads per operation | `SPREAD` | `hop` | hop, chain, hop-then-chain |
-| When T0 is set | `CLOCK_START` | `manual` | manual, build |
+| When the event clock starts (T0) | `CLOCK_START` | `manual` | manual, build |
 | Runsheet of hit/inject times (a file in setups/<setup>/runsheets/) | `RUNSHEET` | empty | a runsheet name |
-| Red tempo / difficulty (auto = from the scenarios, or 1 easy .. 5 hard) | `DIFFICULTY` | `auto` | auto, 1, 2, 3, 4, 5 |
+| How hard red pushes (auto = from the scenarios, or 1 easy .. 5 hard) | `DIFFICULTY` | `auto` | auto, 1, 2, 3, 4, 5 |
 | Who sets up the Security Onion clients | `SO_CLIENTS` | `install` | install, manual |
 | Security Onion manager IP address | `SO_MANAGER_IP` | empty | an IPv4 address |
 | How the clients send their logs | `SO_MODE` | `syslog` | syslog, agent |
@@ -47,7 +47,7 @@ text. How to use them: [selector.md](selector.md).
 | Syslog port on the manager (syslog mode) | `SO_SYSLOG_PORT` | `514` | a whole number from 1 to 65535 |
 | Scoring password updates applied automatically | `HD_AUTO_APPLY` | `1` | 0, 1 |
 | Automatic replies to questions and service issues | `HD_AUTO_REPLY` | `1` | 0, 1 |
-| Practice shorter than the scenarios | `SCHEDULE_FIT` | `fit` | fit, cut |
+| If practice is shorter than scenarios | `SCHEDULE_FIT` | `fit` | fit, cut |
 
 ### What each value means
 
@@ -79,12 +79,12 @@ text. How to use them: [selector.md](selector.md).
 - `chain`: Red keeps going, machine to machine, for as long as it finds a way in.
 - `hop-then-chain`: One machine at a time at first. After the first 3 hours red is allowed to chain.
 
-**When T0 is set** (`CLOCK_START`)
+**When the event clock starts (T0)** (`CLOCK_START`)
 
 - `manual`: You start the clock yourself (event-start.sh) when players sit down.
 - `build`: The clock starts the moment the build finishes.
 
-**Red tempo / difficulty (auto = from the scenarios, or 1 easy .. 5 hard)** (`DIFFICULTY`)
+**How hard red pushes (auto = from the scenarios, or 1 easy .. 5 hard)** (`DIFFICULTY`)
 
 - `auto`: Follow the scenarios you picked.
 - `1`: Attacks come about half as often as normal.
@@ -113,7 +113,7 @@ text. How to use them: [selector.md](selector.md).
 - `1`: Questions and service-issue tickets get a standard reply straight away.
 - `0`: They wait in the queue for a person on Gold.
 
-**Practice shorter than the scenarios** (`SCHEDULE_FIT`)
+**If practice is shorter than scenarios** (`SCHEDULE_FIT`)
 
 - `fit`: Condensed: every timed event still happens, closer together, and red runs one level easier.
 - `cut`: Events after the end of the practice are dropped.
@@ -124,20 +124,35 @@ Load one with `scripts/range-up.sh --preset NAME`, or from the menu.
 
 | Preset | What it is |
 |---|---|
+| `audit-night` | Tier 6: accounts, keys, jobs and permissions across Linux and Windows. Red acts on a timer but nothing goes down. |
 | `budget-practice` | Cheapest useful range: web bugs only. No Windows, scoring, Kali, Caldera or VPN boxes. |
+| `cheapest-demo` | The smallest range that still works: a quiet network for thirty minutes, with no Windows, Kali, scoring or VPN. Test a change or a build. |
 | `competition-day` | The full day. Every tier at once, and red can take things down. |
+| `domain-day` | Tier 10: the Windows domain over a long day. The hardest single tier, with red automated. A full afternoon. |
 | `event` | A single tier, a short grace period, red on a timer. |
+| `first-look` | One easy web tier for a first session. Linux only, no VPN, nothing automated. The cheapest way to teach the basics. |
 | `full-training` | Everything switched on, with attacks on a timer. |
+| `gold-practice` | Gold plays the help desk by hand while red is automated, so the people on Gold get real tickets to work. |
+| `half-day` | Four tiers stacked over four hours. Red is automated and can take services down. Between a night and the full day. |
+| `hard-mode` | Three of the hardest tiers at once with every red behaviour on: lockouts, spreading, repeat hits. For teams that have done a full day. |
 | `hunt` | Every scenario at once, but nothing goes down. Find it and write it up. |
+| `incident-response-night` | Tier 7: the Windows file server in trouble. Practise containing, tracing and recovering. Red is automated, nothing else goes down. |
+| `linux-warm-up` | Two easy Linux tiers stacked: odd processes and extra services. A good second session after the web tiers. |
+| `mail-night` | Tier 8: mail handling and a Windows workstation. Red is automated. |
+| `open-house` | A public demo: the spectator map on, a light tier planted, red on a timer but gentle. Good for showing the range off. |
 | `quick-practice` | SSH only. A quiet box to poke at. |
+| `red-vs-blue` | People on both sides. Red is a team with Kali, gold is the automated help desk, two tiers planted. Nothing fires by itself. |
+| `slow-burn` | Tier 9: quiet, long-running oddities that reward patience and log reading. A three hour session. |
 | `solo-explore` | Just you. Every tier planted, nothing fires by itself. Fire each hit by hand to see it work. |
-| `tier-1` | Tier 1 web bugs only, no red automation |
-| `tier-2` | Tier 2 web bugs only, no red automation |
-| `tier-3` | Tier 3 web bugs, VPN + Caldera, 15 min grace |
-| `tier-4` | Tier 4 The Leaver, red takes services down (one tier) |
-| `tier-5` | Tier 5 Paper Trail, red takes services down (one tier) |
-| `tier-6` | Tier 6 Roadrunner Express ransomware drill (one tier) |
-| `tier-7` | Tier 7 Domain Week Kerberoast, AD lockout (one tier) |
-| `tier-8` | Tier 8 Phish Fry, red takes services down (one tier) |
-| `tier-9` | Tier 9 Free Anvils miner, red takes services down (one tier) |
-| `tier-10` | Tier 10 Attack Surface: unauthenticated Redis on mail writes an SSH key, mailadmin lockout (one tier) |
+| `web-workshop` | Two web tiers back to back, for a workshop on finding and fixing web app flaws. Linux only, scoring on so fixes show. |
+| `weekly-night` | A one hour meeting-night range: the second web tier, VPN on, red is people, Windows left out to keep it cheap. |
+| `tier-1` | Tier 1 on its own (Web), with red able to take services down. |
+| `tier-2` | Tier 2 on its own (Linux, processes), with red able to take services down. |
+| `tier-3` | Tier 3 on its own (Web), with red able to take services down. |
+| `tier-4` | Tier 4 on its own (Linux, services, network), with red able to take services down. |
+| `tier-5` | Tier 5 on its own (Web), with red able to take services down. |
+| `tier-6` | Tier 6 on its own (Linux, Windows, database), with red able to take services down. |
+| `tier-7` | Tier 7 on its own (Windows, files, recovery), with red able to take services down. |
+| `tier-8` | Tier 8 on its own (Mail, Windows), with red able to take services down. |
+| `tier-9` | Tier 9 on its own (Linux, network, logs), with red able to take services down. |
+| `tier-10` | Tier 10 on its own (Windows domain), with red able to take services down. |

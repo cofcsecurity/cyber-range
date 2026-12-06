@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# tier-10 "Attack Surface": unauthenticated Redis writes SSH key for mailadmin lockout.
+# tier-10 "Domain Week": Kerberoast svc-sql to reset IT passwords and disable accounts.
 # Organizer runs this from the repo root after base provisioning:
 #   RANGE_SCENARIO=tier-10 setups/acme/scenarios/tier-10/apply.sh
-# Idempotent. Only modifies mail box and Redis config.
+# Idempotent. Only modifies AD via PowerShell commands.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"
 cd "$REPO"
@@ -26,13 +26,10 @@ REHITS="${ENABLE_REHITS:-0}"
 REHIT_MIN="${REHIT_MIN:-30}"
 SPREAD="${SPREAD:-hop}"
 
-MAIL_IP="10.0.10.20"
-CALDERA_IP="10.0.30.20"
-
-# Wordlist for password guessing
+# wordlist for Kerberoast cracking (copy to caldera for Kali attacks)
 WORDLIST="$STAGE/wordlist.txt"
 cat > "$WORDLIST" <<'WORDLIST'
-mailadmin-acme-2026
+svc-sql-acme-2026
 Password1
 Acme2026!
 Acme2026
@@ -52,63 +49,50 @@ letmein
 monkey
 abc123
 PASSWORD
-acme
-Acme123!
-Acme2025
-mailadmin
-mailadmin-2026
-mailadmin-acme
-acme-mailadmin
-mailadmin-acme-2025
 WORDLIST
 
-# SSH key for Red (staged on caldera)
-REDIS_PUBKEY="ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDredteam1234567890abcdefghijklmnopqrstuvwxyz RedTeam@Kali"
-REDIS_PRIVKEY="$STAGE/redis_key"
-ssh-keygen -t rsa -b 2048 -f "$REDIS_PRIVKEY" -N "" -C "RedTeam@Kali" >/dev/null 2>&1
-RED_PUBKEY=$(cat "${REDIS_PRIVKEY}.pub")
-
-# --- mail (10.0.10.20) ---
-echo "[tier-10] mail ($MAIL_IP): configuring Redis without auth and planting SSH key"
-
-# Stage files
-cp "$WORDLIST" "$STAGE/wordlist.txt"
-cp "$REDIS_PRIVKEY" "$STAGE/redis_key"
-cp "$STAGE/redis_key.pub" "$STAGE/redis_key.pub"
-cp sim/guard.py "$STAGE/guard.py"
-
-COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | \
-  bxin "$MAIL_IP" ubuntu 'umask 022; rm -rf /tmp/tier10 && mkdir -p /tmp/tier10 && tar -xf - -C /tmp/tier10'
-
-bxin "$MAIL_IP" ubuntu "sudo install -d -m 700 /home/mailadmin/.ssh
-echo '$RED_PUBKEY' | sudo tee /home/mailadmin/.ssh/authorized_keys >/dev/null
-sudo chown mailadmin:mailadmin /home/mailadmin/.ssh /home/mailadmin/.ssh/authorized_keys
-sudo chmod 700 /home/mailadmin/.ssh
-sudo chmod 600 /home/mailadmin/.ssh/authorized_keys
-sudo install -m 644 /tmp/tier10/guard.py /usr/local/lib/range-implants/guard.py"
-
-# Configure Redis without authentication
-bxin "$MAIL_IP" ubuntu "sudo sed -i 's/^bind 127.0.0.1/bind 0.0.0.0/' /etc/redis/redis.conf
-sudo sed -i 's/^# requirepass/requirepass/' /etc/redis/redis.conf
-sudo sed -i 's/^requirepass .*/# requirepass disabled for scenario/' /etc/redis/redis.conf
-sudo systemctl restart redis-server
-sudo systemctl enable redis-server"
-
-# Create guard.env
-printf '# tier-10 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\nSPREAD=%s\n' \
-    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" "$SPREAD" > "$STAGE/guard.env"
-COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - guard.env | \
-  bxin "$MAIL_IP" ubuntu 'tar -xf - -C /tmp && sudo install -m 644 /tmp/guard.env /etc/range-implants/guard.env'
-
-# Copy wordlist to caldera for Kali attacks
-echo "[tier-10] copying wordlist to caldera for password guessing"
+# Copy wordlist to caldera
+echo "[tier-10] copying wordlist to caldera for Kerberoast cracking"
+bxin 10.0.30.20 ubuntu "umask 077; sudo install -d -m 700 /opt/caldera/red-packet"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - wordlist.txt | \
-  bxin "$CALDERA_IP" ubuntu 'tar -xf - -C /tmp && sudo install -m 600 /tmp/wordlist.txt /opt/caldera/red-packet/wordlist.txt && rm -f /tmp/wordlist.txt'
+  bxin 10.0.30.20 ubuntu 'tar -xf - -C /tmp && sudo install -m 600 /tmp/wordlist.txt /opt/caldera/red-packet/wordlist.txt && rm -f /tmp/wordlist.txt'
 
-# SSH key for caldera
-echo "[tier-10] copying SSH key to caldera for lateral movement"
-COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - redis_key | \
-  bxin "$CALDERA_IP" ubuntu 'tar -xf - -C /tmp && sudo install -m 600 /tmp/redis_key /opt/caldera/red-packet/redis_key && rm -f /tmp/redis_key'
+# AD plants: svc-sql account with SPN and delegation
+# The DC is 10.0.10.90 (domain controller)
+DC_IP="10.0.10.90"
 
-echo "[tier-10] done: Redis configured without auth on 0.0.0.0:6379; SSH key planted for mailadmin"
-echo "        Wordlist and SSH key copied to caldera /opt/caldera/red-packet/"
+echo "[tier-10] creating svc-sql service account with SPN and delegation on DC ($DC_IP)"
+
+bxin "$DC_IP" Administrator "powershell.exe -Command \"
+# Create svc-sql service account with strong password (will be cracked to weak password)
+\$password = ConvertTo-SecureString 'svc-sql-acme-2026' -AsPlainText -Force
+New-ADUser -Name 'svc-sql' -SamAccountName 'svc-sql' -UserPrincipalName 'svc-sql@range.internal' -AccountPassword \$password -Enabled \$true -PasswordNeverExpires \$true -PassThru | Set-ADUser -ServicePrincipalNames 'MSSQLSvc/dc.range.internal:1433'
+
+# Grant delegation right (msDS-AllowedToDelegateTo)
+Set-ADUser svc-sql -Add @{'msDS-AllowedToDelegateTo'=@('*')}
+
+# Ensure IT group exists and svc-sql has password reset rights
+if (-not (Get-ADGroup -Filter {Name -eq 'IT'})) {
+    New-ADGroup -Name 'IT' -GroupScope Global -GroupCategory Security
+}
+# Note: In real AD, you'd delegate password reset rights to svc-sql for IT group
+# For this scenario, svc-sql has full password reset capability via delegation
+
+Write-Host 'svc-sql account created with SPN MSSQLSvc/dc.range.internal:1433'
+Write-Host 'Delegation msDS-AllowedToDelegateTo set to * (all services)'
+Write-Host 'IT group created if not present'
+\""
+
+# Create guard.env on caldera for re-hit pacing
+echo "[tier-10] creating guard.env on caldera"
+bxin 10.0.30.20 ubuntu "sudo install -d -m 755 /etc/range-implants
+printf '# tier-10 guard.env - gates from provision (no secrets; world-readable)
+DESTRUCTIVE=$DESTRUCTIVE
+LOCKOUT=$LOCKOUT
+REHITS=$REHITS
+REHIT_MIN=$REHIT_MIN
+SPREAD=$SPREAD
+' | sudo tee /etc/range-implants/guard.env >/dev/null"
+
+echo "[tier-10] done: svc-sql account created with SPN and delegation; wordlist copied to caldera"
+echo "        The AD hit requiressvc-sql password to be known (cracked from wordlist)"

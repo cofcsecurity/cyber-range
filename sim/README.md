@@ -53,10 +53,10 @@ What the guard enforces (docs/organizers/scenarios.md "Containment rules"):
 3. **Paths**: everything the sample touches must resolve inside its one
    working directory (`root`; symlinks resolved and re-checked). `root` may
    never be a system tree. Linux samples live under `/usr/local/lib/<name>/`
-   or `/opt/<name>/`; the tier-6 encryptor's root is the one generated folder
+   or `/opt/<name>/`; the tier-7 encryptor's root is the one generated folder
    `/srv/samba/shared_folder/Finance/2025/` (the share root itself and the
    scored `flag.txt` are outside it). Windows samples live under
-   `C:\ProgramData\range-implants\<name>\`; the tier-6 fs encryptor's root is
+   `C:\ProgramData\range-implants\<name>\`; the tier-7 fs encryptor's root is
    `C:\Shares\Finance\2025\`.
 4. **Stop flag**: `/etc/range-implants/STOP` (Linux) and
    `C:\ProgramData\range-implants\STOP` (Windows). One flag per box stops

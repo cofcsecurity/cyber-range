@@ -6,8 +6,8 @@ A range build is three choices:
    A hospital, power plant or city would be another directory under `setups/`.
 2. **Scenario(s)**: what is planted on that topology (weak configs, backdoors,
    simulated malware). What each one plants is in the organizer notes, not in
-   the selector. **You can stack several** on one build (`--scenarios tier-4
-   tier-5 tier-9`, or cmd-click in the dialog): each scenario's `apply.sh`,
+   the selector. **You can stack several** on one build (`--scenarios tier-6
+   tier-9 tier-2`, or cmd-click in the dialog): each scenario's `apply.sh`,
    web plugins, Caldera profiles, Windows plants and injects are combined. One
    scenario is just a list of one, so old single-scenario builds are unchanged.
 3. **Options**: on/off switches, listed in `scripts/range-options.tsv`.
@@ -36,7 +36,7 @@ until you turn **Destructive red** on; with it off the guard refuses every
 disruptive action. When Destructive is on, the selector lists every hit that
 can fire and asks you to type `yes`.
 
-Per-plant control: `--plants tier-4:-leaver-bomb,-leaver-fs-hit` turns
+Per-plant control: `--plants tier-6:-leaver-bomb,-leaver-fs-hit` turns
 individual plants or hits off (see each scenario's `plants.tsv`). The
 `competition-day` and `hunt` presets stack the built tiers for you.
 
@@ -46,13 +46,13 @@ individual plants or hits off (see each scenario's `plants.tsv`). The
 scripts/range-up.sh --select          # macOS dialogs (the Shortcut uses this)
 scripts/range-up.sh --pick            # numbered toggles in the terminal
 scripts/range-up.sh --last            # previous choice, no questions
-scripts/range-up.sh --preset event            # tier-3, VPN, Caldera, 15 min grace
+scripts/range-up.sh --preset event            # tier-5, VPN, Caldera, 15 min grace
 scripts/range-up.sh --preset quick-practice
 scripts/range-up.sh --preset solo-explore    # just you: planted, nothing automatic; then scripts/range-smoke.sh
 scripts/range-select.sh --list        # what exists (setups, scenarios, options, settings, presets, runsheets)
 scripts/range-select.sh --setup acme --scenario baseline --set vpn=off --yes   # save only
 scripts/range-up.sh --preset competition-day          # all built tiers stacked, red takes services down
-scripts/range-up.sh --scenarios "tier-4 tier-9" --set destructive=on --value REHIT_MIN=20
+scripts/range-up.sh --scenarios "tier-6 tier-2" --set destructive=on --value REHIT_MIN=20
 ```
 
 Flags: `--scenarios "a b c"` (stack), `--set key=on|off` (an option),
@@ -65,19 +65,32 @@ Both menus show what the build would do **before** you start it, so a bad
 combination (grace period longer than the practice, for instance) is flagged
 while you are still choosing, not after the menu closes.
 
+Both follow the same five steps: **Start** (pick a preset, or begin from the
+scenarios), **Scenarios** (tiers 1 to 10, or the baseline; stack several),
+**How it runs** (practice length, grace period, red and gold behaviour),
+**What gets built** (the optional pieces) and **Review** (what the build will
+do, save it as a preset, build). A meter on every step shows how hard, how long
+and how costly the build is right now, so each choice shows its effect.
+
+Tiers are named by number, 1 to 10, and the numbers run from easiest to
+hardest (ties broken by length). Each card shows a rating (Easy to Hard), a
+focus, a length and a short description that does not give away what is
+planted. The GUI can also sort cards by tier number or by difficulty.
+
 **Terminal** (`scripts/range-up.sh --pick`, or `scripts/range-select.sh`):
 
 | Key | Does |
 |---|---|
-| up/down, j/k | move between rows (options, grace, practice, settings) |
-| space / enter | toggle an option, or change a setting (left/right cycle a setting's values) |
-| `p` | start from a preset (replaces your choices) |
-| `c` | choose scenarios; space stacks several |
-| `x` | plants and hits, as a checklist |
-| `w` | web extras (the web bugs), as a checklist |
+| up/down, j/k | move between rows |
+| space / enter | change the row, or open its menu |
+| left/right | cycle red and gold behaviour |
+| n or Tab, b or Shift-Tab | next, previous step |
+| 1 to 5 | jump to a step |
 | `?` | help |
-| `b` | build (asks once; Enter never builds) |
 | `q` | quit, nothing saved |
+
+The preset menu lists yours first, then the shipped groups; `d` deletes one of
+your own.
 
 The checks panel shows errors (build is blocked), warnings, and the number of
 hits that can fire when destructive red is on. Turning an option on or off
@@ -88,10 +101,10 @@ terminals get plain output. Practice length accepts `60`, `1h`, `2h`, `day`.
 
 **Browser** (`--gui`, and `range-up.sh --select`; works on macOS, Linux, Windows
 and WSL): one formatted page on a local server, dark by default (a button
-switches to light). Preset cards, scenario cards (a one-line teaser, difficulty
-dots, length), segmented timing controls, and an Advanced section for settings,
-individual plants and web extras. A sticky summary shows the schedule and live
-checks (the same `diagnose` the terminal uses, via `range-select.sh --check`).
+switches to light). Preset cards grouped by purpose (each with difficulty dots,
+length and cost), scenario cards (rating, focus, length, needs), segmented timing
+controls, and an Advanced section for settings, individual plants and web
+extras. The meter and live checks (the same `diagnose` the terminal uses, via `range-select.sh --check`).
 A destructive build lists the hits and needs you to type `yes`. Needs Python
 3.6+ and no packages. The server listens on 127.0.0.1 only, behind a random
 token; closing the tab cancels and saves nothing. If no browser opens, paste the
@@ -117,7 +130,7 @@ cannot be recovered through tickets; Gold can still do it by hand with
 `scripts/gold-revive.sh`, which works for Linux boxes too.
 
 Some scenarios only work with Caldera's footholds or timer (`NEEDS` in their
-`scenario.env`, e.g. tier-9). With one of them selected, People only is not
+`scenario.env`, e.g. tier-2). With one of them selected, People only is not
 offered for red, and the menu says which scenario is the reason. An older
 selection or preset without a mode gets one worked out from its switches.
 
@@ -150,12 +163,32 @@ scripts/scenario-stop.sh                     # kill switch (STOP flag + pause Ca
 scripts/scenario-stop.sh --restore web       # reverse a box's destructive actions from its undo journal
 ```
 
-The choice is saved to `.range-selection.env` (untracked). Presets live in
-`presets/*.env`; copy one to make your own.
+The choice is saved to `.range-selection.env` (untracked).
+
+## Presets
+
+Shipped presets are in `presets/*.env`, in groups: Learn, Cheap, Practice,
+Single tier (one per tier), Event and Hard. Each records `PRESET_GROUP`,
+`PRESET_LEVEL` (difficulty 1 to 5) and `PRESET_COST` (dollars per run); the
+selector tests fail if those drift from the scenarios, and
+`scripts/range-select.sh --preset-table --write` refreshes them.
+
+Save your own from the Review step of either menu, or from the command line:
+
+```bash
+scripts/range-select.sh --scenarios "tier-3 tier-9" --set vpn=on --save-preset my-night --preset-desc "Two tiers, VPN"
+scripts/range-select.sh --delete-preset my-night
+scripts/range-select.sh --preset-table     # name, group, level, minutes, cost
+```
+
+Yours go in `presets/local/` (untracked) and appear first in both menus. A
+shipped preset's name cannot be reused. `--scenarios` also accepts bare tier
+numbers (`--scenarios "2 5"`).
 
 ## Shortcuts
 
-`range-up-pick.sh` (dialogs), `range-up-last.sh` (repeat), `range-up-ssh.sh`
+`range-up-pick.sh` (the browser page), `range-up-tui.sh` (opens Terminal and runs the
+terminal menu), `range-up-last.sh` (repeat), `range-up-ssh.sh`
 and `range-up-vpn.sh` each go in their own "Run Shell Script" Shortcut with
 shell `/bin/zsh`, as in the README.
 
@@ -200,7 +233,7 @@ Everything is measured from **T0** (`event-start.sh`), not from the build:
   `TIME_LIMIT_MIN`. When the practice is shorter, `SCHEDULE_FIT` decides:
   - `fit` (default, shown as **Condense**): the **condensed version**. Every
     runsheet offset and inject time is scaled so the last one lands at 90% of
-    the practice (tier-7, written for 5 h 15 min, runs about 5.8x faster in an
+    the practice (tier-10, written for 5 h 15 min, runs about 5.8x faster in an
     hour), and red runs one difficulty level easier (unless `DIFFICULTY` is set)
     so Blue can keep up with the closer events. The menus show a *Condensed* note.
   - `cut` (**Cut short**): rows past the practice are dropped and written
@@ -211,4 +244,4 @@ Everything is measured from **T0** (`event-start.sh`), not from the build:
   quarter of the practice, never under 5 min. A grace you type is kept, and
   refused if it is not shorter than the practice. The GUI only offers values
   under half the practice.
-- Windows plants (tier-8 ws1, tier-6 fs) read the same clock.
+- Windows plants (tier-8 ws1, tier-7 fs) read the same clock.

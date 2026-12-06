@@ -3,10 +3,9 @@
 Organizer-only. For each weakness and planned sample: what it is, how it works,
 how Blue finds it, and how Blue neutralizes it without turning a check red.
 
-- The web site plugins (tier-1 to tier-3) have their own key:
+- The web site plugins (tiers 1, 3 and 5) have their own key:
   [web-vulns.md](web-vulns.md).
-- The scenarios after tier-3 are BUILT on branch `feature/planted-malware`
-  (tier-4, 5, 6, 8, 9): their exact keys now live in each scenario's
+- The other scenarios (tiers 2, 4, 6, 7, 8, 9 and 10) are BUILT on branch `feature/planted-malware`: their exact keys now live in each scenario's
   `ANSWERS.md` under `setups/acme/scenarios/<tier>/`. Where a table below
   disagrees with an `ANSWERS.md` (names, times, mechanisms), the ANSWERS file
   wins; the tables below keep the plan's wording for history.
@@ -119,7 +118,7 @@ These come with the base build, whatever scenario is chosen.
 - **Neutralize:** disable (do not delete: HR may need their files) the former
   staff; remove the extra admin rights. Nothing scored depends on them.
 
-## tier-9 Free Anvils (CPU miner)
+## tier-2 Free Anvils (CPU miner)
 
 - **What:** a CPU burner named `kworker-helper` on `web` and `mongo`. It holds
   one core busy; no network code.
@@ -134,10 +133,10 @@ These come with the base build, whatever scenario is chosen.
   only cron: the unit is still enabled for the next boot.
 - **Scored impact:** none if the scored services are left alone.
 
-## tier-10 Attack Surface (extra services)
+## tier-4 Attack Surface (extra services)
 
 - **What:** stock services that should not be running (see the table in
-  [scenario-plans.md](scenario-plans.md#tier-10-attack-surface-m)).
+  [scenario-plans.md](scenario-plans.md#tier-4-attack-surface-m)).
 - **How it works:** `apply.sh` installs and enables them. Several are usable by
   Red: anonymous FTP and NFS read files, unauthenticated Redis accepts writes,
   telnet sends passwords in clear.
@@ -163,7 +162,7 @@ These come with the base build, whatever scenario is chosen.
   "Disable", not just "stop": `systemctl disable --now` (and `mask` for things
   that come back through sockets), `Set-Service -StartupType Disabled`.
 
-## tier-4 The Leaver (former sysadmin)
+## tier-6 The Leaver (former sysadmin)
 
 Red plays R. Gearhart with his SSH key.
 
@@ -182,7 +181,7 @@ Red plays R. Gearhart with his SSH key.
 Scored impact: deleting the `range` mailbox or the `support_cases` table turns
 mail or web red; rotating `range_user` without a ticket turns MySQL red.
 
-## tier-5 Paper Trail (leak through DNS)
+## tier-9 Paper Trail (leak through DNS)
 
 | Plant | How it works | Find | Neutralize | Level |
 |---|---|---|---|---|
@@ -195,7 +194,7 @@ How much left: count the queries in the dnsmasq log and multiply by the label
 size, or count records in `customers_export`. Scored impact: stopping `mongod`
 or breaking dnsmasq turns Mongo or DNS red.
 
-## tier-6 Roadrunner Express (ransomware)
+## tier-7 Roadrunner Express (ransomware)
 
 | Plant | How it works | Find | Neutralize | Level |
 |---|---|---|---|---|
@@ -211,7 +210,7 @@ encryptor: the answer is in the process tree and Caldera's operation log.
 Scored impact: the Samba check reads a file outside `Finance/2025`; taking the
 share offline turns it red.
 
-## tier-7 Domain Week (Active Directory)
+## tier-10 Domain Week (Active Directory)
 
 | Plant | How it works | Find | Neutralize | Level |
 |---|---|---|---|---|
@@ -249,7 +248,7 @@ this.
   accounts, the six former staff, the four people with admin rights the roster
   says they should not have, and the role accounts explained. Expected findings depend on the scenario:
   the `splunk` agent user always, plus `bwilson`/`admin` staff logins (tier-1 and up),
-  `svc-backup` and `gearhart` (tier-4), stale AD accounts (tier-7).
+  `svc-backup` and `gearhart` (tier-6), stale AD accounts (tier-10).
 - **Customer data (PII):** MySQL `support_cases` (names, emails, products),
   MySQL `users`, Mongo `appdb`, the generated backup dump under `/backup/` when
   `backup_exposed` is on, contact messages and applications (names, emails,

@@ -69,4 +69,4 @@ until phase-8 role groups split the roles (spec §3.5/§4).
   `.phish-fired`, and make sure the web brochure is present.
 - Relay demo from a blue host with an agent: `sendmail -f spoofed@range.internal
   victim@range.internal` through 10.0.10.40.
-- First event: Medium - stacks with tier-3/9/4.
+- First event: Medium - stacks with tier-5/9/4.

@@ -12,7 +12,10 @@
 #   range-select.sh --grace 30      minutes after the build before scheduled attacks start
 #   range-select.sh --practice 60   practice length in minutes (shorter than the scenarios = condensed; see SCHEDULE_FIT)
 #   range-select.sh --web-vulns sqli,xss   override the scenario's web plugins (or "none")
+#   range-select.sh --save-preset NAME [--preset-desc TEXT]   save the choices as your own preset (presets/local/NAME.env)
+#   range-select.sh --delete-preset NAME                    remove one of your own presets
 #   range-select.sh --list          show setups, scenarios, options, presets
+#   Scenarios can be given as their number: --scenarios 6,7 means tier-6 and tier-7.
 set -uo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,15 +23,17 @@ SEL="$REPO/.range-selection.env"
 REG="$REPO/scripts/range-options.tsv"
 SREG="$REPO/scripts/range-settings.tsv"   # values that are not on/off
 
-MODE=tui; CHECK=0; PRESET=""; LAST=0; YES=0; SETS=(); SETUP_ARG=""; SCEN_ARG=""; SCENS_ARG=""; LIST=0; WEBV_ARG=""; WEB_VULNS=""; GRACE_ARG=""; PRACTICE_ARG=""; VALS=(); PLANTS_ARG=()
+MODE=tui; SAVE_PRESET=""; PRESET_DESC_ARG=""; DELETE_PRESET=""; PRESET_TABLE=0; PRESET_WRITE=0; CHECK=0; PRESET=""; LAST=0; YES=0; SETS=(); SETUP_ARG=""; SCEN_ARG=""; SCENS_ARG=""; LIST=0; WEBV_ARG=""; WEB_VULNS=""; GRACE_ARG=""; PRACTICE_ARG=""; VALS=(); PLANTS_ARG=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --gui) MODE=gui;; --dialogs) MODE=dialogs;; --tui) MODE=tui;; --check) CHECK=1;; --yes|-y) YES=1;; --last) LAST=1;; --list) LIST=1;;
-    --preset) PRESET="$2"; shift;; --setup) SETUP_ARG="$2"; shift;; --scenario) SCEN_ARG="$2"; shift;;
-    --scenarios) SCENS_ARG="$2"; shift;;                 # mix and match: "tier-4 tier-6" or tier-4,tier-6
+    --preset) PRESET="$2"; shift;;
+    --preset-table) PRESET_TABLE=1;; --write) PRESET_WRITE=1;;
+    --save-preset) SAVE_PRESET="$2"; shift;; --preset-desc) PRESET_DESC_ARG="$2"; shift;; --delete-preset) DELETE_PRESET="$2"; shift;; --setup) SETUP_ARG="$2"; shift;; --scenario) SCEN_ARG="$2"; shift;;
+    --scenarios) SCENS_ARG="$2"; shift;;                 # mix and match: "tier-6 tier-7" or tier-6,tier-7
     --set) SETS+=("$2"); shift;;
     --value) VALS+=("$2"); shift;;                       # a setting: --value REHIT_MIN=20
-    --plants) PLANTS_ARG+=("$2"); shift;;                # per-plant: --plants tier-4:-leaver-bomb,-leaver-fs-hit
+    --plants) PLANTS_ARG+=("$2"); shift;;                # per-plant: --plants tier-6:-leaver-bomb,-leaver-fs-hit
     --web-vulns) WEBV_ARG="$2"; shift;;
     --grace) GRACE_ARG="$2"; shift;;
     --practice) PRACTICE_ARG="$2"; shift;;
@@ -61,6 +66,15 @@ _field() { # keys-array rows-array key field
 opt_field() { _field OPT_K OPT_ROW "$1" "$2"; printf '%s\n' "$REPLY"; }
 set_field() { _field SET_K SET_ROW "$1" "$2"; printf '%s\n' "$REPLY"; }
 getv() { eval "echo \${$1:-}"; }
+# Presets: the ones shipped in presets/, and your own in presets/local/ (not tracked by git).
+PRESET_LOCAL="$REPO/presets/local"
+preset_file() { # NAME -> path of its file (yours first), empty if there is none
+  if [ -f "$PRESET_LOCAL/$1.env" ]; then echo "$PRESET_LOCAL/$1.env"; elif [ -f "$REPO/presets/$1.env" ]; then echo "$REPO/presets/$1.env"; fi
+}
+preset_name_ok() { case "$1" in ''|*[!A-Za-z0-9_-]*) return 1;; esac; [ ${#1} -le 40 ]; }
+# a scenario given as its number (4) or as a name (tier-6) means the same thing
+scen_id() { case "$1" in [0-9]|[0-9][0-9]) echo "tier-$1";; *) echo "$1";; esac; }
+scen_ids() { local w out=""; for w in $1; do out="${out:+$out }$(scen_id "$w")"; done; echo "$out"; }
 norm() { case "$1" in on|1|true|yes) echo 1;; *) echo 0;; esac; }
 
 spec_words() { # a registry "allowed" spec in plain words, for prompts, hints and errors
@@ -116,22 +130,28 @@ fill_config_defaults() { # fill every still-empty setting from range.env
 }
 
 setups() { for f in "$REPO"/setups/*/setup.env; do [ -f "$f" ] && basename "$(dirname "$f")"; done; }
-scenarios() { for f in "$REPO/setups/$1"/scenarios/*/scenario.env; do [ -f "$f" ] && basename "$(dirname "$f")"; done; }
+# baseline first, then tier-1, tier-2 ... tier-10 in number order
+scenarios() { for f in "$REPO/setups/$1"/scenarios/*/scenario.env; do [ -f "$f" ] && basename "$(dirname "$f")"; done |
+  awk '{ n=$0; sub(/^tier-/,"",n); printf "%d %s\n", (n ~ /^[0-9]+$/ ? n : -1), $0 }' | sort -n | cut -d' ' -f2; }
 meta() { ( . "$1"; eval "echo \"\${$2:-}\"" ); }
 
 if [ "$LIST" = 1 ]; then
   echo "Setups and scenarios:"
   for s in $(setups); do
     echo "  $s - $(meta "$REPO/setups/$s/setup.env" SETUP_DESC)"
-    for c in $(scenarios "$s"); do echo "      $c - $(meta "$REPO/setups/$s/scenarios/$c/scenario.env" SCENARIO_DESC)"; done
+    for c in $(scenarios "$s"); do echo "      $c - $(meta "$REPO/setups/$s/scenarios/$c/scenario.env" SCENARIO_ABOUT)"; done
   done
   echo "Options:"; opt_rows | awk -F'|' '{printf "  %-18s default %s  %s\n",$1,$2,$4}'
   echo "Settings:"; set_rows | awk -F'|' '{printf "  %-18s default %-8s %s\n",$1,($2==""?"(none)":$2),$3}'
-  echo "Presets:"; for p in "$REPO"/presets/*.env; do echo "  $(basename "$p" .env) - $(meta "$p" PRESET_DESC)"; done
+  echo "Presets:"; for p in "$REPO"/presets/*.env "$PRESET_LOCAL"/*.env; do [ -f "$p" ] && echo "  $(basename "$p" .env)$([ "$(dirname "$p")" = "$PRESET_LOCAL" ] && echo " (yours)") - $(meta "$p" PRESET_DESC)"; done
   echo "Runsheets:"; for r in "$REPO"/setups/*/runsheets/*.tsv; do [ -f "$r" ] && echo "  $(basename "$r" .tsv)"; done
   exit 0
 fi
 
+if [ -n "$DELETE_PRESET" ]; then
+  preset_name_ok "$DELETE_PRESET" && [ -f "$PRESET_LOCAL/$DELETE_PRESET.env" ] || { echo "no preset of yours called: $DELETE_PRESET" >&2; exit 2; }
+  rm -f "$PRESET_LOCAL/$DELETE_PRESET.env"; echo "deleted preset $DELETE_PRESET"; exit 0
+fi
 # defaults, then previous selection (if --last or interactive), then preset, then flags
 RANGE_SETUP=acme; RANGE_SCENARIO=baseline; RANGE_SCENARIOS=""; GRACE_MIN=10; GRACE_TYPED=0; PRACTICE_MIN=120; PLANTS_OFF=""; CALDERA_ADVERSARIES=""
 for k in $(opt_keys); do eval "$k=$(opt_field "$k" 2)"; done
@@ -139,13 +159,13 @@ for k in $(set_keys); do eval "$k=\"\$(set_field "$k" 2)\""; done
 fill_config_defaults
 [ -f "$SEL" ] && { [ "$LAST" = 1 ] || [ -z "$PRESET$SETUP_ARG" ]; } && . "$SEL"
 if [ -n "$PRESET" ]; then
-  [ -f "$REPO/presets/$PRESET.env" ] || { echo "no such preset: $PRESET (try --list)" >&2; exit 2; }
-  . "$REPO/presets/$PRESET.env"
+  [ -n "$(preset_file "$PRESET")" ] || { echo "no such preset: $PRESET (try --list)" >&2; exit 2; }
+  . "$(preset_file "$PRESET")"
 fi
 fill_config_defaults   # a saved selection or preset may leave a configured value empty
 [ -n "$SETUP_ARG" ] && RANGE_SETUP="$SETUP_ARG"
-[ -n "$SCEN_ARG" ] && { RANGE_SCENARIO="$SCEN_ARG"; RANGE_SCENARIOS="$SCEN_ARG"; }
-[ -n "$SCENS_ARG" ] && RANGE_SCENARIOS="$(echo "$SCENS_ARG" | tr ',' ' ')"
+[ -n "$SCEN_ARG" ] && { SCEN_ARG="$(scen_id "$SCEN_ARG")"; RANGE_SCENARIO="$SCEN_ARG"; RANGE_SCENARIOS="$SCEN_ARG"; }
+[ -n "$SCENS_ARG" ] && RANGE_SCENARIOS="$(scen_ids "$(echo "$SCENS_ARG" | tr ',' ' ')")"
 # one scenario and a list are the same thing: a list of one keeps old builds working
 [ -z "$RANGE_SCENARIOS" ] && RANGE_SCENARIOS="$RANGE_SCENARIO"
 RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"   # the first is the "primary" for consumers that still expect one
@@ -163,7 +183,7 @@ for kv in ${VALS[@]+"${VALS[@]}"}; do k="${kv%%=*}"; v="${kv#*=}"
   set_valid "$k" "$v" || { echo "$(bad_value "$k" "$v")" >&2; exit 2; }
   case "$k" in HD_AUTO_*) [ -z "$(printf '%s\n' "${VALS[@]}" | grep '^GOLD_MODE=')" ] && GOLD_MODE="";; esac
   eval "$k=\"\$v\""; done
-# per-plant switches: --plants tier-4:-id,-id  (accumulate into PLANTS_OFF as "tier-4:id tier-4:id")
+# per-plant switches: --plants tier-6:-id,-id  (accumulate into PLANTS_OFF as "tier-6:id tier-6:id")
 for spec in ${PLANTS_ARG[@]+"${PLANTS_ARG[@]}"}; do
   scen="${spec%%:*}"; rest="${spec#*:}"
   oldIFS=$IFS; IFS=','; for tok in $rest; do tok="${tok#-}"; [ -n "$tok" ] && PLANTS_OFF="$PLANTS_OFF $scen:$tok"; done; IFS=$oldIFS
@@ -360,8 +380,72 @@ hits_list() {
   done
 }
 
+# the choices as a file that range-up.sh and the presets both read
+write_selection() { # FILE [description]   (a preset also records its group, difficulty and cost for the menus)
+  {
+    echo "# written by scripts/range-select.sh $(date '+%F %T')"
+    [ -n "${2:-}" ] && echo "PRESET_DESC=\"$2\""
+    [ -n "${PRESET_META:-}" ] && printf '%s\n' "$PRESET_META"
+    echo "RANGE_SETUP=$RANGE_SETUP"
+    echo "RANGE_SCENARIO=$RANGE_SCENARIO"
+    echo "RANGE_SCENARIOS=\"$RANGE_SCENARIOS\""
+    echo "WEB_VULNS=$WEB_VULNS"; echo "GRACE_MIN=$GRACE_MIN"; echo "GRACE_TYPED=$GRACE_TYPED"; echo "PRACTICE_MIN=$PRACTICE_MIN"; echo "TEMPO_PCT=$TEMPO_PCT"
+    echo "PLANTS_OFF=\"$PLANTS_OFF\""
+    echo "CALDERA_ADVERSARIES=\"$CALDERA_ADVERSARIES\""
+    for k in $(opt_keys); do echo "$k=$(getv "$k")"; done
+    # empty values are left out so that scripts/range.env can still supply them
+    for k in $(set_keys); do [ -n "$(getv "$k")" ] && echo "$k=\"$(getv "$k")\""; done
+  } > "$1"
+}
+# "$1.50" from the one-line cost estimate
+cost_amount() { cost_line | sed -n 's/^[^$]*\(\$[0-9][0-9.,]*\).*/\1/p' | head -1; }
+# save the choices as one of your own presets: 0, or 1 with SAVE_ERR set
+save_preset() { # NAME [description]
+  local name="$1" desc="${2:-}" g
+  preset_name_ok "$name" || { SAVE_ERR="a preset name is letters, digits, - and _ (up to 40)"; return 1; }
+  [ -f "$REPO/presets/$name.env" ] && { SAVE_ERR="'$name' is one of the shipped presets; pick another name"; return 1; }
+  diagnose
+  [ -n "$D_ERR" ] && { SAVE_ERR="fix the errors first: $(printf '%s' "$D_ERR" | head -1)"; return 1; }
+  mkdir -p "$PRESET_LOCAL"
+  [ -n "$desc" ] || desc="$(echo "$RANGE_SCENARIOS" | sed 's/baseline/Baseline/g; s/tier-/Tier /g; s/ Tier/ + Tier/g; s/Baseline Tier/Baseline + Tier/g'), $(fmt_min "$PRACTICE_MIN")"
+  desc="$(printf '%s' "$desc" | tr -d '"$`\\' | cut -c1-120)"
+  ( CALDERA_ADVERSARIES="$CADV_UNION"; [ "$GRACE_TYPED" = 1 ] || GRACE_MIN="$EFF_GRACE"
+    PRESET_META="PRESET_GROUP=yours
+PRESET_LEVEL=${LEVEL_AVG:-}
+PRESET_COST=$(cost_amount | tr -d '$,')"
+    write_selection "$PRESET_LOCAL/$name.env" "$desc" ) || { SAVE_ERR="could not write presets/local/$name.env"; return 1; }
+  return 0
+}
+
 # the menus (pick_tui, pick_gui, confirm_destructive)
 . "$REPO/scripts/range-ui.sh"
+
+# --preset-table: one line per preset (name|group|level|minutes|cost|yours|description), worked out the way a build would
+#   --preset-table --write   also records PRESET_LEVEL and PRESET_COST in the shipped presets (a test keeps them honest)
+preset_table() {
+  local f n d g
+  for f in "$REPO"/presets/*.env "$PRESET_LOCAL"/*.env; do
+    [ -f "$f" ] || continue
+    n="$(basename "$f" .env)"
+    (
+      reset_defaults; . "$f"
+      [ -z "$RANGE_SCENARIOS" ] && RANGE_SCENARIOS="$RANGE_SCENARIO"; RANGE_SCENARIOS="$(scen_ids "$RANGE_SCENARIOS")"; RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"
+      enforce; cascade_off; enforce; diagnose
+      g="${PRESET_GROUP:-Other}"; [ "$(dirname "$f")" = "$PRESET_LOCAL" ] && g=yours
+      printf '%s|%s|%s|%s|%s|%s|%s\n' "$n" "$g" "${LEVEL_AVG:-?}" "$PRACTICE_MIN" "$(cost_amount)" "$([ "$g" = yours ] && echo 1 || echo 0)" "$PRESET_DESC"
+    )
+  done
+}
+if [ "$PRESET_TABLE" = 1 ]; then
+  preset_table | while IFS='|' read -r n g lv mn cost yours desc; do
+    printf '%s|%s|%s|%s|%s|%s|%s\n' "$n" "$g" "$lv" "$mn" "$cost" "$yours" "$desc"
+    if [ "$PRESET_WRITE" = 1 ] && [ "$yours" = 0 ]; then
+      f="$REPO/presets/$n.env"; grep -v '^PRESET_LEVEL=\|^PRESET_COST=' "$f" > "$f.new"
+      printf 'PRESET_LEVEL=%s\nPRESET_COST=%s\n' "$lv" "$(echo "$cost" | tr -d '$,')" >> "$f.new"; mv "$f.new" "$f"
+    fi
+  done
+  exit 0
+fi
 
 enforce
 if [ "$YES" = 0 ] && [ "$CHECK" = 0 ] && [ -z "$PRESET" ] && [ "$LAST" = 0 ] && [ -z "$SETUP_ARG$SCEN_ARG$SCENS_ARG" ] && [ ${#SETS[@]} -eq 0 ] && [ ${#VALS[@]} -eq 0 ] && [ ${#PLANTS_ARG[@]} -eq 0 ]; then
@@ -404,6 +488,10 @@ GRACE_MIN="$EFF_GRACE"
 [ -n "$D_ERR" ] && { printf '%s\n' "$D_ERR" >&2; exit 2; }
 # always rebuilt from the selected scenarios: a saved selection must not keep a stale list
 CALDERA_ADVERSARIES="$CADV_UNION"
+if [ -n "$SAVE_PRESET" ]; then
+  save_preset "$SAVE_PRESET" "$PRESET_DESC_ARG" || { echo "$SAVE_ERR" >&2; exit 2; }
+  echo "saved preset $SAVE_PRESET"; exit 0
+fi
 # destructive builds: show the hits that can fire and make the organizer confirm BEFORE saving
 if [ "$(getv ENABLE_DESTRUCTIVE)" = 1 ]; then
   echo; echo "DESTRUCTIVE RED is ON. Hits that can fire this build (door open -> scored service down):"
@@ -412,18 +500,7 @@ if [ "$(getv ENABLE_DESTRUCTIVE)" = 1 ]; then
     confirm_destructive || { echo "aborted; nothing saved" >&2; exit 1; }
   fi
 fi
-{
-  echo "# written by scripts/range-select.sh $(date '+%F %T')"
-  echo "RANGE_SETUP=$RANGE_SETUP"
-  echo "RANGE_SCENARIO=$RANGE_SCENARIO"
-  echo "RANGE_SCENARIOS=\"$RANGE_SCENARIOS\""
-  echo "WEB_VULNS=$WEB_VULNS"; echo "GRACE_MIN=$GRACE_MIN"; echo "GRACE_TYPED=$GRACE_TYPED"; echo "PRACTICE_MIN=$PRACTICE_MIN"; echo "TEMPO_PCT=$TEMPO_PCT"
-  echo "PLANTS_OFF=\"$PLANTS_OFF\""
-  echo "CALDERA_ADVERSARIES=\"$CALDERA_ADVERSARIES\""
-  for k in $(opt_keys); do echo "$k=$(getv "$k")"; done
-  # empty values are left out so that scripts/range.env can still supply them
-  for k in $(set_keys); do [ -n "$(getv "$k")" ] && echo "$k=\"$(getv "$k")\""; done
-} > "$SEL"
+write_selection "$SEL"
 echo "Selection: setup=$RANGE_SETUP scenarios=\"$RANGE_SCENARIOS\""
 printf "  %-24s %s\n" "Grace period" "${GRACE_MIN} min"
 printf "  %-24s %s\n" "Practice length" "${PRACTICE_MIN} min"

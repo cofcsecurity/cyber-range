@@ -34,16 +34,16 @@ You need macOS or Linux with these installed: `terraform`, `aws` (AWS CLI v2),
 
 | You want | Run |
 |---|---|
-| A full event (tier-3 web bugs, VPN, Caldera attacking after 15 minutes) | `scripts/range-up.sh --preset event` |
+| A full event (tier-5 web bugs, VPN, Caldera attacking after 15 minutes) | `scripts/range-up.sh --preset event` |
 | Quick practice, SSH only, nothing planted, cheapest | `scripts/range-up.sh --preset quick-practice` |
 | Cheapest useful range: web bugs only, no Windows, scoring, Kali, Caldera or VPN | `scripts/range-up.sh --preset budget-practice` |
-| Just you, exploring: tiers 3, 4 and 6 planted, nothing fires by itself, you fire each hit by hand | `scripts/range-up.sh --preset solo-explore`, then `scripts/range-smoke.sh` |
+| Just you, exploring: tiers 5, 6 and 7 planted, nothing fires by itself, you fire each hit by hand | `scripts/range-up.sh --preset solo-explore`, then `scripts/range-smoke.sh` |
 | Everything on, nothing planted | `scripts/range-up.sh --preset full-training` |
 | Choose each setting yourself | `scripts/range-up.sh --pick` |
 | The same as last time | `scripts/range-up.sh --last` |
 
 Scenarios, from easiest to hardest: `baseline` (nothing planted), `tier-1`,
-`tier-2`, `tier-3`. What each plants: [organizers/web-vulns.md](organizers/web-vulns.md).
+`tier-3`, `tier-5`. What each plants: [organizers/web-vulns.md](organizers/web-vulns.md).
 To change the grace period (minutes before Caldera starts attacking), add
 `--grace 30`.
 

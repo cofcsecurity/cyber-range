@@ -1,6 +1,6 @@
 # Scenario plans
 
-Plans for the scenarios after `tier-3`. The idea list and ground rules are in
+Plans for the scenarios after `tier-5`. The idea list and ground rules are in
 [scenarios.md](scenarios.md); the answer keys are in
 [answer-keys.md](answer-keys.md). None of these is built yet. Effort: S is an
 evening, M a few days, L a week or more.
@@ -27,17 +27,17 @@ mechanics work the way they do on a real network.
 
 | Scenario | Overall | Easy | Medium | Hard |
 |---|---|---|---|---|
-| tier-9 Free Anvils | Easy (warm-up; stack it with another tier) | the busy process | the crontab that restarts it | none |
-| tier-10 Attack Surface | Easy-Medium | extra listening services vs the baseline | binding and dependency checks before disabling | none |
-| tier-4 The Leaver | Medium | extra admin, SSH keys, cron line | systemd timer, MySQL grant, changed refund rows | Sieve forward rule, Windows scheduled task |
-| tier-6 Roadrunner Express | Medium | ransom note, the process | failed backup job, the restore | how it started |
+| tier-2 Free Anvils | Easy (warm-up; stack it with another tier) | the busy process | the crontab that restarts it | none |
+| tier-4 Attack Surface | Easy-Medium | extra listening services vs the baseline | binding and dependency checks before disabling | none |
+| tier-6 The Leaver | Medium | extra admin, SSH keys, cron line | systemd timer, MySQL grant, changed refund rows | Sieve forward rule, Windows scheduled task |
+| tier-7 Roadrunner Express | Medium | ransom note, the process | failed backup job, the restore | how it started |
 | tier-8 Phish Fry | Medium | the phishing mail | open relay, the downloaded script | PowerShell logs on ws1 |
-| tier-5 Paper Trail | Medium-Hard | odd process and its unit | web shell, upload log | DNS exfiltration |
-| tier-7 Domain Week | Hard | stale accounts, Print Spooler on the DC | password in a SYSVOL script, LLMNR and SMB signing | Kerberoastable `svc-sql` |
+| tier-9 Paper Trail | Medium-Hard | odd process and its unit | web shell, upload log | DNS exfiltration |
+| tier-10 Domain Week | Hard | stale accounts, Print Spooler on the DC | password in a SYSVOL script, LLMNR and SMB signing | Kerberoastable `svc-sql` |
 
-Two Hard plants come with help built in. The Sieve rule in tier-4 has a seeded
-mail from Legal asking why replies arrive twice. DNS exfiltration in tier-5 has
-dnsmasq query logging on. Hash capture and relaying were left out of tier-7:
+Two Hard plants come with help built in. The Sieve rule in tier-6 has a seeded
+mail from Legal asking why replies arrive twice. DNS exfiltration in tier-9 has
+dnsmasq query logging on. Hash capture and relaying were left out of tier-10:
 most teams cannot defend against them in one day.
 
 ## Shared pieces
@@ -78,7 +78,7 @@ flowchart LR
 
 "Scored impact" names the checks a careless fix turns red.
 
-### tier-4: The Leaver (M)
+### tier-6: The Leaver (M)
 
 ACMEE fired its sysadmin, R. Gearhart, after he kept approving W. E. Cayote's
 refunds. He kept a few ways back in. The Red team plays him and starts with his
@@ -108,7 +108,7 @@ To write: `apply.sh`, `windows/leaver.ps1`, the logic bomb, Caldera abilities
 for the refund edits, `ANSWERS.md`, an inject ("list every access the former
 admin still had").
 
-### tier-5: Paper Trail (M)
+### tier-9: Paper Trail (M)
 
 Cayote's lawyers keep quoting internal email. Someone is leaking support cases.
 
@@ -132,7 +132,7 @@ breaking DNS on `dns` turns DNS red.
 To write: beacon, DNS sender, web shell, `customers_export` seed (made-up
 names), `ANSWERS.md`, an inject ("Legal wants a timeline of what left").
 
-### tier-6: Roadrunner Express (M)
+### tier-7: Roadrunner Express (M)
 
 A ransom note signed "Roadrunner Express" appears on the shared drive: pay in
 birdseed or lose the finance files.
@@ -157,7 +157,7 @@ To write: encryptor and decryptor (Python and PowerShell), file generator,
 backup job, Caldera ability, `ANSWERS.md`, an inject ("brief the CEO: what
 happened, what was lost").
 
-### tier-7: Domain Week (L)
+### tier-10: Domain Week (L)
 
 An auditor's report says the ACMEE domain is held together with anvils.
 
@@ -205,7 +205,7 @@ writes a short note for staff.
 To write: mail seeds, relay config, `settlement.ps1`, activity task change,
 `ANSWERS.md`, inject.
 
-### tier-9: Free Anvils (S)
+### tier-2: Free Anvils (S)
 
 Someone is mining AnvilCoin on company servers.
 
@@ -216,7 +216,7 @@ Blue finds the load, the process and both ways it restarts.
 
 To write: CPU burner, `apply.sh`, `ANSWERS.md`. Stacks with any other tier.
 
-### tier-10: Attack Surface (M)
+### tier-4: Attack Surface (M)
 
 The canonical "what should be running" baseline is in
 [../bluenet-services.md](../bluenet-services.md). This scenario plants the
@@ -260,10 +260,10 @@ habit, and stacks with any other tier.
 
 ### Event day
 
-Scenarios can stack: tier-3 from the start, tier-9 at T+30 min, tier-4 at
-T+60 min, tier-6 at T+90 min. `scenario.env` gets
-`INCLUDES="tier-3 tier-9 tier-4 tier-6"` and the Caldera schedule gets a start
-time per scenario. The first event runs tier-3 with tier-9 and tier-4 only
+Scenarios can stack: tier-5 from the start, tier-2 at T+30 min, tier-6 at
+T+60 min, tier-7 at T+90 min. `scenario.env` gets
+`INCLUDES="tier-5 tier-2 tier-6 tier-7"` and the Caldera schedule gets a start
+time per scenario. The first event runs tier-5 with tier-2 and tier-6 only
 (Easy and Medium); Hard plants start at the second event.
 
 ## Planted malware samples
@@ -294,7 +294,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
   (Windows); Windows has no SSH channel, so the script pauses the timer and
   prints the RDP instructions.
 
-### tier-9: CPU burner (`kworker-helper`)
+### tier-2: CPU burner (`kworker-helper`)
 
 - [x] Built (branch `feature/planted-malware`): exact paths, times and names in the scenario's `ANSWERS.md`.
 - **What:** holds one CPU core near a set percentage in a compute loop. No
@@ -307,7 +307,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
 - **Caldera:** an ability `start-miner` that writes the unit and starts it; part
   of the `Free Anvils` adversary profile.
 
-### tier-4: logic bomb (`refresh`)
+### tier-6: logic bomb (`refresh`)
 
 - **What:** on a timer, appends a line to a log. Past a deadline, if its own
   unit is still installed, deletes the files inside one generated folder, then
@@ -321,7 +321,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
   deadline so organizers can demo it.
 - [x] Built (branch `feature/planted-malware`): exact paths, times and names in the scenario's `ANSWERS.md`.
 
-### tier-5: DNS exfiltration sender
+### tier-9: DNS exfiltration sender
 
 - **What:** reads the generated `customers_export` collection and sends it,
   base32-encoded in query labels, to the range DNS box only.
@@ -332,7 +332,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
   collection step.
 - [x] Built (branch `feature/planted-malware`): exact paths, times and names in the scenario's `ANSWERS.md`.
 
-### tier-5: beacon (`mongod-metrics`) - decided: NOT built, stock sandcat covers it
+### tier-9: beacon (`mongod-metrics`) - decided: NOT built, stock sandcat covers it
 
 - **Decision (2026-12-04):** the base build already runs the stock sandcat
   agent on `web`, `mail` and `mongo` (`splunkd.service`, user `splunk`,
@@ -343,11 +343,11 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
   duplicate the base-range discovery lesson while adding another live implant
   to maintain and contain. The scenario's findables stay the web shell, the
   DNS cron sender and the exfil queries in the dnsmasq log.
-- Consequence: `tier-5/scenario.env` lists `NEEDS="ENABLE_CALDERA ENABLE_BEACONS"`
+- Consequence: `tier-9/scenario.env` lists `NEEDS="ENABLE_CALDERA ENABLE_BEACONS"`
   so the agent is guaranteed present, and the `exfil-dns` ability runs through
   the existing `splunkd` agent.
 
-### tier-5: planted web shell
+### tier-9: planted web shell
 
 - **What:** a page left in `static/uploads/` that looks like a file-manager
   login, as the artifact of the earlier upload bug. Detection target; it is the
@@ -357,7 +357,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
 - **Caldera:** none.
 - [x] Built (branch `feature/planted-malware`): exact paths, times and names in the scenario's `ANSWERS.md`.
 
-### tier-6: encryptor and decryptor
+### tier-7: encryptor and decryptor
 
 - **What:** the encryptor really AES-encrypts the files in one generated finance
   folder, renames them `.rre` and leaves a ransom note. The decryptor reverses
@@ -419,7 +419,7 @@ scenario adds files and a name.
    period. The scheduler already refuses to stack operations and skips when no
    agent is alive.
 5. **Agents.** Linux agents (web, mail, mongo) already run as `splunk` (`splunkd.service`).
-   tier-7 and tier-8 add stock Windows sandcat agents on `ws1`/`ws2`; no custom
+   tier-10 and tier-8 add stock Windows sandcat agents on `ws1`/`ws2`; no custom
    agent is written.
 
 So "make Caldera actually use them" is: install the sample (apply.sh / user
@@ -448,18 +448,18 @@ after the grace period.
 ## Build order
 
 1. [x] Guard module and `scenario-stop.sh`.
-2. tier-9: the smallest sample; proves the guard, the stop flag and the Caldera
+2. tier-2: the smallest sample; proves the guard, the stop flag and the Caldera
    ability/profile path end to end.
-3. tier-4: mostly configuration, plus the logic bomb.
-4. tier-5 and tier-6.
-5. tier-7 and tier-8.
+3. tier-6: mostly configuration, plus the logic bomb.
+4. tier-9 and tier-7.
+5. tier-10 and tier-8.
 
 ## Decisions
 
 - Answer keys live with each scenario (`ANSWERS.md`); the club does not cheat.
 - Blue boxes keep internet access; containment is in the implants.
 - Windows plants ship in user data, not over a new remote channel.
-- Red finds credentials the way Blue does, except in tier-4, where Red plays the
+- Red finds credentials the way Blue does, except in tier-6, where Red plays the
   former admin and starts with his SSH key.
-- The tier-6 key costs an hour of Samba points.
+- The tier-7 key costs an hour of Samba points.
 - First event: Easy and Medium only. Hard plants from the second event on.

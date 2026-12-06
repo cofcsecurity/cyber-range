@@ -856,7 +856,7 @@ if __name__ == "__main__":
 
     if args.mode == "disrupt":
         # disrupt() re-execs via sudo -n when this runs as a non-root user
-        # (e.g. the tier-4 lockout ability runs it as svc-backup), so the
+        # (e.g. the tier-6 lockout ability runs it as svc-backup), so the
         # sudoers door can grant the CLI to a non-root caller. As root it acts
         # inline. Samples that already sudo'd to root are unaffected.
         success = disrupt(args.verb, *args.args)
