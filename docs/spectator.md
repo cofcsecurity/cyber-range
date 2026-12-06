@@ -44,7 +44,8 @@ scoring box).
   it is Red's (Red's network is one end, or a player came through the jump box onto a box Red is on), blue
   with short dashes for a Blue player's own connection, grey dots for boxes talking to each other and the
   scoring checks.
-  end is on Red's network).
+- **Services under a card**: as many as fit the card's width, failing ones first; the rest are counted in a
+  `+2` chip, and the box's detail lists them all.
 - **Box detail**: click a box (or open `/#web`) for its services, who is on it, its health
   (load, memory, uptime, network in and out, failed services), what it is talking to, and
   for the web and mail boxes a **still picture of the real page**: a PNG, nothing to click. Escape or
@@ -70,6 +71,16 @@ scoring box).
 
   ![The story](screenshots/overview-story.png)
   ![Paused](screenshots/overview-paused.png)
+- **Replay, score over time and moment links**: **Replay the last 2 hours** under the map steps back
+  through the event, rebuilt in the browser from the shared feed's one-line samples: which boxes were up,
+  which services failed, how many people per team were on each box, the score and the round. Names of
+  people, traffic, pictures and connections are not replayed. The slider moves in 10-second steps;
+  **Play** runs it forward, **Copy link** gives a link to that moment (`/#t=<time>`) and **Back to live**
+  returns. A replay never goes past the delayed picture. **Score over time** on the board charts the score
+  and the share of scored services up, with a triangle for each foothold and a square for each box going
+  down; a click on the chart replays that moment. Screen readers get the chart as one sentence.
+
+  ![Replay](screenshots/overview-replay.png)
 - **Header**: the round, Blue's score, scored services up, boxes up, Blue boxes with Red
   inside, who is on, the delay badge (`5:00 behind`, or `Live, for testing` with no delay),
   and a warning when box health is more than a few minutes old. If the page loses the
