@@ -107,7 +107,7 @@ scoring box).
   and a warning when box health is more than a few minutes old. If the page loses the
   server, the map greys out and says the picture is out of date.
 - **Motion**: a switch at the top right. Off stops every animation (the dashes, the static, the pop of
-  a new headline), hides the scrolling tape (the latest headline stays) and slows updates from every 4
+  a new headline), hides the ticker tape (the latest headline stays) and slows updates from every 4
   seconds to every 30. It starts off when the device asks for reduced motion, and the browser remembers
   the choice. Organizers can turn it off by default for everyone with `SPECTATOR_MOTION=0`; a visitor can
   still turn it back on.
