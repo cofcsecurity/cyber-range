@@ -11,14 +11,16 @@ New-Item -Path $sbl -Force | Out-Null
 Set-ItemProperty -Path $sbl -Name EnableScriptBlockLogging -Value 1 -Type DWord
 L 'script block logging enabled'
 
-# Stamp-gated one-shot: at build+30 min the "employee activity" habit turns
+# Clock-gated one-shot (clock phish-click, T+30 on the runsheet): the "employee activity" habit turns
 # into opening the settlement mail attachment, run as the domain user aturing.
 $dir = 'C:\ProgramData\acmee'
 $run = @'
 $dir = 'C:\ProgramData\acmee'
 if (Test-Path "$dir\.phish-fired") { exit 0 }
-$stamp = [int](Get-Content "$dir\.phish-fireat" -ErrorAction SilentlyContinue)
-if ([int][double]::Parse((Get-Date -UFormat %s)) -lt $stamp) { exit 0 }
+# Fire time = the range clock (event-start.sh sets it at T0); missing or disarmed never fires.
+try { $c = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://10.0.30.20:8899/clock/phish-click').Content.Trim() } catch { exit 0 }
+if ($c -notmatch '^\d+$' -or [double]$c -ge 9999999999) { exit 0 }
+if ([double][int][double]::Parse((Get-Date -UFormat %s)) -lt [double]$c) { exit 0 }
 New-Item -ItemType File -Path "$dir\.phish-fired" -Force | Out-Null
 try {
     Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 'http://10.0.10.10/download?file=settlement.ps1' `
@@ -56,15 +58,17 @@ net use F: \\ACMEE-FS1\Engineering /user:ACMEE-FS1\dprice Butter@46
 "@
 L 'fs mapped-drive script planted (Public Desktop\map-fs.cmd)'
 
-# Hit phish-lockout-ws1 (runsheet T+60): stamp-gated one-shot. If aturing is
+# Hit phish-lockout-ws1 (runsheet T+60): clock-gated one-shot. If aturing is
 # STILL a local admin when the stamp passes, he secures the box his way:
 # changes the local Administrator password and blocks 3389. Blue gets back in
 # with the credential note above / the SSM lifeline (ENABLE_WIN_LIFELINE).
 $lock = @'
 $dir = 'C:\ProgramData\acmee'
 if (Test-Path "$dir\.phish-lockout-done") { exit 0 }
-$stamp = [int](Get-Content "$dir\.phish-lockout-at" -ErrorAction SilentlyContinue)
-if ([int][double]::Parse((Get-Date -UFormat %s)) -lt $stamp) { exit 0 }
+# Fire time = the range clock (event-start.sh sets it at T0); missing or disarmed never fires.
+try { $c = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://10.0.30.20:8899/clock/phish-lockout-ws1').Content.Trim() } catch { exit 0 }
+if ($c -notmatch '^\d+$' -or [double]$c -ge 9999999999) { exit 0 }
+if ([double][int][double]::Parse((Get-Date -UFormat %s)) -lt [double]$c) { exit 0 }
 New-Item -ItemType File -Path "$dir\.phish-lockout-done" -Force | Out-Null
 $admin = Get-LocalGroupMember -Group Administrators -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -like '*aturing*' }

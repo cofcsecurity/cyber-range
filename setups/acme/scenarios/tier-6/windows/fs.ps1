@@ -59,12 +59,14 @@ foreach ($f in Get-ChildItem $dir -File | Where-Object { $_.Name -like '*.rre' }
 '@
 Set-Content "$dir\rre-decrypt.ps1" $dec
 
-# --- fire-once trigger: stamp-gated, runs the encryptor once ---
+# --- fire-once trigger: gated on the range clock (rre-fire), runs the encryptor once ---
 $trig = @'
 $dir = 'C:\ProgramData\range-implants'
 if (Test-Path "$dir\.fired") { exit 0 }
-$stamp = [int](Get-Content "$dir\FIRE_AT" -ErrorAction SilentlyContinue)
-if ([int][double]::Parse((Get-Date -UFormat %s)) -lt $stamp) { exit 0 }
+# Fire time = the range clock (event-start.sh sets it at T0); missing or disarmed never fires.
+try { $c = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://10.0.30.20:8899/clock/rre-fire').Content.Trim() } catch { exit 0 }
+if ($c -notmatch '^\d+$' -or [double]$c -ge 9999999999) { exit 0 }
+if ([double][int][double]::Parse((Get-Date -UFormat %s)) -lt [double]$c) { exit 0 }
 New-Item -ItemType File -Path "$dir\.fired" -Force | Out-Null
 & powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\rre-encrypt.ps1"
 '@

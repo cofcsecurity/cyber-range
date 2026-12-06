@@ -117,6 +117,18 @@ ExecStart=/usr/bin/python3 /opt/caldera/attack.py --next
 UNIT
 [ "${ENABLE_ATTACKS:-1}" = 0 ] && CALDERA_ATTACK_INTERVAL_MIN=0
 [ -n "${GRACE_MIN:-}" ] && CALDERA_ATTACK_DELAY_MIN="$GRACE_MIN"   # grace period before the first scheduled attack
+# Adaptive interval: the range.env value is only the default, used when no
+# practice length is set. With one, space the rotation so every adversary runs
+# about once inside the practice after the grace period (never under 5 min). scripts/event-start.sh
+# uses the same formula when it re-arms the timer at T0.
+if [ "${CALDERA_ATTACK_INTERVAL_MIN:-0}" -gt 0 ] && [ "${PRACTICE_MIN:-0}" -gt 0 ]; then
+  N_ADV="$(echo "${CALDERA_ADVERSARIES:-Discovery}" | tr ',' '\n' | grep -c '[^[:space:]]' || true)"
+  SPAN=$(( PRACTICE_MIN - ${CALDERA_ATTACK_DELAY_MIN:-10} ))
+  if [ "${N_ADV:-0}" -gt 0 ] && [ "$SPAN" -gt 0 ]; then
+    IV=$(( SPAN / N_ADV )); [ "$IV" -lt 5 ] && IV=5
+    CALDERA_ATTACK_INTERVAL_MIN="$IV"
+  fi
+fi
 if [ "${CALDERA_ATTACK_INTERVAL_MIN:-0}" -gt 0 ]; then
   cat > /etc/systemd/system/caldera-attack.timer <<TIMER
 [Unit]
@@ -128,9 +140,17 @@ OnUnitActiveSec=${CALDERA_ATTACK_INTERVAL_MIN}min
 WantedBy=timers.target
 TIMER
   systemctl daemon-reload
-  systemctl enable caldera-attack.timer >/dev/null 2>&1
-  systemctl restart caldera-attack.timer
-  SCHED="attacks every ${CALDERA_ATTACK_INTERVAL_MIN} min (first in ${CALDERA_ATTACK_DELAY_MIN})"
+  if [ -n "${RUNSHEET:-}" ]; then
+    # Runsheet build: the grace period counts from handover (T0), not from this
+    # build. Install the timer but leave it stopped; scripts/event-start.sh
+    # starts it (or replaces it with the runsheet's own Caldera schedule).
+    systemctl disable --now caldera-attack.timer >/dev/null 2>&1 || true
+    SCHED="attacks held for event-start.sh (runsheet ${RUNSHEET}; every ${CALDERA_ATTACK_INTERVAL_MIN} min, first ${CALDERA_ATTACK_DELAY_MIN:-10} min after T0)"
+  else
+    systemctl enable caldera-attack.timer >/dev/null 2>&1
+    systemctl restart caldera-attack.timer
+    SCHED="attacks every ${CALDERA_ATTACK_INTERVAL_MIN} min (first in ${CALDERA_ATTACK_DELAY_MIN:-10})"
+  fi
 else
   systemctl daemon-reload
   systemctl disable --now caldera-attack.timer >/dev/null 2>&1 || true

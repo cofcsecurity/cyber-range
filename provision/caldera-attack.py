@@ -5,6 +5,10 @@
                                 (round-robin; used by the systemd timer)
   attack.py Discovery Hunter    run exactly these stockpile adversaries
   attack.py --list              list adversaries / agents / recent operations
+  attack.py --wait N Name       like the named form, but if an operation is
+                                still running, retry every 30 s for up to N min
+                                (runsheet operations use this so a slow one
+                                does not make the next one vanish)
 
 Skips (exit 0) when no agent of the target group is alive or an operation is
 still running, so a slow operation is never stacked on top of itself.
@@ -94,9 +98,21 @@ def main(argv):
         for o in api("GET", "operations")[-5:]:
             print("operation:", o.get("name"), o.get("state"))
         return 0
-    if any(o.get("state") in BUSY for o in api("GET", "operations")):
-        print("attack: an operation is still running; skipping this round")
-        return 0
+    wait_min = 0
+    if "--wait" in argv:
+        i = argv.index("--wait")
+        try:
+            wait_min = int(argv[i + 1])
+        except (IndexError, ValueError):
+            print("attack: --wait needs a number of minutes")
+            return 2
+        argv = argv[:i] + argv[i + 2:]
+    deadline = time.time() + wait_min * 60
+    while any(o.get("state") in BUSY for o in api("GET", "operations")):
+        if time.time() >= deadline:
+            print("attack: an operation is still running; skipping this round")
+            return 0
+        time.sleep(30)
     agents = alive_agents()
     if not agents:
         print("attack: no live agents in group %r; skipping" % GROUP)

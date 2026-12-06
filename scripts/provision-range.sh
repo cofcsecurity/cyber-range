@@ -21,7 +21,7 @@ RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"
 # plant toggles and red-behaviour switches reach each scenario's apply.sh through the environment
 export RANGE_SETUP RANGE_SCENARIO RANGE_SCENARIOS PLANTS_OFF
 export ENABLE_DESTRUCTIVE ENABLE_LOCKOUT ENABLE_RECOVERY ENABLE_WIN_LIFELINE ENABLE_LATERAL ENABLE_REHITS
-export REHIT_MIN RECOVERY_DELAY_MIN RECOVERY_COST RECOVERY_BUDGET HD_AUTO_RECOVERY SPREAD CLOCK_START RUNSHEET
+export REHIT_MIN RECOVERY_DELAY_MIN RECOVERY_COST RECOVERY_BUDGET HD_AUTO_RECOVERY SPREAD CLOCK_START RUNSHEET PRACTICE_MIN
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }
@@ -120,7 +120,7 @@ for row in "${PLAN[@]}"; do
   NUM_CLIENTS="${NUM_CLIENTS:-10}"
   # settings go in on stdin, not the command line, so they stay out of the box's sudo log
   if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
-         "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
+         "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
          "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}"
        cat "provision/$script.sh"; } | boxin "$ip" "$user" "sudo bash -s" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi
   [ "${PIPESTATUS[0]}" -eq 0 ] || FAIL=1
