@@ -65,19 +65,32 @@ Both menus show what the build would do **before** you start it, so a bad
 combination (grace period longer than the practice, for instance) is flagged
 while you are still choosing, not after the menu closes.
 
+Both follow the same five steps: **Start** (pick a preset, or begin from the
+scenarios), **Scenarios** (tiers 1 to 10, or the baseline; stack several),
+**How it runs** (practice length, grace period, red and gold behaviour),
+**What gets built** (the optional pieces) and **Review** (what the build will
+do, save it as a preset, build). A meter on every step shows how hard, how long
+and how costly the build is right now, so each choice shows its effect.
+
+Tiers are named by number, 1 to 10. The number is a label, not a difficulty
+rank; each card shows a rating (Easy to Hard), a focus, a length and a short
+description that does not give away what is planted. The GUI can sort cards by
+tier number or by difficulty.
+
 **Terminal** (`scripts/range-up.sh --pick`, or `scripts/range-select.sh`):
 
 | Key | Does |
 |---|---|
-| up/down, j/k | move between rows (options, grace, practice, settings) |
-| space / enter | toggle an option, or change a setting (left/right cycle a setting's values) |
-| `p` | start from a preset (replaces your choices) |
-| `c` | choose scenarios; space stacks several |
-| `x` | plants and hits, as a checklist |
-| `w` | web extras (the web bugs), as a checklist |
+| up/down, j/k | move between rows |
+| space / enter | change the row, or open its menu |
+| left/right | cycle red and gold behaviour |
+| n or Tab, b or Shift-Tab | next, previous step |
+| 1 to 5 | jump to a step |
 | `?` | help |
-| `b` | build (asks once; Enter never builds) |
 | `q` | quit, nothing saved |
+
+The preset menu lists yours first, then the shipped groups; `d` deletes one of
+your own.
 
 The checks panel shows errors (build is blocked), warnings, and the number of
 hits that can fire when destructive red is on. Turning an option on or off
@@ -88,10 +101,10 @@ terminals get plain output. Practice length accepts `60`, `1h`, `2h`, `day`.
 
 **Browser** (`--gui`, and `range-up.sh --select`; works on macOS, Linux, Windows
 and WSL): one formatted page on a local server, dark by default (a button
-switches to light). Preset cards, scenario cards (a one-line teaser, difficulty
-dots, length), segmented timing controls, and an Advanced section for settings,
-individual plants and web extras. A sticky summary shows the schedule and live
-checks (the same `diagnose` the terminal uses, via `range-select.sh --check`).
+switches to light). Preset cards grouped by purpose (each with difficulty dots,
+length and cost), scenario cards (rating, focus, length, needs), segmented timing
+controls, and an Advanced section for settings, individual plants and web
+extras. The meter and live checks (the same `diagnose` the terminal uses, via `range-select.sh --check`).
 A destructive build lists the hits and needs you to type `yes`. Needs Python
 3.6+ and no packages. The server listens on 127.0.0.1 only, behind a random
 token; closing the tab cancels and saves nothing. If no browser opens, paste the
@@ -150,8 +163,27 @@ scripts/scenario-stop.sh                     # kill switch (STOP flag + pause Ca
 scripts/scenario-stop.sh --restore web       # reverse a box's destructive actions from its undo journal
 ```
 
-The choice is saved to `.range-selection.env` (untracked). Presets live in
-`presets/*.env`; copy one to make your own.
+The choice is saved to `.range-selection.env` (untracked).
+
+## Presets
+
+Shipped presets are in `presets/*.env`, in groups: Learn, Cheap, Practice,
+Single tier (one per tier), Event and Hard. Each records `PRESET_GROUP`,
+`PRESET_LEVEL` (difficulty 1 to 5) and `PRESET_COST` (dollars per run); the
+selector tests fail if those drift from the scenarios, and
+`scripts/range-select.sh --preset-table --write` refreshes them.
+
+Save your own from the Review step of either menu, or from the command line:
+
+```bash
+scripts/range-select.sh --scenarios "tier-2 tier-5" --set vpn=on --save-preset my-night --preset-desc "Two tiers, VPN"
+scripts/range-select.sh --delete-preset my-night
+scripts/range-select.sh --preset-table     # name, group, level, minutes, cost
+```
+
+Yours go in `presets/local/` (untracked) and appear first in both menus. A
+shipped preset's name cannot be reused. `--scenarios` also accepts bare tier
+numbers (`--scenarios "2 5"`).
 
 ## Shortcuts
 

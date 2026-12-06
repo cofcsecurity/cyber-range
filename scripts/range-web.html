@@ -124,6 +124,54 @@ small.bad,#practiceNote.bad{color:var(--err)}
 .fmsg{display:block;color:var(--red);font-size:12.5px;margin-top:4px}
 .cond{border:1px solid color-mix(in srgb,#d9a521 55%,var(--line));padding:7px 11px;margin:4px 0 10px;font-size:13.5px;background:color-mix(in srgb,#d9a521 10%,transparent);border-radius:8px}
 .busy{opacity:.6;transition:opacity .15s}
+/* the five steps */
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 20px;padding:0}
+.steps button{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--card);color:var(--mute);font:inherit;padding:7px 13px 7px 8px;border-radius:30px;cursor:pointer}
+.steps button .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--chip);color:var(--ink)}
+.steps button[aria-current=step]{border-color:var(--accent);color:var(--ink);font-weight:650}
+.steps button[aria-current=step] .n{background:var(--accent);color:var(--accent-ink)}
+.steps button.passed .n{background:var(--ok);color:#fff}
+.step{display:none}.step.on{display:block}
+.step > h1{font-size:22px;margin:0 0 4px}
+.step > .lead{color:var(--mute);margin:0 0 18px;max-width:62ch}
+.stepnav{display:flex;justify-content:space-between;gap:10px;margin-top:14px}
+.stepnav .btn{min-width:110px}
+/* difficulty, length, cost: the same three tiles everywhere */
+.meter{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
+.meter .m{background:var(--chip);border-radius:9px;padding:8px 10px;min-width:0}
+.meter .k{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
+.meter .v{font-weight:650;font-size:15px;white-space:nowrap}
+.meter .s{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:4px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.m.hard .bar i{background:var(--warn)}.m.cost .bar i{background:var(--ok)}
+.meter.top{display:none}
+@media(max-width:920px){.meter.top{display:grid}}
+/* preset cards, grouped */
+h3.grp{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px;font-weight:650}
+h3.grp:first-child{margin-top:0}
+.pcard{position:relative;display:flex;flex-direction:column;gap:6px}
+.pcard .t{font-weight:600}
+.pcard .d{color:var(--mute);font-size:13px;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pcard .pm{display:flex;gap:10px;align-items:center;font-size:12.5px;margin-top:auto;padding-top:6px;border-top:1px solid var(--line);color:var(--mute);flex-wrap:wrap}
+.pcard .pm b{color:var(--ink);font-weight:600}
+.pcard .pm .dots{letter-spacing:1px}
+details.grpbox{background:none;border:0;margin:18px 0 0}
+details.grpbox>summary{padding:0;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);font-weight:650;margin-bottom:8px}
+.pcard .x{position:absolute;top:6px;right:6px;border:0;background:none;color:var(--mute);cursor:pointer;font-size:15px;padding:2px 6px;border-radius:6px}
+.pcard .x:hover{background:var(--chip);color:var(--red)}
+.sortrow{display:flex;gap:10px;align-items:center;margin:0 0 12px;color:var(--mute);font-size:13px}
+.scard{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
+.scard .about{color:var(--ink);font-size:13px;margin:6px 0 0;line-height:1.4}
+.scard .focus{color:var(--mute);font-size:12px;margin-top:6px}
+.scard .need{color:var(--warn);font-size:12px;margin-top:4px}
+.rat{font-size:12px;font-weight:600;padding:1px 8px;border-radius:12px;background:var(--chip)}
+.rat.l1,.rat.l2{color:var(--ok)}.rat.l4,.rat.l5{color:var(--red)}
+.rev{display:grid;grid-template-columns:130px 1fr;gap:6px 14px;font-size:14px;margin:0 0 16px}
+.rev dt{color:var(--mute)}.rev dd{margin:0}
+.saverow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.saverow input{flex:1;min-width:180px}
+.savemsg{font-size:13px;color:var(--ok);margin:6px 0 0}
 </style>
 </head>
 <body>
@@ -131,55 +179,72 @@ small.bad,#practiceNote.bad{color:var(--err)}
 <header><h1>Cyber range builder</h1><button class="btn theme" id="theme" type="button" aria-label="Switch between dark and light"></button></header>
 <main>
   <div>
-    <section class="block">
-      <h2><span class="n">1</span>Setup</h2>
-      <p class="hint">The network and company the scenarios run in.</p>
-      <div class="grid g-presets" id="setups"></div>
-    </section>
-    <section class="block">
-      <h2><span class="n">2</span>Start from a preset <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></h2>
-      <p class="hint" id="presetHint"></p>
-      <div class="grid g-presets" id="presets"></div>
-    </section>
-    <section class="block">
-      <h2><span class="n">3</span>Scenarios</h2>
-      <p class="hint">Pick one or more. Stacking scenarios runs all of their plants and attacks together.</p>
+    <nav class="steps" id="steps" aria-label="Steps"></nav>
+    <div class="meter top" id="meterTop"></div>
+
+    <div class="step" data-step="1">
+      <h1>Start</h1>
+      <p class="lead">Begin from a preset, one of your own or a ready-made one, or skip this and build from scratch in the next steps. Each shows how hard it is, how long it runs and roughly what it costs.</p>
+      <div id="setupBox"><h3 class="grp">Network</h3><div class="grid g-presets" id="setups"></div></div>
+      <div id="presets"></div>
+      <p class="hint" id="presetHint" style="margin-top:14px"></p>
+    </div>
+
+    <div class="step" data-step="2">
+      <h1>Scenarios</h1>
+      <p class="lead">A scenario (a tier) plants a different kind of problem for Blue to find and fix. Pick one or stack several; they all run on the same build. The description says what Blue practises without giving the problem away.</p>
+      <div class="sortrow">Sort by <div class="seg" id="sortSeg"><button type="button" data-sort="num" aria-pressed="true">Tier number</button><button type="button" data-sort="level" aria-pressed="false">Difficulty</button></div></div>
       <div class="grid g-scen" id="scens"></div>
-    </section>
-    <section class="block">
-      <h2><span class="n">4</span>Timing</h2>
+    </div>
+
+    <div class="step" data-step="3">
+      <h1>How it runs</h1>
+      <p class="lead">How long it lasts, how fast red comes at Blue, and who plays red and gold: the range itself, or people.</p>
+      <h2>Length</h2>
       <div class="row"><span class="lab">Practice</span><div class="seg" id="practice"></div><span id="practiceCustom" class="hidden"><input type="number" id="practiceMin" min="10" max="1440" inputmode="numeric" aria-label="Practice minutes"> <small>minutes</small> <small id="practiceNote"></small></span></div>
       <div class="row" id="graceRow"><span class="lab">Grace</span><div class="seg" id="grace"></div><span id="graceCustom" class="hidden"><input type="number" id="graceMin" min="1" max="240" inputmode="numeric" aria-label="Grace minutes"> <small>minutes</small> <small id="graceNote" class="bad"></small></span></div>
       <p class="hint" id="timingHint"></p>
       <p class="cond hidden" id="condensed"></p>
       <div class="panel" id="timeChoices"></div>
-    </section>
-    <section class="block">
-      <h2><span class="n">5</span>Who plays what</h2>
-      <p class="hint">Mixed: people play that side and you tick what the automation still does.</p>
+      <h2 style="margin-top:22px">Who plays</h2>
+      <p class="hint">Automated: the range does it. Mixed: people play that side and you tick what the automation still does. People only: nothing runs by itself.</p>
       <div class="team redt"><div class="who"><b>Red team</b><div class="seg" id="redSeg"></div></div><p class="why" id="redWhy"></p>
         <div class="work" id="redWork"></div></div>
       <div class="team goldt"><div class="who"><b>Gold team</b><div class="seg" id="goldSeg"></div></div><p class="why" id="goldWhy"></p>
         <div class="work" id="goldOpts"></div><div class="work" id="goldWork"></div></div>
-    </section>
-    <section class="block">
-      <h2><span class="n">6</span>What gets built</h2>
-      <p class="hint">Switch on only what this event needs. Boxes cost money while the range is up; the red options add risk to Blue's services. A switch that something else needs is locked on and says what needs it.</p>
+    </div>
+
+    <div class="step" data-step="4">
+      <h1>What gets built</h1>
+      <p class="lead">Switch on only what this event needs. Boxes cost money while the range is up, and the red options add risk to Blue's services. A switch that something else needs is locked on and says what needs it.</p>
       <div class="panel" id="envOpts"></div>
       <div class="panel hidden" id="soPanel" style="margin-top:10px"></div>
-      <h2 style="margin-top:18px">How hard red hits</h2>
+      <h2 style="margin-top:22px">How hard red hits</h2>
       <div class="panel red" id="redOpts"></div>
-    </section>
-    <section class="block">
-      <h2>Advanced</h2>
+      <h2 style="margin-top:22px">Advanced</h2>
       <details id="advSettings"><summary>Settings</summary><div class="in" id="settingsBody"></div></details>
       <details id="advPlants"><summary>Individual plants and hits</summary><div class="in" id="plantsBody"></div></details>
       <details id="advWeb"><summary>Web vulnerability extras</summary><div class="in" id="webBody"></div></details>
-    </section>
+    </div>
+
+    <div class="step" data-step="5">
+      <h1>Review</h1>
+      <p class="lead">Check it over. Save it as a preset to reuse next time, then build.</p>
+      <div class="panel" style="padding:14px"><dl class="rev" id="review"></dl>
+        <ul class="msgs" id="msgs2"></ul></div>
+      <h2 style="margin-top:22px">Save as a preset</h2>
+      <p class="hint">Keeps every choice under a name. It then shows up first under Start. Presets stay on this computer.</p>
+      <div class="saverow"><input type="text" id="presetName" placeholder="my-friday-practice" maxlength="40" aria-label="Preset name" autocomplete="off" spellcheck="false"><button class="btn" id="savePreset" type="button">Save preset</button></div>
+      <p class="savemsg" id="saveMsg"></p>
+      <button class="btn primary" id="build2" style="margin-top:18px;max-width:320px">Build range</button>
+    </div>
+
+    <div class="stepnav"><button class="btn" id="back" type="button">Back</button><button class="btn" id="next" type="button">Next</button></div>
   </div>
   <aside class="side">
     <div class="sumcard" id="sum">
       <h2>Your range</h2>
+      <div class="meter" id="meterSide"></div>
       <div class="chips" id="sumScen"></div>
       <dl class="facts" id="facts"></dl>
       <div class="chips" id="sumOn"></div>
@@ -209,7 +274,9 @@ let S = null;      // current state (options, scenarios, ...)
 let D = null;      // latest diagnostics
 let seq = 0, timer = null, finished = false;
 let practiceCustom = false, graceCustom = false;   // the Custom buttons: explicit, so a typed value that equals a preset stays in Custom
-let loadedPreset = "";
+let loadedPreset = "", step = +((location.hash.match(/step=([1-5])/) || [])[1] || 1), sortBy = "num";   // #step=3 opens on that step
+const STEPS = ["Start", "Scenarios", "How it runs", "What gets built", "Review"];
+const GROUP_NOTE = {yours: "Yours", Learn: "Learn", Cheap: "Cheap", Practice: "Practice nights", "Single tier": "One tier each, with red able to take things down", Event: "Events", Hard: "Hard"};
 const RED = ["ENABLE_ATTACKS","ENABLE_LATERAL","ENABLE_REHITS","ENABLE_DESTRUCTIVE","ENABLE_LOCKOUT","ENABLE_RECOVERY","ENABLE_WIN_LIFELINE"];
 // Who plays what. Each side has a mode (RED_MODE / GOLD_MODE) over the
 // switches below; the selector applies the same rules (apply_modes in range-select.sh).
@@ -289,12 +356,9 @@ function lockedBy(key) { const f = D && D.forced && D.forced[key]; return f && f
 
 function renderStatic() {
   $("setups").innerHTML = (M.setups || [{id:M.setup, desc:""}]).map(x =>
-    '<button class="card" role="radio" data-setup="' + esc(x.id) + '"><div class="t">' + esc(x.id) + '<span class="tick">✓</span></div><div class="d">' + esc(x.desc) + '</div></button>').join("");
-  $("presets").innerHTML = M.presets.filter(p => !/^tier-\d+$/.test(p.id)).map(p =>
-    '<button class="card" data-preset="' + esc(p.id) + '"><div class="t">' + esc(p.id) + '</div><div class="d">' + esc(p.desc) + '</div></button>').join("");
-  $("scens").innerHTML = M.scenarios.map(s =>
-    '<button class="card" role="checkbox" data-scen="' + esc(s.id) + '"><div class="t">' + esc(s.id) + '<span class="tick">✓</span></div><div class="d">' + esc(s.desc) +
-    '</div><div class="meta">' + dots(s.level) + '<span>' + fmtMin(s.minutes) + '</span></div></button>').join("");
+    '<button class="card" role="radio" data-setup="' + esc(x.id) + '"><div class="t">' + esc(x.id) + '<span class="tick">\u2713</span></div><div class="d">' + esc(x.desc) + '</div></button>').join("");
+  $("setupBox").classList.toggle("hidden", (M.setups || []).length < 2);
+  renderPresets(); renderScens(); renderSteps();
   const shown = M.options.filter(o => !TEAM_KEYS.includes(o.key) && !GOLD_OPTS.includes(o.key));
   const envs = shown.filter(o => !RED.includes(o.key)), reds = shown.filter(o => RED.includes(o.key));
   $("envOpts").innerHTML = envs.map(optHtml).join("");
@@ -324,6 +388,64 @@ function renderStatic() {
   $("plantsBody").innerHTML = "";
   $("webBody").innerHTML = M.web.length ? M.web.map(w => '<label class="chk"><input type="checkbox" data-web="' + esc(w) + '"> ' + esc(w) + '</label>').join("") : "<p class='note'>None available.</p>";
 }
+function meterTiles(level, minutes, cost) {
+  const lv = Math.max(0, Math.min(5, Math.round(+level || 0)));
+  const word = lv ? ["", "Easy", "Easy-Medium", "Medium", "Medium-Hard", "Hard"][lv] : "";
+  const pct = (v, mx) => Math.max(4, Math.min(100, Math.round(100 * v / mx)));
+  return '<div class="m hard"><div class="k">Difficulty</div><div class="v">' + (lv ? dots(lv) : "\u2014") + '</div><div class="s">' + esc(word) + '</div><div class="bar"><i style="width:' + pct(lv, 5) + '%"></i></div></div>' +
+    '<div class="m"><div class="k">Length</div><div class="v">' + fmtMin(minutes) + '</div><div class="s">of practice</div><div class="bar"><i style="width:' + pct(minutes, 480) + '%"></i></div></div>' +
+    '<div class="m cost"><div class="k">Cost</div><div class="v">' + (cost > 0 ? "$" + (+cost).toFixed(2) : "\u2014") + '</div><div class="s">total, est.</div><div class="bar"><i style="width:' + pct(cost, 5) + '%"></i></div></div>';
+}
+function renderMeter() {
+  const lv = D && D.level != null && D.level !== "?" ? +D.level : 0;
+  const html = meterTiles(lv, S.practice, D && D.cost);
+  $("meterSide").innerHTML = html; $("meterTop").innerHTML = html;
+}
+function renderPresets() {
+  const groups = {};
+  (M.presets || []).forEach(p => (groups[p.group] = groups[p.group] || []).push(p));
+  const order = ["yours", "Learn", "Cheap", "Practice", "Single tier", "Event", "Hard"].concat(Object.keys(groups).filter(g => !["yours", "Learn", "Cheap", "Practice", "Single tier", "Event", "Hard"].includes(g)));
+  const wrap = (g, inner) => g === "Single tier"
+    ? '<details class="grpbox"><summary>' + esc(GROUP_NOTE[g]) + ' (' + groups[g].length + ')</summary>' + inner + '</details>'
+    : '<h3 class="grp">' + esc(GROUP_NOTE[g] || g) + '</h3>' + inner;
+  $("presets").innerHTML = order.filter(g => groups[g]).map(g => wrap(g, '<div class="grid g-presets">' + groups[g].map(p => {
+      const title = /^tier-\d+$/.test(p.id) ? "Tier " + p.id.slice(5) + " only" : p.id;
+      return '<div class="card pcard" role="button" tabindex="0" data-preset="' + esc(p.id) + '">' + (p.yours ? '<button type="button" class="x" data-delpreset="' + esc(p.id) + '" aria-label="Delete preset ' + esc(p.id) + '" title="Delete this preset">\u00d7</button>' : '') +
+        '<div class="t">' + esc(title) + '</div><p class="d">' + esc(p.desc) + '</p><div class="pm">' + (p.level ? dots(Math.round(p.level)) : '') + '<b>' + fmtMin(p.minutes) + '</b>' + (p.cost ? '<b>$' + p.cost.toFixed(2) + '</b>' : '') + '</div></div>';
+    }).join("") + '</div>')).join("");
+}
+function renderScens() {
+  const list = M.scenarios.slice().sort(sortBy === "level" ? (a, b) => (a.level - b.level) || (a.num - b.num) : (a, b) => a.num - b.num);
+  $("scens").innerHTML = list.map(c =>
+    '<button class="card scard" role="checkbox" data-scen="' + esc(c.id) + '"><div class="t">' + esc(c.title) + '<span class="tick">\u2713</span></div>' +
+    '<div class="meta">' + (c.level ? '<span class="rat l' + c.level + '">' + esc(c.rating) + '</span>' + dots(c.level) : '') + '<span>' + fmtMin(c.minutes) + '</span></div>' +
+    '<p class="about">' + esc(c.about) + '</p>' + (c.focus ? '<div class="focus">' + esc(c.focus) + '</div>' : '') +
+    (c.needs && c.needs.length ? '<div class="need">Needs: ' + esc(c.needs.join(", ")) + ' (turned on for you)</div>' : '') + '</button>').join("");
+  document.querySelectorAll("[data-sort]").forEach(b => b.setAttribute("aria-pressed", b.dataset.sort === sortBy));
+}
+function renderSteps() {
+  $("steps").innerHTML = STEPS.map((n, i) => '<button type="button" data-step="' + (i + 1) + '"' + (i + 1 === step ? ' aria-current="step"' : '') + ' class="' + (i + 1 < step ? "passed" : "") + '"><span class="n">' + (i + 1 < step ? "\u2713" : i + 1) + '</span>' + esc(n) + '</button>').join("");
+  document.querySelectorAll(".step").forEach(e => e.classList.toggle("on", +e.dataset.step === step));
+  $("back").style.visibility = step > 1 ? "visible" : "hidden";
+  $("next").style.visibility = step < 5 ? "visible" : "hidden";
+  $("next").textContent = step === 4 ? "Review" : "Next: " + STEPS[step];
+}
+function goStep(n) { step = Math.max(1, Math.min(5, n)); renderSteps(); window.scrollTo({top: 0}); if (S) render(); }
+function renderReview() {
+  if (!S || step !== 5) return;
+  const HITS = ["ENABLE_DESTRUCTIVE", "ENABLE_LOCKOUT", "ENABLE_LATERAL", "ENABLE_REHITS"];   // the red options that change what Blue sees go down
+  const on = M.options.filter(o => S.options[o.key] && !RED.includes(o.key)).map(o => o.label);
+  const red = M.options.filter(o => S.options[o.key] && HITS.includes(o.key)).map(o => o.label);
+  const ML = {auto: "Automated", mixed: "Mixed", manual: "People only"};
+  const sc = S.scenarios.map(id => { const c = M.scenarios.find(x => x.id === id); return c ? c.title + (c.rating ? " (" + c.rating + ")" : "") : id; }).join(", ");
+  const rows = [["Scenarios", sc],
+    ["Length", fmtMin(S.practice) + (D && D.condensed ? ", condensed to fit" : "") + (S.options.ENABLE_ATTACKS ? ". Grace " + fmtMin(D && D.effGrace != null ? D.effGrace : S.grace) + ", an attack about every " + ((D && D.interval) || "?") + " min" : ". No scheduled attacks")],
+    ["Who plays", "Red: " + ML[redMode()] + ". Gold: " + ML[goldMode()]],
+    ["Built", on.join(", ") || "nothing extra"],
+    ["Red hits", red.length ? red.join(", ") : "None. Planted weaknesses only; nothing goes down."]];
+  $("review").innerHTML = rows.map(([a, b]) => "<dt>" + esc(a) + "</dt><dd>" + esc(b) + "</dd>").join("");
+}
+
 function fieldHtml(key) {
   const st = M.settings.find(x => x.key === key); if (!st) return "";
   return '<div class="choice" data-field="' + esc(key) + '"><label class="q" for="f_' + esc(key) + '">' + esc(st.label) + '</label><input type="text" id="f_' + esc(key) +
@@ -343,7 +465,7 @@ function optHtml(o) {
 function render() {
   document.querySelectorAll("[data-setup]").forEach(c => { const on = c.dataset.setup === M.setup; c.classList.toggle("on", on); c.setAttribute("aria-checked", on); });
   document.querySelectorAll("[data-preset]").forEach(c => c.classList.toggle("on", c.dataset.preset === loadedPreset));
-  $("presetHint").textContent = loadedPreset ? "Loaded " + loadedPreset + ". Everything below is now filled in from it; change anything you like." : "Optional. Loads a ready-made set of choices for everything below; you can still change any of it.";
+  $("presetHint").textContent = loadedPreset ? "Loaded " + loadedPreset + ". The next steps are filled in from it; change anything you like." : "Choosing a preset fills in every step for you. You can still change anything after.";
   document.querySelectorAll("[data-sett]").forEach(l => { l.querySelector("input").checked = String(S.settings[l.dataset.sett]) !== "0"; });
   const rt = document.querySelector('[data-sett="HD_AUTO_RECOVERY"]'); if (rt) rt.classList.toggle("hidden", !S.options.ENABLE_RECOVERY);   // no desk, nothing to fix
   document.querySelectorAll("[data-scen]").forEach(c => {
@@ -408,6 +530,8 @@ function render() {
   document.querySelectorAll("[data-set]").forEach(el => { if (document.activeElement !== el) el.value = S.settings[el.dataset.set] != null ? S.settings[el.dataset.set] : ""; });
   document.querySelectorAll("[data-web]").forEach(c => c.checked = S.web.includes(c.dataset.web));
   renderPlants();
+  renderMeter();
+  renderReview();
   renderSummary();
 }
 
@@ -445,14 +569,22 @@ function renderSummary() {
   ((D && D.notes) || []).forEach(t => m.push(["i", "i", t]));   // the condensed note also has a banner under Timing
   if (!m.length) m.push(["✓", "o", "Ready to build."]);
   else if (!(D.errors || []).length) m.push(["✓", "o", "Ready to build."]);
-  $("msgs").innerHTML = m.map(([g, c, t]) => '<li><span class="g ' + c + '">' + g + '</span><span class="t">' + esc(t) + '</span></li>').join("");
-  $("build").disabled = !!((D && D.errors) || []).length || !S.scenarios.length;
-  $("build").textContent = S.options.ENABLE_DESTRUCTIVE ? "Build range…" : "Build range";
+  const mh = m.map(([g, c, t]) => '<li><span class="g ' + c + '">' + g + '</span><span class="t">' + esc(t) + '</span></li>').join("");
+  $("msgs").innerHTML = mh; $("msgs2").innerHTML = mh;
+  $("build").disabled = $("build2").disabled = !!((D && D.errors) || []).length || !S.scenarios.length;
+  $("build").textContent = $("build2").textContent = S.options.ENABLE_DESTRUCTIVE ? "Build range…" : "Build range";
 }
 
 /* ---------- events ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("button,[data-scen]"); if (!t || !S) return;
+  const t = e.target.closest("button,[data-scen],[data-preset]"); if (!t || !S) return;
+  if (t.dataset.step) return goStep(+t.dataset.step);
+  if (t.dataset.sort) { sortBy = t.dataset.sort; return renderScens(), render(); }
+  if (t.dataset.delpreset) {
+    const n = t.dataset.delpreset;
+    if (!confirm("Delete your preset " + n + "?")) return;
+    return api("/api/delete-preset", {name: n}).then(j => { M.presets = j.presets; if (loadedPreset === n) loadedPreset = ""; renderPresets(); render(); }).catch(err => { D = Object.assign({}, D, {errors: [err.message]}); renderSummary(); });
+  }
   if (t.dataset.red) { setRedMode(t.dataset.red); render(); return check(); }
   if (t.dataset.gold) { setGoldMode(t.dataset.gold); render(); return check(); }
   if (t.dataset.setup) {
@@ -462,7 +594,7 @@ document.addEventListener("click", e => {
   }
   if (t.dataset.cv !== undefined) { S.settings[t.closest("[data-choice]").dataset.choice] = t.dataset.cv; render(); return check(); }
   if (t.id === "theme") return;
-  if (t.dataset.preset) { loadedPreset = t.dataset.preset; practiceCustom = graceCustom = false; return check({preset:t.dataset.preset}, true); }
+  if (t.dataset.preset) { loadedPreset = t.dataset.preset; practiceCustom = graceCustom = false; check({preset:t.dataset.preset}, true); return goStep(step === 1 ? 2 : step); }
   if (t.dataset.scen) {
     const id = t.dataset.scen, i = S.scenarios.indexOf(id);
     if (i >= 0) { if (S.scenarios.length > 1) S.scenarios.splice(i, 1); } else S.scenarios.push(id);
@@ -514,6 +646,23 @@ document.addEventListener("change", e => {
   if (t.id === "practiceMin") { practiceCustom = true; S.practice = Math.max(10, Math.min(1440, parseInt(t.value, 10) || 60)); t.value = S.practice; $("practiceNote").classList.remove("bad"); render(); return check(); }
   if (t.id === "graceMin") { graceCustom = true; S.graceTyped = true; S.grace = Math.max(1, Math.min(+t.max || 240, parseInt(t.value, 10) || 10)); t.value = S.grace; $("graceNote").textContent = ""; render(); return check(); }
 });
+document.addEventListener("keydown", e => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-preset]")) { e.preventDefault(); e.target.click(); }
+});
+$("back").onclick = () => goStep(step - 1);
+$("next").onclick = () => goStep(step + 1);
+$("build2").onclick = () => $("build").click();
+$("savePreset").onclick = async () => {
+  const name = $("presetName").value.trim(), msg = $("saveMsg");
+  msg.style.color = "";
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(name)) { msg.style.color = "var(--err)"; msg.textContent = "Use letters, digits, - and _ for the name (up to 40)."; return; }
+  if ((M.presets || []).some(p => p.id === name && p.yours) && !confirm("Replace your preset " + name + "?")) return;
+  try {
+    const j = await api("/api/save-preset", {name, state: Object.assign({}, S, {setup: M.setup})});
+    M.presets = j.presets; loadedPreset = name; renderPresets(); render();
+    msg.textContent = "Saved. It is now first under Start, as " + name + ".";
+  } catch (err) { msg.style.color = "var(--err)"; msg.textContent = err.message; }
+};
 $("reset").onclick = () => check({reset:true}, true);   // the registry defaults, not the saved selection
 $("cancel").onclick = async () => { try { await api("/api/cancel", {}); } catch (e) {} end("Cancelled", "Nothing was saved. You can close this tab."); };
 $("build").onclick = () => S.options.ENABLE_DESTRUCTIVE ? openConfirm() : doBuild();

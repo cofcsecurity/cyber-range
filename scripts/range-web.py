@@ -32,6 +32,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 # setting values: words, numbers, IPs and web addresses (the selector re-checks each against its own rule)
 VALUE = re.compile(r"^[A-Za-z0-9_.,:/?&=%@+#~-]*$")
+RATING = {1: "Easy", 2: "Easy-Medium", 3: "Medium", 4: "Medium-Hard", 5: "Hard"}
+GROUPS = ["yours", "Learn", "Cheap", "Practice", "Single tier", "Event", "Hard"]
 PING_TIMEOUT = 45        # seconds without a ping from the open page = closed
 FIRST_VISIT_TIMEOUT = 180
 
@@ -108,16 +110,57 @@ class Builder:
             if not env:
                 continue
             desc = env.get("SCENARIO_BLURB") or re.sub(r"\s*Organizer notes:.*$", "", env.get("SCENARIO_DESC", "")).rstrip(".")
-            out.append(dict(id=name, desc=desc, level=int(env.get("DIFFICULTY", "0") or 0),
-                            minutes=int(env.get("TIME_LIMIT_MIN", "0") or 0)))
+            level = int(env.get("DIFFICULTY", "0") or 0)
+            m = re.match(r"^tier-(\d+)$", name)
+            labels = {o["key"]: o["label"] for o in self.options}
+            out.append(dict(id=name, num=int(m.group(1)) if m else 0, title=("Tier " + m.group(1)) if m else "Baseline",
+                            desc=desc, about=env.get("SCENARIO_ABOUT", desc), focus=env.get("SCENARIO_FOCUS", ""),
+                            level=level, rating=RATING.get(level, ""), minutes=int(env.get("TIME_LIMIT_MIN", "0") or 0),
+                            needs=[labels.get(n, n) for n in env.get("NEEDS", "").split()]))
         return out
 
     def presets(self):
-        d = os.path.join(self.repo, "presets")
-        names = sorted(f[:-4] for f in os.listdir(d) if f.endswith(".env"))
-        tiers = sorted((n for n in names if re.match(r"^tier-\d+$", n)), key=lambda n: int(n[5:]))
-        rest = [n for n in names if n not in tiers]
-        return [dict(id=n, desc=read_env(os.path.join(d, n + ".env")).get("PRESET_DESC", "")) for n in rest + tiers]
+        """Yours first, then the shipped ones by group. Each carries how hard, how long and what it costs."""
+        out = []
+        for d, yours in ((os.path.join(self.repo, "presets", "local"), True), (os.path.join(self.repo, "presets"), False)):
+            if not os.path.isdir(d):
+                continue
+            for f in sorted(x for x in os.listdir(d) if x.endswith(".env")):
+                n, env = f[:-4], read_env(os.path.join(d, f))
+                try:
+                    txt = open(os.path.join(d, f), encoding="utf-8").read()
+                    mins = [int(x) for x in re.findall(r"PRACTICE_MIN=(\d+)", txt)]
+                except (OSError, ValueError):
+                    mins = []
+                scs = (env.get("RANGE_SCENARIOS") or env.get("RANGE_SCENARIO") or "").split()
+                out.append(dict(id=n, desc=env.get("PRESET_DESC", ""), group="yours" if yours else env.get("PRESET_GROUP", "Other"),
+                                level=float(env.get("PRESET_LEVEL") or 0), cost=float(env.get("PRESET_COST") or 0),
+                                minutes=mins[-1] if mins else 120, scenarios=scs, yours=yours))
+        order = {g: i for i, g in enumerate(GROUPS)}
+        key = lambda x: (order.get(x["group"], len(GROUPS)), int(x["id"][5:]) if re.match(r"^tier-\d+$", x["id"]) else 0, x["id"])
+        return sorted(out, key=key)
+
+    def save_preset(self, name, st, desc=""):
+        """Keep the page's choices as one of your own presets (presets/local/NAME.env)."""
+        if not NAME.match(name or "") or len(name) > 40:
+            raise ValueError("a preset name is letters, digits, - and _ (up to 40)")
+        args = self.args_for(st)
+        args[0:1] = ["--save-preset", name] + (["--preset-desc", desc] if desc else [])
+        with self.lock:
+            p = subprocess.run(["/bin/bash", self.select] + args + ["--yes"], cwd=self.repo, capture_output=True,
+                               text=True, timeout=60, stdin=subprocess.DEVNULL)
+        if p.returncode != 0:
+            msg = (p.stderr or p.stdout).strip().splitlines()
+            raise ValueError(msg[-1] if msg else "could not save the preset")
+        return name
+
+    def delete_preset(self, name):
+        if not NAME.match(name or ""):
+            raise ValueError("bad preset name")
+        p = subprocess.run(["/bin/bash", self.select, "--delete-preset", name], cwd=self.repo, capture_output=True,
+                           text=True, timeout=30, stdin=subprocess.DEVNULL)
+        if p.returncode != 0:
+            raise ValueError((p.stderr or p.stdout).strip().splitlines()[-1])
 
     def plants(self):
         out = {}
@@ -201,6 +244,8 @@ class Builder:
                 r["notes"].append(v)
             elif k == "COST":   # the estimate leads the notes
                 r["notes"].insert(0, v)
+                m = re.search(r"\$([0-9][0-9,]*(?:\.[0-9]+)?)", v)
+                r["cost"] = float(m.group(1).replace(",", "")) if m else None
             else:
                 r[k] = v
         num = lambda x: int(x) if str(x).isdigit() else None
@@ -214,7 +259,7 @@ class Builder:
                      web=[w for w in r.get("WEB_VULNS", "").split(",") if w])
         diag = dict(errors=r["errors"], warnings=r["warnings"], notes=r["notes"], forced=r["forced"], hits=r["hits"],
                     effGrace=num(r.get("EFF_GRACE")), recGrace=num(r.get("REC_GRACE")), limit=num(r.get("LIMIT_MIN")),
-                    tempo=num(r.get("TEMPO_PCT")), level=r.get("LEVEL_AVG"), interval=num(r.get("ATTACK_IV")),
+                    tempo=num(r.get("TEMPO_PCT")), cost=r.get("cost"), level=r.get("LEVEL_AVG"), interval=num(r.get("ATTACK_IV")),
                     adversaries=num(r.get("N_ADV")), condensed=r.get("CONDENSED") == "1")
         return dict(state=state, diag=diag)
 
@@ -336,6 +381,12 @@ def make_handler(b, token, port, outcome, done):
                     outcome["block"] = b.final_block(res["state"])
                     threading.Timer(0.6, done).start()
                     return self._send(200, {"ok": True})
+                if path == "/api/save-preset":
+                    name = b.save_preset(str(body.get("name", "")), body["state"], str(body.get("desc", ""))[:120])
+                    return self._send(200, dict(saved=name, presets=b.presets()))
+                if path == "/api/delete-preset":
+                    b.delete_preset(str(body.get("name", "")))
+                    return self._send(200, dict(presets=b.presets()))
                 if path == "/api/cancel":
                     outcome["code"] = 1
                     threading.Timer(0.3, done).start()

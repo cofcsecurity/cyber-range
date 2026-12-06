@@ -31,3 +31,4 @@ CLAUDE.local.md
 .env.*
 !.env.example
 .pytest_cache/
+presets/local/

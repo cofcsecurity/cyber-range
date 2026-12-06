@@ -26,7 +26,8 @@ def test_preset_passes_the_selector_checks(preset):
 @pytest.mark.parametrize("preset", PRESETS)
 def test_preset_sets_only_known_keys(preset):
     known = OPTIONS | SETTINGS | {"PRESET_DESC", "RANGE_SETUP", "RANGE_SCENARIO", "RANGE_SCENARIOS", "RUNSHEET",
-                                 "PLANTS_OFF", "WEB_VULNS", "GRACE_MIN", "PRACTICE_MIN", "CLOCK_START", "SPREAD"}
+                                 "PLANTS_OFF", "WEB_VULNS", "GRACE_MIN", "PRACTICE_MIN", "CLOCK_START", "SPREAD",
+                                 "PRESET_GROUP", "PRESET_LEVEL", "PRESET_COST"}
     out = subprocess.run(["bash", "-c", 'set -a; . "$1"; set +a; compgen -v', "_", os.path.join(REPO, "presets", preset + ".env")],
                          capture_output=True, text=True, check=True).stdout.split()
     base = subprocess.run(["bash", "-c", "compgen -v"], capture_output=True, text=True).stdout.split()
@@ -76,3 +77,60 @@ def test_option_dependencies_are_real_options():
 def test_options_doc_is_current():
     r = subprocess.run(["python3", os.path.join(REPO, "scripts/gen-options-doc.py"), "--check"], capture_output=True, text=True)
     assert r.returncode == 0, "docs/options.md is out of date: run python3 scripts/gen-options-doc.py\n" + r.stdout + r.stderr
+
+
+def _select(*args):
+    return subprocess.run([os.path.join(REPO, "scripts/range-select.sh"), *args], capture_output=True, text=True, timeout=120)
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_preset_has_a_group_and_a_description(preset):
+    txt = open(os.path.join(REPO, "presets", preset + ".env")).read()
+    assert "PRESET_DESC=" in txt and "PRESET_GROUP=" in txt, preset
+
+
+def test_preset_difficulty_and_cost_are_current():
+    """PRESET_LEVEL and PRESET_COST are what the menus show; they must match what the selector works out."""
+    r = _select("--preset-table")
+    assert r.returncode == 0, r.stderr
+    for line in r.stdout.splitlines():
+        name, group, level, minutes, cost, yours, desc = line.split("|", 6)
+        if yours == "1":
+            continue
+        env = open(os.path.join(REPO, "presets", name + ".env")).read()
+        assert "PRESET_LEVEL=%s\n" % level in env, "%s: run scripts/range-select.sh --preset-table --write" % name
+        assert "PRESET_COST=%s\n" % cost.lstrip("$").replace(",", "") in env, "%s: run scripts/range-select.sh --preset-table --write" % name
+
+
+def test_scenarios_can_be_given_as_numbers():
+    r = _select("--check", "--scenarios", "4,6", "--yes")
+    assert r.returncode == 0, r.stderr
+    assert "SCENARIOS\ttier-4 tier-6" in r.stdout
+
+
+def test_save_and_delete_own_preset():
+    name = "pytest-own-preset"
+    path = os.path.join(REPO, "presets", "local", name + ".env")
+    try:
+        r = _select("--scenarios", "2,3", "--practice", "90", "--save-preset", name, "--yes")
+        assert r.returncode == 0, r.stderr
+        env = open(path).read()
+        assert 'RANGE_SCENARIOS="tier-2 tier-3"' in env and "PRACTICE_MIN=90" in env and "PRESET_GROUP=yours" in env
+        r = _select("--check", "--preset", name)
+        assert "SCENARIOS\ttier-2 tier-3" in r.stdout and "PRACTICE_MIN\t90" in r.stdout
+    finally:
+        _select("--delete-preset", name)
+    assert not os.path.exists(path)
+
+
+def test_cannot_overwrite_a_shipped_preset_or_use_a_bad_name():
+    assert _select("--scenarios", "1", "--save-preset", "hunt", "--yes").returncode == 2
+    assert _select("--scenarios", "1", "--save-preset", "bad name!", "--yes").returncode == 2
+    assert _select("--delete-preset", "hunt").returncode == 2
+
+
+def test_every_scenario_has_a_plain_description_and_focus():
+    for env in SCENARIOS:
+        r = subprocess.run(["bash", "-c", '. "$1"; echo "$SCENARIO_ABOUT|$SCENARIO_FOCUS"', "_", env], capture_output=True, text=True)
+        about, focus = r.stdout.strip().split("|", 1)
+        assert about and focus, env
