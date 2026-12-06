@@ -107,6 +107,7 @@ for what: [docs/README.md](docs/README.md).
 | Shortcut script | What it does |
 |---|---|
 | `scripts/range-up-pick.sh` | macOS dialogs: setup, scenario, then the options list |
+| `scripts/range-up-tui.sh` | opens Terminal and runs the numbered-toggle menu (`--pick`) |
 | `scripts/range-up-last.sh` | rebuild with the previous choice, no questions |
 | `scripts/range-up-ssh.sh` | quick practice: SSH only (no VPN) |
 | `scripts/range-up-vpn.sh` | VPN on |
