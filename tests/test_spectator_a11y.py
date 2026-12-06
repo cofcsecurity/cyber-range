@@ -47,7 +47,7 @@ def test_motion_toggle_follows_reduced_motion_and_is_remembered():
 
 
 def test_motion_off_hides_the_tape_and_slows_updates():
-    assert '[data-motion="off"] #tape { display:none; }' in HTML
+    assert '[data-motion="off"] #tape, [data-motion="off"] #tapebtn { display:none; }' in HTML
     assert "still() ? 30000 : 4000" in HTML and 'state.motion_default === "off"' in HTML
 
 
@@ -75,13 +75,18 @@ def test_blue_is_only_for_blue_players_and_grey_for_the_rest():
     assert "Boxes talking to each other: grey dots" in HTML
 
 
-def test_the_tape_pages_instead_of_scrolling():
-    # no marquee: the tape shows the quotes that fit, holds them, then fades to the next set
-    assert "infinite" not in HTML.split("#track {")[1].split("}")[0]
-    assert "@keyframes tape" not in HTML
+def test_the_tape_has_three_styles_and_flip_is_the_default():
+    # flip board and pages hold a set still; only the scroll style moves without stopping
+    assert "infinite" not in HTML.split("  #track {")[1].split("}")[0]
+    assert '[data-tape="scroll"] #track { will-change:transform; animation:tape' in HTML
+    assert ': "flip"); })();' in HTML                    # the default, before the page draws
+    assert 'id="tapebtn" class="tg"' in HTML and "overview-tape" in HTML
     assert "function tapePages(html)" in HTML and "TAPE_HOLD = 7000" in HTML
-    assert 't.matches(":hover")' in HTML      # held while someone points at it
+    assert "function flipIn(t)" in HTML and "function tiles(html)" in HTML
+    assert 't.matches(":hover")' in HTML                   # held while someone points at it
     assert 'classList.contains("paused")' in HTML
+    assert '[data-motion="off"] #tape, [data-motion="off"] #tapebtn { display:none; }' in HTML
+    assert 'if (tapeStyle() === "flip" && !still()) flipIn(t);' in HTML
 
 
 def test_small_labels_have_room_inside():

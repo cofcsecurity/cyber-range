@@ -18,7 +18,11 @@
     var x = null; try { x = localStorage.getItem("overview-explain"); } catch (e) {}
     // /?explain opens it with explain on for this visit (a link for newcomers), without remembering it
     document.documentElement.dataset.explain = x === "on" || /[?&]explain(=|&|$)/.test(location.search) ? "on" : "off";
-    document.documentElement.dataset.projector = /[?&]projector(=|&|$)/.test(location.search) ? "on" : "off"; })();
+    document.documentElement.dataset.projector = /[?&]projector(=|&|$)/.test(location.search) ? "on" : "off";
+    // the ticker tape: a flip board unless this browser chose pages or scroll; /?tape=scroll picks one for this visit
+    var tp = null; try { tp = localStorage.getItem("overview-tape"); } catch (e) {}
+    var tq = (location.search.match(/[?&]tape=(flip|pages|scroll)/) || [])[1];
+    document.documentElement.dataset.tape = tq || (/^(flip|pages|scroll)$/.test(tp) ? tp : "flip"); })();
 </script>
 <style>
   /* Two themes over one set of roles. The header and ticker are broadcast chrome and stay dark in both. */
@@ -152,9 +156,24 @@
   @keyframes pop { 0% { transform:translateY(100%); background:#3a2e0c; } 18% { transform:translateY(0); } 60% { background:#3a2e0c; } 100% { background:#0c131c; } }
   /* the tape is tabular market data, so it is set in monospace like a real ticker */
   #tape { flex:1; overflow:hidden; position:relative; font:600 clamp(14px, .95vw, 18px)/var(--fh) "SF Mono", Menlo, Consolas, "Roboto Mono", monospace; }
-  /* the tape does not scroll: it shows the quotes that fit, holds them, and fades to the next set */
+  /* the tape has three styles, picked with the Tape button. Flip and pages show the quotes that fit, hold them,
+     then change to the next set: flip turns every letter over like a station departures board, pages fades.
+     Scroll is the classic ticker that moves right to left without stopping. */
   #track { position:absolute; left:0; white-space:nowrap; transition:opacity .3s ease; }
   #track.out { opacity:0; }
+  [data-tape="scroll"] #track { will-change:transform; animation:tape var(--dur, 60s) linear infinite; transition:none; }
+  @keyframes tape { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+  [data-tape="flip"] #tape .q { font-size:1.12em; gap:8px; }
+  .fl { display:inline-block; min-width:1ch; padding:0 .18em; margin:0 1px; line-height:1.7; border-radius:3px; text-align:center; vertical-align:middle;
+        background:linear-gradient(#253243, #1a2430 48%, #000 48%, #000 53%, #151e29 53%, #0f1720);
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 2px 3px rgba(0,0,0,.7); }
+  .fl.f1 { animation:flapA 90ms linear; } .fl.f2 { animation:flapB 90ms linear; }
+  .fl.land { animation:land .35s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes flapA { 0% { transform:perspective(200px) rotateX(0); filter:brightness(1); } 49% { transform:perspective(200px) rotateX(-90deg); filter:brightness(.35); }
+                     51% { transform:perspective(200px) rotateX(90deg); filter:brightness(.35); } 100% { transform:perspective(200px) rotateX(0); filter:brightness(1); } }
+  @keyframes flapB { 0% { transform:perspective(200px) rotateX(0); filter:brightness(1); } 49% { transform:perspective(200px) rotateX(-90deg); filter:brightness(.35); }
+                     51% { transform:perspective(200px) rotateX(90deg); filter:brightness(.35); } 100% { transform:perspective(200px) rotateX(0); filter:brightness(1); } }
+  @keyframes land { 0% { transform:perspective(200px) rotateX(-35deg); } 60% { transform:perspective(200px) rotateX(12deg); } 100% { transform:perspective(200px) rotateX(0); } }
   .q { margin:0 26px 0 0; display:inline-flex; align-items:center; gap:6px; } .q .s { color:#8696a8; }
   .q.up { color:#4ade80; } .q.down { color:#ff7b7b; } .q.blue { color:#9cc0ff; } .q.red { color:#ff9a9a; } .q.gold { color:#ffd666; }
   .q.left, .q.round, .q.info { color:#cbd6e2; }
@@ -224,7 +243,7 @@
     aside { width:auto; max-width:none; border-left:0; border-top:1px solid var(--panel-line); }
     header { flex-wrap:wrap; gap:8px 16px; padding:10px 14px; } .title { flex-basis:calc(100% - 50px); } .who-on { border-left:0; padding-left:0; }
     #theme { order:-1; margin-left:auto; position:absolute; right:14px; top:10px; } header { position:relative; }
-    .title .sub { white-space:normal; }
+    .title .sub { white-space:normal; line-height:1.7; }
     footer { position:sticky; bottom:0; flex-direction:column; height:auto; }
     #latest { min-width:0; max-width:none; border-right:0; border-bottom:1px solid #233042; padding:8px 14px; }
     #tape { height:38px; line-height:38px; font-size:14px; }
@@ -232,7 +251,7 @@
   /* motion off (the header switch; off by default when the system asks for reduced motion): nothing moves,
      the tape is hidden (the latest headline stays), and the page updates every 30 seconds */
   [data-motion="off"] .flow, [data-motion="off"] #track, [data-motion="off"] #latest.pop { animation:none; }
-  [data-motion="off"] #tape { display:none; } [data-motion="off"] #latest { max-width:none; flex:1; border-right:0; }
+  [data-motion="off"] #tape, [data-motion="off"] #tapebtn { display:none; } [data-motion="off"] #latest { max-width:none; flex:1; border-right:0; }
   .tg { height:34px; padding:0 10px 0 8px; border-radius:8px; border:1px solid #2f3d4e; background:var(--night2); color:#dfe7f0; cursor:pointer; font:600 13px/1 inherit; font-family:inherit; display:inline-flex; align-items:center; gap:8px; flex:none; }
   .tg:hover { background:#223041; }
   .tg .sw { width:30px; height:18px; border-radius:9px; background:#3d4b5c; position:relative; flex:none; transition:background .15s; }
@@ -324,6 +343,7 @@
     <div class="stat"><b id="pgold" class="gold">0</b><span>Gold on</span></div>
   </div>
   <button id="motion" class="tg" type="button" role="switch" aria-checked="true" title="Animation, the ticker tape and 4-second updates"><span class="sw" aria-hidden="true"></span><span id="motionlbl">Motion on</span></button>
+  <button id="tapebtn" class="tg" type="button" title="How the ticker tape at the bottom changes: flip board, pages or scroll"><span id="tapelbl">Tape: Flip</span></button>
   <button id="explain" class="tg" type="button" role="switch" aria-checked="false" title="Plain-language notes on what the map shows"><span class="sw" aria-hidden="true"></span><span id="explainlbl">Explain off</span></button>
   <button id="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
 </header>
@@ -876,12 +896,20 @@ function ticker() {
   tapePages(html);
 }
 
-// Split the tape into sets that fit its width, measured with every quote laid out once.
+// The tape. Scroll: two copies loop seamlessly at -50%. Flip and pages: split into sets that fit its width,
+// measured with every quote laid out once (as letter tiles for flip, so the tiles' width is counted).
 let TAPE = [], tapeAt = 0, tapeTimer = null;
-const TAPE_HOLD = 7000;
+const TAPE_HOLD = 7000, TAPE_STYLES = { flip: "Flip", pages: "Pages", scroll: "Scroll" };
+const tapeStyle = () => document.documentElement.dataset.tape;
 function tapePages(html) {
-  const t = $("track"), W = $("tape").clientWidth;
-  t.innerHTML = html;
+  const t = $("track"), W = $("tape").clientWidth, style = tapeStyle();
+  clearInterval(tapeTimer); t.classList.remove("out"); TAPE = [];
+  if (style === "scroll") {
+    t.innerHTML = html + html;
+    requestAnimationFrame(() => t.style.setProperty("--dur", Math.max(30, t.scrollWidth / 2 / 60) + "s"));   // ~60 px/s
+    return;
+  }
+  t.innerHTML = style === "flip" ? tiles(html) : html;
   const kids = [...t.children], pages = [];
   let start = 0;
   kids.forEach((k, i) => {
@@ -889,19 +917,58 @@ function tapePages(html) {
   });
   if (kids.length) pages.push(kids.slice(start));
   TAPE = pages.map(p => p.map(k => k.outerHTML).join(""));
-  tapeAt = 0;
-  t.innerHTML = TAPE[0] || "";
-  t.classList.remove("out");
-  clearInterval(tapeTimer);
+  tapeAt = 0; tapeShow();
   if (TAPE.length > 1) tapeTimer = setInterval(tapeNext, TAPE_HOLD);
+}
+function tapeShow() {
+  const t = $("track"); t.innerHTML = TAPE[tapeAt] || "";
+  if (tapeStyle() === "flip" && !still()) flipIn(t);
 }
 function tapeNext() {
   const t = $("track");
   // held while the range is paused, while someone points at it, and while motion is off (the tape is hidden then)
-  if (document.body.classList.contains("paused") || t.matches(":hover") || document.documentElement.dataset.motion === "off") return;
+  if (document.body.classList.contains("paused") || t.matches(":hover") || still()) return;
+  tapeAt = (tapeAt + 1) % TAPE.length;
+  if (tapeStyle() === "flip") return tapeShow();
   t.classList.add("out");
-  setTimeout(() => { tapeAt = (tapeAt + 1) % TAPE.length; t.innerHTML = TAPE[tapeAt]; t.classList.remove("out"); }, still() ? 0 : 300);
+  setTimeout(() => { tapeShow(); t.classList.remove("out"); }, 300);
 }
+// every letter of the text in its own tile, the way a split-flap board has one flap per letter
+function tiles(html) {
+  const d = document.createElement("div"); d.innerHTML = html;
+  const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), nodes = [];
+  for (let n; (n = w.nextNode());) nodes.push(n);
+  for (const n of nodes) {
+    const f = document.createDocumentFragment();
+    for (const ch of n.textContent) { const c = document.createElement("span"); c.className = "fl"; c.dataset.c = ch; c.textContent = ch; f.appendChild(c); }
+    n.replaceWith(f);
+  }
+  return d.innerHTML;
+}
+// each tile clatters through a few random letters, left to right, then lands on its own with a small bounce
+const FLAPS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-";
+function flipIn(t) {
+  [...t.querySelectorAll(".fl")].forEach((c, i) => {
+    const end = c.dataset.c; let n = 4 + Math.floor(Math.random() * 8), odd = false;
+    const tick = () => {
+      if (!c.isConnected) return;
+      if (n-- > 0) {
+        c.textContent = FLAPS[Math.floor(Math.random() * FLAPS.length)];
+        odd = !odd; c.className = "fl " + (odd ? "f1" : "f2");   // a new animation name restarts the flap without a reflow
+        setTimeout(tick, 90);
+      } else { c.textContent = end; c.className = "fl land"; }
+    };
+    setTimeout(tick, i * 14);
+  });
+}
+function tapeButton() { $("tapelbl").textContent = "Tape: " + TAPE_STYLES[tapeStyle()]; }
+$("tapebtn").addEventListener("click", () => {
+  const order = Object.keys(TAPE_STYLES), v = order[(order.indexOf(tapeStyle()) + 1) % order.length];
+  document.documentElement.dataset.tape = v;
+  try { localStorage.setItem("overview-tape", v); } catch (e) {}
+  tapeButton(); if (tapeKey) tapePages(tapeKey);
+});
+tapeButton();
 addEventListener("resize", () => { if (tapeKey) tapePages(tapeKey); });
 
 function header() {

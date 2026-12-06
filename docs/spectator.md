@@ -111,6 +111,12 @@ scoring box).
   seconds to every 30. It starts off when the device asks for reduced motion, and the browser remembers
   the choice. Organizers can turn it off by default for everyone with `SPECTATOR_MOTION=0`; a visitor can
   still turn it back on.
+- **Tape**: the button next to Motion picks how the ticker tape along the bottom changes. **Flip**
+  (the default) shows the quotes that fit and turns every letter over like a station departures
+  board every 7 seconds. **Pages** fades to the next set instead. **Scroll** is the classic ticker
+  that moves right to left without stopping. The browser remembers the choice, and `/?tape=scroll`
+  (or `flip`, `pages`) picks one for a single visit, such as a projector. The tape holds still
+  while the range is paused or the mouse is over it.
 
   ![Motion off](screenshots/overview-calm.png)
 - **Accessibility**: every text colour has a contrast of at least 4.5:1 in both themes (checked by
