@@ -1,5 +1,5 @@
 # id|kind|label|default|boxes|needs
-redis-no-auth|plant|Redis listening without authentication on mail|1|mail|
-ssh-key-plant|plant|SSH public key planted for mailadmin via Redis|1|mail|
-mail-password-reset|hit|mailadmin password changed|1|mail|ENABLE_LOCKOUT
-mail-account-disable|hit|mailadmin account disabled|1|mail|ENABLE_LOCKOUT
+svc-sql-spn|plant|AD service account svc-sql with SPN and delegation|1|dc|
+wordlist|plant|wordlist for Kerberoast cracking|1|caldera|
+it-password-reset|hit|svc-sql resets all IT passwords|1|dc|ENABLE_LOCKOUT
+non-it-disable|hit|svc-sql disables all non-IT accounts|1|dc|ENABLE_LOCKOUT

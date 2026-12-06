@@ -250,7 +250,8 @@ def board_to_markdown(board):
     for n, template in enumerate(board["templates"], start=1):
         lines.append(f"## {n}. {template['title']}")
         lines.append("")
-        lines.append(f"- Category: {template['category'] if template['category'] is not None else '\u2014'}")
+        category = template['category'] if template['category'] is not None else '\u2014'
+        lines.append(f"- Category: {category}")
         lines.append(f"- Window: {template['start_time']} \u2192 {template['end_time']}")
         lines.append(f"- Max score: {template['max_score']}")
         lines.append(f"- Enabled: {'Yes' if template['enabled'] else 'No'}")

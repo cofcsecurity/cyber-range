@@ -49,8 +49,8 @@ Cayote's reviews. Anything that runs in that browser runs with an admin session.
 |---|---|
 | `baseline` | none |
 | `tier-1` | admin_weak, backup_exposed, banner |
-| `tier-2` | tier-1 + xss, debug |
-| `tier-3` | tier-2 + sqli, lfi, upload |
+| `tier-3` | tier-1 + xss, debug |
+| `tier-5` | tier-3 + sqli, lfi, upload |
 
 Pick them in the selector, or override with
 `scripts/range-select.sh --web-vulns sqli,xss` (`none` for a clean site). In the
@@ -183,7 +183,7 @@ how Blue fixes it. "Fix" always ends with `sudo systemctl restart rangeweb`.
   web root and always serves as a download), delete the uploaded files, remove
   rogue staff logins, rotate `secret.key`.
 
-## Full chains Red can run at tier-3 (all tested live)
+## Full chains Red can run at tier-5 (all tested live)
 
 1. SQL injection dumps `staff_logins`; John cracks `bwilson`; sign in to `/admin`.
 2. Path traversal reads `secret.key`; forge a session; admin panel with no password.

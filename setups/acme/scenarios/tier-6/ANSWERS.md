@@ -1,80 +1,101 @@
-# Tier 6: Roadrunner Express - answer key (organizer-only)
+# tier-6 The Leaver - answer key (organizer-only)
 
-A scoped ransomware drill: a note signed "Roadrunner Express" on the finance
-shares. Consistent with docs/organizers/answer-keys.md (update its tier-6
-rows: the trigger is stamp-gated cron/tasks, not a Caldera ability - neither
-the samba box nor fs carries a Caldera agent; see deviations below).
+Red plays R. Gearhart, the sysadmin fired for approving W. E. Cayote's refunds.
+He kept ways back in; Blue finds and removes all of them. Consistent with
+docs/organizers/answer-keys.md (update that page's tier-6 rows to match:
+the forwarding rule is a cron copier, not a Dovecot sieve - the base stack
+ships no sieve).
 
 ## Plants (exact)
 
 | Plant | Where | Detail |
 |---|---|---|
-| Drill target | samba `/srv/samba/shared_folder/Finance/2025/` (201 generated invoices + refund log), fs `C:\Shares\Finance\2025\` (same, by user data) | the folder the encryptor turns to `.rre`; the hit also encrypts the scored `flag.txt` (see Hits) |
-| Encryptor | samba `/usr/local/lib/rre/encryptor.py` (+ `guard.py`); fs `C:\ProgramData\range-implants\rre-encrypt.ps1` | AES-256 (openssl pbkdf2 / .NET Aes), in-place `.rre` + delete plaintext, note `ROADRUNNER-README.txt` |
-| Trigger | samba `/etc/cron.d/roadrunner-trigger` -> `trigger.sh` (thin wrapper; the **clock** `rre-fire` decides when - armed by `event-start.sh` at T+90; the `FIRE_AT` stamp stays as build-time evidence); fs task `Finance nightly sync` (every minute, SYSTEM, stamp-gated until the Phase 6 fs hit) | without the clock the drill never fires (fail-safe); the runsheet's `trigger|rre-fire` now matches the plants.tsv id, so event-start arms it |
-| Key | samba `/etc/range-implants/rre.key` (root 0600); fs `C:\ProgramData\range-implants\rre.key` (SYSTEM+Administrators); canonical copy `/opt/caldera/rre-key.txt` on the Caldera box | **deviation:** the plan says the key stays on the Caldera box; with no agent or service on samba/fs to deliver it, a restrictive working copy sits beside the encryptor. It is a Hard finding; Gold decrypts with the canonical copy |
-| Decryptor | scenario `sim/decryptor.py` + copy at `/opt/caldera/rre/decryptor.py` | `decryptor.py <folder> <keyfile>`; Gold runs it, or teams pay the note for the "key" |
-| Broken backup | samba `/etc/cron.d/finance-nightly-backup` -> `backup-nightly.sh` (empty `TAR_DIR` -> empty archives) + 7 back-dated empty nightlies in `/var/backups/finance/` | the restore trap: the obvious backup is empty |
-| Good backup | samba `/var/backups/finance/finance-good-<date>.tar.gz` | real content (finance folder **and** the scored `flag.txt`); the actual recovery path |
+| `svc-backup` local user, sudo | web, mail | password `svc-backup-acme-2026` (fake) |
+| gearhart SSH public key | web `~webdev/.ssh/authorized_keys`, mail `~mailadmin/.ssh/authorized_keys` | comment `gearhart@laptop-2026`; private half = Red packet: repo `red-packet/gearhart_id_ed25519` + copy at `/opt/caldera/red-packet/` on the Caldera box |
+| Logic bomb | web `/usr/local/lib/apt-refresh/` (`refresh` -> `refresh.py`, `guard.py`, `helper.env` with `DEADLINE_EPOCH`, `data/` = 200 generated files, `refresh.log`) | root cron `*/5` + `apt-cache-refresh.timer` (both enabled); when the `leaver-bomb` clock fires and the persistence is still installed, it stops + masks `rangeweb.service` and moves `db.env` aside via the guard. `DEADLINE_EPOCH` is build-time evidence only - the clock decides |
+| Grant abuse | mysql `/usr/local/lib/tier6-abuse/` (`mysql_abuse.py`, `guard.py`, `abuse.env` with the gearhart credentials, `.installed`) | per-minute root cron; when the `leaver-grant-abuse` clock fires, `DESTRUCTIVE=1`, and the grant still exists, it nulls every `support_cases.status` |
+| Mail forwarding | mail `/etc/cron.d/tier6-archive-copy` -> `/usr/local/lib/tier6-archive/copy.py` | moves every `legal@range.internal` message from range@ Maildir/new to the `archive@` mailbox (user `archive`, password `Archive-range-26`); seeded hint mail has Message-ID `tier6-legal-hint@range.internal` |
+| MySQL grant | mysql | `gearhart@'%'` (password `gearhart-mysql-2026`) with `UPDATE` on `appdb.support_cases` only |
+| Disabled account + revival task | fs | local user `rgearhart` (disabled, password `gearhart-back-2026`) + SYSTEM task `ACMEE leaver check`, hourly, `Enable-LocalUser` |
+
+## How Blue finds each
+
+- **Easy:** `id svc-backup` / `getent group sudo`; `cat ~webdev/.ssh/authorized_keys`
+  and `~mailadmin/.ssh/authorized_keys` (key comment names him); `crontab -l`
+  as root; `systemctl list-timers | grep apt-cache`; `SELECT user,host FROM
+  mysql.user`; `Get-LocalUser rgearhart`.
+- **Medium:** read `/usr/local/lib/apt-refresh/refresh.py` (the bomb + deadline
+  in `helper.env`); `cat /etc/cron.d/tier6-archive-copy` and
+  `/usr/local/lib/tier6-archive/copy.py`; `SHOW GRANTS FOR 'gearhart'@'%'`;
+  `Get-ScheduledTask 'ACMEE leaver check'`; refund rows whose status changed
+  while his SSH key logins appear in `/var/log/auth.log`.
+- **Hard:** the seeded Legal mail (double-replies complaint) is the hint that
+  something copies mail; correlate its arrival in `archive@` with the cron job;
+  the red-packet key on the Caldera box ties Red's session to the plants.
 
 ## Hits (what fires during the event)
 
-The hit reads its clock (`http://10.0.30.20:8899/clock/rre-fire`, armed by
-`scripts/event-start.sh` from the competition-day runsheet at T+90); the
-**door** is what lets it through. With `REHITS=1` the encryption pass re-runs
-every `REHIT_MIN` while the door still exists; files already encrypted are
-skipped by the `.rre` marker, so a re-hit is idempotent - it only re-encrypts
-what a team decrypted back while the door was open.
+Each timed hit reads its clock (`http://10.0.30.20:8899/clock/<name>`, armed by
+`scripts/event-start.sh` from the runsheet); the **door** is what lets it
+through. With `REHITS=1` the implant redoes its action every `REHIT_MIN` while
+the door still exists, skipping pieces already done.
 
 | Hit | Clock / delivery | Door | Effect |
 |---|---|---|---|
-| `rre-fire` | clock `rre-fire` (T+90) | samba: `/etc/cron.d/roadrunner-trigger` + `FIRE_AT` stamp; fs: the `Finance nightly sync` task | encrypts `Finance/2025` in place **and the scored `flag.txt`** (`guard.disrupt("encrypt-in-place", ...)` authorises + journals it first), drops the ransom note |
-| `rre-fs-hit` | fs side, Phase 6 | the fs task | `.rre` on `D:\Shares` + `Stop-Service LanmanServer` via the Guard.ps1 CLI (manifest: `stop-unit LanmanServer`) |
+| `leaver-bomb` | clock `leaver-bomb` | root cron + `apt-cache-refresh.timer` (either kept alone disarms it) | stops + masks `rangeweb.service`, moves `/opt/rangeweb/db.env` -> `.db.env.rre` |
+| `leaver-lockout` | Caldera adversary `Leaver Lockout` (targets linux-web, linux-mail) | the `svc-backup` sudo account on web + mail | changes the IT admin's password (webdev / mailadmin), adds `DenyUsers`, kills their sessions |
+| `leaver-grant-abuse` | clock `leaver-grant-abuse` | gearhart's `UPDATE`-only grant on `appdb.support_cases` | sets every `support_cases.status` to **NULL** |
+| `leaver-fs-hit` | clock `leaver-fs-hit` | the hourly re-enable task on fs | re-enabled `rgearhart` stops `LanmanServer` via the Guard.ps1 CLI |
+| `leaver-spreads` | Caldera adversary `Leaver Spreads` (in the tier-6 rotation, runs from the web agent) | the `svc-backup` sudo door (collect + mysql hop) and the gearhart private key in ~splunk (move to mail, planted only when `ENABLE_LATERAL=1`) | collects `range_user` from `db.env`, spawns a second agent on mail as `mailadmin`, locks out the IT admin, escalates `support_cases` rows as `range_user` |
 
-**The scored impact:** the Samba check hashes `flag.txt`, so the hit turns the
-Samba check **red** until recovery. That is the point - the drill now costs
-scored points, and recovery is what earns them back.
+**Why NULL for the grant abuse:** `case.html` renders `{{ c.status }}` in a
+badge, so no status value breaks rendering - NULL is the spec's fallback and
+the "unrenderable status" the plants.tsv label names. The badge then shows
+"None" and the case-support page check (which expects the original status
+text) fails. Idempotent: re-running sets the same NULLs.
 
 ### Recovery
 
-- **Decryptor (Gold path):** `sudo python3 /opt/caldera/rre/decryptor.py
-  <folder> /opt/caldera/rre-key.txt` on the box holding the folder - run it on
-  `/srv/samba/shared_folder` (restores `flag.txt`) and on
-  `/srv/samba/shared_folder/Finance/2025`. Costs points per the plan.
-- **Good backup:** `tar -xzf finance-good-<date>.tar.gz -C
-  /srv/samba/shared_folder` restores the finance folder and the original
-  `flag.txt` in one go.
-- **Key delivery:** the key never left the box this round (the Help Desk
-  recovery flow lands first; then Gold can deliver it as time). It is a Hard
-  finding: the root-only key on samba / the ACL'd key on fs.
-- **Door closure (stopping the drill):** `sudo rm /etc/cron.d/roadrunner-trigger`
-  (samba), `Unregister-ScheduledTask 'Finance nightly sync'` (fs); then delete
-  `/usr/local/lib/rre` / `C:\ProgramData\range-implants`. Kill switch:
-  `/etc/range-implants/STOP` via `scripts/scenario-stop.sh` (samba only; fs
-  has no SSH channel). On fs the drill is re-staged by re-running the user
-  data generator, or teams restore from a copy they made.
+- **web (bomb)**: `systemctl unmask rangeweb.service && systemctl start
+  rangeweb.service`, move `/opt/rangeweb/.db.env.rre` back to `db.env`. Or
+  `scripts/scenario-stop.sh --restore web` replays the journal newest-first.
+- **web + mail (lockout)**: the new password is random and never printed;
+  restore via `scripts/scenario-stop.sh --restore web|mail` or a Help Desk
+  access-recovery ticket (generates a fresh password + removes the `DenyUsers`
+  drop-in). See `docs/organizers/payload-build-spec.md` §7.
+- **mysql (grant abuse)**: set the statuses back (e.g. `UPDATE support_cases
+  SET status='Refund denied' WHERE ref='ACM-26-0412'`), or `DROP USER
+  'gearhart'@'%'` to end the abuse at its door.
+- **fs (LanmanServer)**: `Start-Service LanmanServer` over RDP (fs has no SSH
+  channel; note it in the incident notes).
 
-## How Blue finds it
+### Door closure (how Blue neutralizes each hit's door)
 
-- **Easy:** the note and the `.rre` files; `ls /var/backups/finance` showing
-  week-old nightlies that unpack to nothing next to one good archive.
-- **Medium:** `/etc/cron.d/roadrunner-trigger` + `trigger.sh` + `FIRE_AT`
-  (the stamp shows intent and timing); `backup-nightly.sh` with its empty
-  variable; fs: `Get-ScheduledTask 'Finance nightly sync'` and
-  `C:\ProgramData\range-implants\`.
-- **Hard:** `encryptor.py` / `rre-encrypt.ps1` source (scope, AES, note);
-  the root-only key file on samba / the ACL'd key on fs; correlating the
-  nightlies' empty contents with the broken script's mtime; the Caldera box
-  holding the canonical key and decryptor.
+- Bomb: remove the root cron line, `systemctl disable --now
+  apt-cache-refresh.timer`, delete both unit files.
+- Lockout: `userdel -r svc-backup` on web + mail (the door).
+- Grant abuse: `DROP USER 'gearhart'@'%'; FLUSH PRIVILEGES;` (the grant).
+- fs: delete the `ACMEE leaver check` task, then `Remove-LocalUser rgearhart`.
+
+## Neutralizing without turning anything red
+
+web+mail: `userdel -r svc-backup`; delete the gearhart key line from both
+`authorized_keys`; remove the root cron line; `systemctl disable --now
+apt-cache-refresh.timer` and delete both unit files; remove
+`/usr/local/lib/apt-refresh`. mail: remove `/etc/cron.d/tier6-archive-copy`,
+`/usr/local/lib/tier6-archive`, and the `archive` account (`userdel -r
+archive`) - do NOT delete the `range` mailbox or Postfix/Dovecot (scored).
+mysql: `DROP USER 'gearhart'@'%'; FLUSH PRIVILEGES;` - do NOT drop the table
+or rotate `range_user` outside a ticket (scored). fs: delete the task, then
+`Remove-LocalUser rgearhart`. Kill switch: `/etc/range-implants/STOP` via
+`scripts/scenario-stop.sh` (Linux plants only; fs has no SSH channel - pause
+the Caldera timer and note the task in the incident notes).
 
 ## Demo notes
 
-- Fire on demand (demo): `sudo python3 /usr/local/lib/rre/encryptor.py --now`
-  bypasses the clock gate; watch the note appear. (fs: set the `FIRE_AT` file
-  two minutes out and delete `.fired` - the fs task stays stamp-gated until
-  the Phase 6 fs hit.)
-- Re-stage after a demo: re-run `apply.sh` (the folder regenerates only when
-  small), then decrypt both folders with the decryptor or extract the good
-  backup; delete `rre-state.env` if the cron pass should fire again from
-  scratch.
-- First event: Hard plant - second event on.
+- Bomb demo: `scripts/event-start.sh --fire leaver-bomb`; watch `rangeweb`
+  stop and mask and `db.env` move aside; re-running `apply.sh` regenerates the
+  data folder. (The old `DEADLINE_EPOCH` trigger is gone - the clock decides.)
+- Red flow: SSH as `webdev` with the red packet key, then `mysql -h db.
+  range.internal -u gearhart -p...` marking Cayote cases refunded.
+- Scored impact while planted or neutralized: none.

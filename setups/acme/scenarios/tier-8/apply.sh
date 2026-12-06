@@ -46,8 +46,8 @@ done
 # The Phish Fry relay-flood ability runs on the mail agent (splunk, group prod).
 # It needs the shared guard (guard.py), its gates (guard.env), the mail manifest
 # entry and a splunk sudoers door for the guard's non-root re-exec and the
-# sendmail flood. Same pattern as tier-4's infra() + lockout_door(); the
-# sudoers file gets its own name so stacking with tier-4/9 cannot clobber it.
+# sendmail flood. Same pattern as tier-6's infra() + lockout_door(); the
+# sudoers file gets its own name so stacking with tier-6/9 cannot clobber it.
 echo "[tier-8] mail: guard + flood door"
 DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}"
 LOCKOUT="${ENABLE_LOCKOUT:-0}"

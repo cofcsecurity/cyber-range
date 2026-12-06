@@ -2,7 +2,7 @@
 
 Ideas for what to plant in the range so it plays like a real competition
 network. This is the menu to pick from. The web site part is built (see
-[web-vulns.md](web-vulns.md): the `tier-1`, `tier-2` and `tier-3` scenarios);
+[web-vulns.md](web-vulns.md): the `tier-1`, `tier-3` and `tier-5` scenarios);
 everything else here is still an idea. The base
 range always starts **green** (every scored service passing). A scenario adds
 problems that sit underneath working services: the scoreboard says "up", the

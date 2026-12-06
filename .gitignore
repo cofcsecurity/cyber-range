@@ -28,3 +28,4 @@ player-credentials.txt
 .env.*
 !.env.example
 .pytest_cache/
+presets/local/

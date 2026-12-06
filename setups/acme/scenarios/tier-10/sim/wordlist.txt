@@ -1,4 +1,4 @@
-mailadmin-acme-2026
+svc-sql-acme-2026
 Password1
 Acme2026!
 Acme2026
@@ -21,8 +21,8 @@ PASSWORD
 acme
 Acme123!
 Acme2025
-mailadmin
-mailadmin-2026
-mailadmin-acme
-acme-mailadmin
-mailadmin-acme-2025
+svc-sql
+svc-sql-2026
+svc-sql-acme
+acme-svc-sql
+svc-sql-acme-2025
