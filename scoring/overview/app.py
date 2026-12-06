@@ -32,6 +32,12 @@ def index():
     return send_from_directory(os.path.join(HERE, "static"), "index.html")
 
 
+@app.route("/summary")
+def summary():
+    """A one-page summary to print or save as an image, built in the browser from the same APIs (stage 6)."""
+    return send_from_directory(os.path.join(HERE, "static"), "summary.html")
+
+
 def delayed():
     try:
         return json.load(open(os.path.join(DATA, "state.json")))

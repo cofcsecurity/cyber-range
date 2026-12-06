@@ -13,7 +13,12 @@
     // motion: the visitor's saved choice, else off when the system asks for reduced motion
     var m = null; try { m = localStorage.getItem("overview-motion"); } catch (e) {}
     var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.documentElement.dataset.motion = m === "on" || m === "off" ? m : (still ? "off" : "on"); })();
+    document.documentElement.dataset.motion = m === "on" || m === "off" ? m : (still ? "off" : "on");
+    // explain mode: off unless this browser turned it on. Projector mode: /?projector, for a wall screen
+    var x = null; try { x = localStorage.getItem("overview-explain"); } catch (e) {}
+    // /?explain opens it with explain on for this visit (a link for newcomers), without remembering it
+    document.documentElement.dataset.explain = x === "on" || /[?&]explain(=|&|$)/.test(location.search) ? "on" : "off";
+    document.documentElement.dataset.projector = /[?&]projector(=|&|$)/.test(location.search) ? "on" : "off"; })();
 </script>
 <style>
   /* Two themes over one set of roles. The header and ticker are broadcast chrome and stay dark in both. */
@@ -259,6 +264,28 @@
   .chart .mk-red { fill:var(--disc-red); } .chart .mk-down { fill:var(--ink); } .chart .cur { stroke:var(--warn-bg); stroke-width:2; }
   .chart .key { display:flex; gap:12px; font-size:12px; color:var(--mute); margin-top:4px; flex-wrap:wrap; }
   .chart .key svg { width:18px; height:10px; display:inline-block; vertical-align:middle; cursor:default; }
+  /* explain mode (stage 6): plain words for people new to this */
+  .tr .why { display:block; color:var(--mute); font-size:12px; margin-top:2px; white-space:normal; }
+  .intro p { margin:0 0 8px; font-size:13px; line-height:1.5; }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+  a.rbtn { text-decoration:none; display:inline-block; }
+  /* projector mode (stage 6): what reads from across a room, in larger type; nothing to click */
+  #leave { display:none; position:fixed; top:12px; right:12px; z-index:6; box-shadow:0 2px 10px rgba(0,0,0,.3); }
+  [data-projector="on"] body.awake #leave, [data-projector="on"] #leave:focus { display:block; }
+  [data-projector="on"] body:not(.awake) { cursor:none; }
+  [data-projector="on"] #motion, [data-projector="on"] #explain, [data-projector="on"] #theme,
+  [data-projector="on"] #replay, [data-projector="on"] .tools { display:none; }
+  [data-projector="on"] .card { cursor:default; }
+  [data-projector="on"] aside { width:min(560px, 34vw); max-width:none; font-size:18px; }
+  [data-projector="on"] aside h2 { font-size:21px; margin-top:22px; } [data-projector="on"] aside h2 .n { font-size:16px; }
+  [data-projector="on"] .tr { font-size:18px; padding:7px 0; } [data-projector="on"] .tl .when { font-size:15px; }
+  [data-projector="on"] .tr .why { font-size:15px; }
+  [data-projector="on"] .intro p, [data-projector="on"] .legend { font-size:16px; }
+  [data-projector="on"] .hl div { font-size:17px; } [data-projector="on"] .hl b { font-size:14px; }
+  [data-projector="on"] .svcgrid { font-size:17px; } [data-projector="on"] .chart .key { font-size:15px; }
+  [data-projector="on"] .caption { font-size:21px; max-width:1100px; }
+  [data-projector="on"] .title h1 { font-size:26px; } [data-projector="on"] .title .sub { font-size:16px; }
+  [data-projector="on"] .stat b { font-size:clamp(24px, 2.2vw, 40px); } [data-projector="on"] .stat span { font-size:14px; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
   .skip { position:absolute; left:8px; top:-40px; z-index:5; background:#fff; color:#0f1720; padding:6px 12px; border-radius:6px; font-weight:700; }
   .skip:focus { top:8px; }
@@ -279,6 +306,7 @@
   <symbol id="i-moon" viewBox="0 0 20 20"><path d="M16.2 12.6A6.8 6.8 0 0 1 7.4 3.8a6.8 6.8 0 1 0 8.8 8.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
 </svg>
 <a class="skip" href="#panel">Skip to the board</a>
+<button id="leave" class="rbtn" type="button">Leave projector mode</button>
 <header>
   <div class="title">
     <h1 id="title">Spectator overview</h1>
@@ -295,6 +323,7 @@
     <div class="stat"><b id="pgold" class="gold">0</b><span>Gold on</span></div>
   </div>
   <button id="motion" class="tg" type="button" role="switch" aria-checked="true" title="Animation, the scrolling tape and 4-second updates"><span class="sw" aria-hidden="true"></span><span id="motionlbl">Motion on</span></button>
+  <button id="explain" class="tg" type="button" role="switch" aria-checked="false" title="Plain-language notes on what the map shows"><span class="sw" aria-hidden="true"></span><span id="explainlbl">Explain off</span></button>
   <button id="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
 </header>
 <div id="pause" role="status"><svg class="i" aria-hidden="true" style="width:14px;height:14px"><use href="#i-round"/></svg><span id="pausetext">Paused by the organizers</span></div>
@@ -709,11 +738,11 @@ $("panel").addEventListener("click", e => {
   setReplay(Math.round(S[0].ts + f * (feedData.upto - S[0].ts)));
 });
 
-function timelineSection() {
-  const t = ((story && story.timeline) || []).filter(e => !state.replay || e.ts <= state.ts);
+function timelineSection(limit = 6) {
+  const t = ((story && story.timeline) || []).filter(e => !state.replay || e.ts <= state.ts), why = explaining();
   if (!t.length) return `<h2>What Red did</h2><div class="none">Nothing yet: no footholds, no outages.</div>`;
-  return `<h2>What Red did<span class="n">${t.length > 6 ? "newest 6 of " + t.length : ""}</span></h2>` +
-    t.slice(0, 6).map(e => `<div class="tr tl k-${esc(e.kind)}"><span class="dot"></span><span class="t">${esc(e.text)}</span><span class="when">${clock(e.ts).replace(/:\d\d(?= |$)/, "")}</span></div>`).join("");
+  return `<h2>What Red did<span class="n">${t.length > limit ? "newest " + limit + " of " + t.length : ""}</span></h2>` +
+    t.slice(0, limit).map(e => `<div class="tr tl k-${esc(e.kind)}"><span class="dot"></span><span class="t">${esc(e.text)}${why && e.why ? `<span class="why">${esc(e.why)}</span>` : ""}</span><span class="when">${clock(e.ts).replace(/:\d\d(?= |$)/, "")}</span></div>`).join("");
 }
 function highlightsSection() {
   const h = (story && story.highlights) || [];
@@ -729,15 +758,37 @@ function storyChrome() {
   $("pausetext").textContent = p ? "Paused by the organizers since " + clock(p) + ". The clock has stopped and nothing is scored until it starts again." : "";
 }
 
+// explain mode: what this is, in a few sentences built on the numbers on screen
+function introSection() {
+  const s = state.services, pass = s.filter(x => x.passing).length;
+  const blues = state.nodes.filter(n => n.zone === "blue").length, own = state.nodes.filter(owned).length;
+  const late = state.delay ? Math.round(state.delay / 60) : 0;
+  return `<h2>What you are looking at</h2><div class="intro">
+    <p>This is a cyber defense competition. The Blue team runs a small company's network: the ${blues} computers in the blue area of the map. Their job is to keep its services working and to keep attackers out.</p>
+    <p>The Red team attacks those computers. A Blue box with a red outline is one Red has signed in on. ${own ? `Right now Red is inside ${own} of them.` : "Right now Red is not inside any of them."}</p>
+    <p>Every round, a scoring engine checks each scored service, such as a website or email, and Blue earns points for each one that answers: ${s.length ? `${pass} of ${s.length} right now` : "none are listed yet"}. The Gold team is the organizers, who run the event.</p>
+    ${late ? `<p>Everything here is ${late} minute${late === 1 ? "" : "s"} behind the game, so no team can use this page while it plays.</p>` : ""}</div>` + LEGEND;
+}
+// projector mode: the story in large type, nothing to open
+function projectorBoard() {
+  const s = state.services;
+  const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : "";
+  // the story first, so a wall screen never scrolls it away; with explain on, the introduction follows
+  return timelineSection(5) + highlightsSection() + chartSection() +
+    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + (explaining() ? introSection() : "");
+}
+const TOOLS = `<div class="tools"><button class="rbtn" id="proj" type="button">Projector mode</button><a class="rbtn" href="/summary">Save a summary</a></div>`;
+
 function board() {
+  if (projector()) return projectorBoard();
   const P = presence();
   const sec = (r, label) => `<h2><span class="swatch ${r}"></span>${label}<span class="n">${P[r].length}</span></h2>` +
     (P[r].length ? P[r].map(q => `<div class="who"${q.id ? ` data-id="${esc(q.id)}" tabindex="0" role="button" aria-label="${esc(q.user)} on ${esc(q.box)}. Open its detail."` : ""}><span class="u ${r}">${esc(q.user)}</span><span>${esc(q.box)}</span><span class="f">${esc(src(q))}${q.ip && q.from !== q.ip && q.from !== "via jump box" ? "<br>" + esc(q.from) : ""}</span></div>`).join("")
                  : `<div class="none">Nobody signed in</div>`);
   const s = state.services;
   const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">No scored services yet</div>`;
-  return sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
-    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + LEGEND +
+  return (explaining() ? introSection() : "") + sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
+    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + (explaining() ? "" : LEGEND) + TOOLS +
     `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
 }
 
@@ -779,7 +830,7 @@ function noise(c) {
 }
 
 function panel() {
-  const n = selected && state.nodes.find(x => x.id === selected);
+  const n = !projector() && selected && state.nodes.find(x => x.id === selected);
   const html = n ? detail(n) : board();
   if (html === panelKey) return;          // unchanged: keep the picture loaded and the focus where it is
   panelKey = html;
@@ -887,10 +938,11 @@ function pick(id, moveFocus) {
 }
 addEventListener("popstate", () => { readHash(); render(); });
 addEventListener("hashchange", () => { readHash(); render(); });
-svg.addEventListener("click", e => { const c = e.target.closest(".card"); if (c) pick(c.dataset.id); });
-svg.addEventListener("keydown", e => { const c = e.target.closest(".card"); if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(c.dataset.id, true); } });
+svg.addEventListener("click", e => { const c = e.target.closest(".card"); if (c && !projector()) pick(c.dataset.id); });
+svg.addEventListener("keydown", e => { const c = e.target.closest(".card"); if (c && !projector() && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(c.dataset.id, true); } });
 $("panel").addEventListener("click", e => {
   if (e.target.closest("#back")) return pick(null);
+  if (e.target.closest("#proj")) return setProjector(true);
   const w = e.target.closest(".who[data-id]"); if (w) pick(w.dataset.id);
 });
 $("panel").addEventListener("keydown", e => {
@@ -898,7 +950,38 @@ $("panel").addEventListener("keydown", e => {
   if (w && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(w.dataset.id, true); }
   if (e.target.closest("#back") && (e.key === "Enter" || e.key === " ")) setTimeout(() => $("panel").focus(), 0);
 });
-addEventListener("keydown", e => { if (e.key === "Escape" && selected) pick(null); });
+addEventListener("keydown", e => { if (e.key !== "Escape") return; if (projector()) setProjector(false); else if (selected) pick(null); });
+
+// ---- projector mode (stage 6): /?projector, full screen when the browser allows it ------------------
+function projector() { return document.documentElement.dataset.projector === "on"; }
+function setProjector(on) {
+  document.documentElement.dataset.projector = on ? "on" : "off";
+  const q = new URLSearchParams(location.search); if (on) q.set("projector", ""); else q.delete("projector");
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q.toString().replace(/=(&|$)/g, "$1") : ""));
+  if (on) { selected = null; if (replayTs) setReplay(null); const r = document.documentElement.requestFullscreen; if (r) document.documentElement.requestFullscreen().catch(() => {}); }
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  layoutKey = ""; render(); $("panel").scrollTop = 0; scrollTo(0, 0); wake();
+}
+$("leave").addEventListener("click", () => setProjector(false));
+// the Leave button and the pointer show while someone is moving the mouse or pressing keys, then hide
+let awakeT = null;
+function wake() {
+  document.body.classList.add("awake"); clearTimeout(awakeT);
+  awakeT = setTimeout(() => { if (document.activeElement !== $("leave")) document.body.classList.remove("awake"); }, 3000);
+}
+addEventListener("mousemove", wake); addEventListener("keydown", wake, true);
+
+// ---- explain mode (stage 6): one switch, remembered in this browser ----------------------------------
+function explaining() { return document.documentElement.dataset.explain === "on"; }
+function explainButton() {
+  const on = explaining(); $("explain").setAttribute("aria-checked", on); $("explainlbl").textContent = on ? "Explain on" : "Explain off";
+}
+$("explain").addEventListener("click", () => {
+  const v = explaining() ? "off" : "on"; document.documentElement.dataset.explain = v;
+  try { localStorage.setItem("overview-explain", v); } catch (e) {}
+  explainButton(); render();
+});
+explainButton();
 
 // ---- theme ----
 function themeButton() {

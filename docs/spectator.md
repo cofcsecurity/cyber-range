@@ -81,6 +81,27 @@ scoring box).
   down; a click on the chart replays that moment. Screen readers get the chart as one sentence.
 
   ![Replay](screenshots/overview-replay.png)
+- **Explain**: a switch next to Motion for people new to cyber defense competitions. When it is on, the
+  board opens with "What you are looking at": a few sentences that use the numbers on screen. "Reading the
+  map" moves up under it, and each step in "What Red did" gets a line on why it matters ("Blue misses the
+  points for it every round until it answers again"). The browser remembers the choice. A link to
+  `/?explain` opens the page with it on for that visit, for a QR code at the venue, for example.
+
+  ![Explain on](screenshots/overview-explain.png)
+- **Projector mode**: `/?projector`, or **Projector mode** at the bottom of the board, which also asks for
+  full screen. It is for a wall screen. The board shows the story in large type: what Red did, the
+  highlights, the score chart and the scored services. It leaves out the people lists, the traffic, the
+  replay controls and the box detail, and clicking a box does nothing. The pointer and a **Leave projector
+  mode** button appear when the mouse moves or a key is pressed, and Escape leaves. It polls no more often
+  than the normal page. `/?projector&explain` adds the explanation after the story.
+
+  ![Projector mode](screenshots/overview-projector.png)
+- **Event summary**: **Save a summary** on the board opens `/summary`, one page with the headline numbers,
+  highlights, the score chart and up to the last 40 steps, each with why it matters. **Save as PDF** prints it
+  (the buttons are left out). **Save as image** draws it in the browser and downloads a PNG. Both are as late
+  as the map and use the same scrubbed APIs, so they never show more than the overview does.
+
+  ![Event summary](screenshots/overview-summary.png)
 - **Header**: the round, Blue's score, scored services up, boxes up, Blue boxes with Red
   inside, who is on, the delay badge (`5:00 behind`, or `Live, for testing` with no delay),
   and a warning when box health is more than a few minutes old. If the page loses the

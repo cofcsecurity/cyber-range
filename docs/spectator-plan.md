@@ -69,3 +69,32 @@ group only.
 Both keep the last `FEED_KEEP_HOURS` (default 12), are scrubbed before they are written, and are served
 by `/api/feed` only up to the time of the delayed picture. The timeline, replay, score chart, highlights
 and export all read this one feed, so they cannot disagree.
+
+## Stage 6: projector mode, explain mode, event summary
+
+**Projector mode.** `/?projector` is the page for a wall or a big screen. The map keeps its full size.
+The board shows only what reads from across a room, in larger type: the caption, Red's newest steps,
+the highlights, the score chart and the scored services. It leaves out the lists of people, the traffic
+list, the replay controls and the box detail, and clicking a box does nothing. **Projector mode** at the
+bottom of the board opens it and asks the browser for full screen. A **Leave projector mode** button
+appears when the mouse moves or a key is pressed, and the pointer hides after 3 seconds of stillness.
+Escape also leaves. Projector mode adds no requests and polls at the same rate as the normal page.
+
+**Explain mode.** An **Explain** switch in the header, next to Motion, for people who do not know what
+a cyber defense competition is. It is remembered like Motion. When it is on:
+
+- the board opens with "What you are looking at": a few sentences that use the current numbers ("Blue
+  keeps 13 of 14 scored services up").
+- each step in "What Red did" gets a line on why it matters (`why` from `story.py`, the same wording
+  everywhere);
+- "Reading the map" moves up, under that introduction.
+
+`/?explain` opens the page with it on for that visit only. Nothing in explain mode is new data: it is wording over
+the same delayed, scrubbed feed.
+
+**Event summary.** `/summary` is a one-page summary of the event so far, for sharing after the event or
+at a break. It has the title, the time it covers, the headline numbers, the highlights, the score chart
+and the whole timeline. **Save as PDF** uses the browser's print dialog with a print layout. **Save as
+image** draws the same summary on a canvas in the browser and downloads a PNG. Neither adds work on the
+scoring box, and both use the same delayed, scrubbed APIs as the page, so a summary is never newer than
+the map and never shows what the never-show list hides.
