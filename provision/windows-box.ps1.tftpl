@@ -147,6 +147,42 @@ Step 'relax instance metadata firewall' {
   $rule = Get-NetFirewallRule -DisplayName 'Block instance metadata' -ErrorAction SilentlyContinue
   if ($rule) { Remove-NetFirewallRule -DisplayName 'Block instance metadata' | Out-Null }
 }
+# The SSM agent's role credentials from the metadata service last about 6 hours and are
+# renewed over the same route. If anything closes that route (a firewall rule, a stuck
+# agent holding expired credentials) the lifeline dies mid-event. This task, every 10
+# minutes as SYSTEM, reopens any rule blocking 169.254.169.254, keeps the agent running,
+# and restarts it when its own log shows it lost its credentials. Log: ssm-watch.log.
+# Background: instance-profile credentials rotate through the metadata service,
+# https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html ;
+# the agent: https://docs.aws.amazon.com/systems-manager/latest/userguide/ssm-agent.html
+Step 'ssm watchdog task' {
+  $w = @'
+$lg = 'C:\ProgramData\acmee\ssm-watch.log'
+function L($m) { "$(Get-Date -Format s) $m" | Add-Content $lg }
+if ((Test-Path $lg) -and (Get-Item $lg).Length -gt 200KB) { Remove-Item $lg -Force }
+Get-NetFirewallRule -Action Block -Enabled True -ErrorAction SilentlyContinue | ForEach-Object {
+  $a = $_ | Get-NetFirewallAddressFilter
+  if ($a.RemoteAddress -contains '169.254.169.254' -or $a.RemoteAddress -contains '169.254.169.254/32') {
+    L "removing rule that blocked the metadata service: $($_.DisplayName)"; $_ | Remove-NetFirewallRule
+  }
+}
+$svc = Get-Service -Name 'AmazonSSMAgent' -ErrorAction SilentlyContinue
+if (-not $svc) { L 'AmazonSSMAgent is not installed'; exit 0 }
+if ($svc.Status -ne 'Running') { L 'agent was stopped, starting it'; Start-Service $svc; exit 0 }
+$imds = $true
+try { $t = Invoke-RestMethod -Method Put -Uri 'http://169.254.169.254/latest/api/token' -Headers @{'X-aws-ec2-metadata-token-ttl-seconds'='60'} -TimeoutSec 5 } catch { $imds = $false }
+$agentLog = 'C:\ProgramData\Amazon\SSM\Logs\amazon-ssm-agent.log'
+$bad = $false
+if (Test-Path $agentLog) {
+  $recent = Get-Content $agentLog -Tail 200 | Where-Object { $_ -match 'ExpiredToken|security token.*expired|no valid credentials|NoCredentialProviders|Unable to (load|refresh) (instance|credentials)' }
+  $bad = [bool]$recent
+}
+if (-not $imds) { L 'metadata service unreachable' }
+if ($bad) { L 'agent lost its credentials, restarting it'; Restart-Service $svc -Force }
+'@
+  Set-Content C:\ProgramData\acmee\ssm-watch.ps1 $w
+  schtasks /create /tn 'ACMEE ssm watchdog' /sc minute /mo 10 /ru SYSTEM /f /tr 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\acmee\ssm-watch.ps1' | Out-Null
+}
 %{ if role != "dc" ~}
 Step 'join domain task' {
   # Joins with this computer's one-time password (no domain credential on this

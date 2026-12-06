@@ -119,15 +119,20 @@ UNIT
 [ -n "${GRACE_MIN:-}" ] && CALDERA_ATTACK_DELAY_MIN="$GRACE_MIN"   # grace period before the first scheduled attack
 # Adaptive interval: the range.env value is only the default, used when no
 # practice length is set. With one, space the rotation so every adversary runs
-# about once inside the practice after the grace period (never under 5 min). scripts/event-start.sh
-# uses the same formula when it re-arms the timer at T0.
-if [ "${CALDERA_ATTACK_INTERVAL_MIN:-0}" -gt 0 ] && [ "${PRACTICE_MIN:-0}" -gt 0 ]; then
+# about once inside the practice after the grace period. Either way it is scaled
+# by TEMPO_PCT (the scenarios' difficulty: harder = shorter) and is never under
+# 5 min. scripts/event-start.sh uses the same formula when it re-arms the timer.
+if [ "${CALDERA_ATTACK_INTERVAL_MIN:-0}" -gt 0 ]; then
+  TEMPO="${TEMPO_PCT:-100}"
   N_ADV="$(echo "${CALDERA_ADVERSARIES:-Discovery}" | tr ',' '\n' | grep -c '[^[:space:]]' || true)"
-  SPAN=$(( PRACTICE_MIN - ${CALDERA_ATTACK_DELAY_MIN:-10} ))
-  if [ "${N_ADV:-0}" -gt 0 ] && [ "$SPAN" -gt 0 ]; then
-    IV=$(( SPAN / N_ADV )); [ "$IV" -lt 5 ] && IV=5
-    CALDERA_ATTACK_INTERVAL_MIN="$IV"
+  SPAN=$(( ${PRACTICE_MIN:-0} - ${CALDERA_ATTACK_DELAY_MIN:-10} ))
+  if [ "${PRACTICE_MIN:-0}" -gt 0 ] && [ "${N_ADV:-0}" -gt 0 ] && [ "$SPAN" -gt 0 ]; then
+    IV=$(( SPAN * TEMPO / (N_ADV * 100) ))
+  else
+    IV=$(( CALDERA_ATTACK_INTERVAL_MIN * TEMPO / 100 ))
   fi
+  [ "$IV" -lt 5 ] && IV=5
+  CALDERA_ATTACK_INTERVAL_MIN="$IV"
 fi
 if [ "${CALDERA_ATTACK_INTERVAL_MIN:-0}" -gt 0 ]; then
   cat > /etc/systemd/system/caldera-attack.timer <<TIMER

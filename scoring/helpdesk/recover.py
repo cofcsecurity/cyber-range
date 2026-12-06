@@ -15,15 +15,15 @@ RECOVERY_COST (points per applied ticket; >0 also appends to
 /var/lib/helpdesk/recovery-cost.log). Without the bastion or the key the ticket
 stays open and the helper says so, for Gold to run the recovery by hand.
 
-Windows boxes use the SSM lifeline (decision 2026-12-05) when
-ENABLE_WIN_LIFELINE=1: recover.py resolves the box's instance id from the SSM
-inventory and applies the recovery with a RunPowerShellScript command (new
-password + RDP firewall rule re-enabled). With the flag off, or when the SSM
-call fails, Windows tickets are refused with a pointer to the manual RDP
-procedure.
+Linux boxes: SSH as `gold` through the bastion first; if that path is broken,
+the same commands go through SSM Run Command (the agent runs on every box).
+Windows boxes use SSM only, and only when ENABLE_WIN_LIFELINE=1; with it off
+the ticket is left for Gold. Either way, Gold can always run the same recovery
+by hand from an organizer laptop: scripts/gold-revive.sh <box> <account>.
 """
 
 import os
+import re
 import secrets
 import sqlite3
 import subprocess
@@ -45,53 +45,84 @@ WINDOWS_IPS = {"dc": "10.0.10.60", "fs": "10.0.10.50",
                "ws1": "10.0.10.15", "ws2": "10.0.10.25"}
 
 
-def aws(*args):
-    """Run an aws CLI command. Returns (rc, output)."""
-    try:
-        r = subprocess.run(["aws"] + list(args), capture_output=True, text=True,
-                           timeout=30)
-        return r.returncode, (r.stdout + r.stderr).strip()
-    except Exception as e:                                     # noqa: BLE001
-        return 1, type(e).__name__
+def _region():
+    """The AWS region this box runs in: AWS_REGION, or asked from the metadata service.
 
-
-def ssm_recover_win(box, acct, pw):
-    """Apply a Windows recovery over the SSM lifeline. True when applied.
-
-    Resolves the box's instance id from its private IP, sends a
-    RunPowerShellScript command (set/create the local account with the new
-    password, re-enable the RDP firewall rule the lockout closed), then polls
-    the command status. Returns (applied, detail).
+    IMDSv2 (a token first, then the read): https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html
     """
-    ip = WINDOWS_IPS.get(box, "")
-    rc, out = aws("ec2", "describe-instances",
-                  "--filters", "Name=private-ip-address,Values=%s" % ip,
-                  "--query", "Reservations[0].Instances[0].InstanceId",
-                  "--output", "text")
-    if rc != 0 or not out or out == "None":
-        return False, "instance id lookup failed (%s)" % out
-    inst = out.split()[0]
-    ps = ("$ErrorActionPreference='Stop'; "
-          "$p = ConvertTo-SecureString '%s' -AsPlainText -Force; "
-          "if (Get-LocalUser -Name '%s' -ErrorAction SilentlyContinue) "
-          "{ Set-LocalUser -Name '%s' -Password $p } "
-          "else { New-LocalUser -Name '%s' -Password $p -FullName 'Recovered account' }; "
-          "Enable-NetFirewallRule -DisplayName 'Remote Desktop' -ErrorAction SilentlyContinue; "
-          "'recovered %s'" % (pw, acct, acct, acct, box))
-    rc, out = aws("ssm", "send-command", "--instance-ids", inst,
-                  "--document-name", "AWS-RunPowerShellScript",
-                  "--parameters", "commands=[\"%s\"]" % ps.replace('"', '\\"'),
-                  "--query", "Command.CommandId", "--output", "text")
-    if rc != 0 or not out or out == "None":
-        return False, "send-command failed (%s)" % out
-    cid = out.split()[0]
-    for _ in range(6):                       # poll up to ~30 s (timer runs every minute)
-        time.sleep(5)
-        rc, out = aws("ssm", "get-command", "--command-id", cid,
-                      "--query", "Status", "--output", "text")
-        if rc == 0 and out in ("Success", "Failed", "TimedOut", "Cancelled"):
-            return out == "Success", "ssm status: %s" % out
-    return False, "ssm command %s still running" % cid
+    if os.environ.get("AWS_REGION"):
+        return os.environ["AWS_REGION"]
+    import urllib.request
+    try:
+        tok = urllib.request.urlopen(urllib.request.Request(
+            "http://169.254.169.254/latest/api/token", method="PUT",
+            headers={"X-aws-ec2-metadata-token-ttl-seconds": "60"}), timeout=3).read().decode()
+        return urllib.request.urlopen(urllib.request.Request(
+            "http://169.254.169.254/latest/meta-data/placement/region",
+            headers={"X-aws-ec2-metadata-token": tok}), timeout=3).read().decode()
+    except Exception:                                          # noqa: BLE001
+        return "us-east-1"
+
+
+def ssm_run(ip, commands, windows):
+    """Run commands on the box at `ip` through SSM Run Command. Returns (ok, detail).
+
+    This is the lifeline that does not depend on anything Blue controls on the box
+    (SSH, firewall, accounts): the SSM agent calls out to AWS over 443 and runs the
+    command as root / SYSTEM. Needs boto3 and the scoring box's range-gold role.
+    Run Command: https://docs.aws.amazon.com/systems-manager/latest/userguide/run-command.html
+    boto3 SSM client: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ssm.html
+    """
+    try:
+        import boto3
+    except ImportError:
+        return False, "boto3 is not installed on the scoring box"
+    try:
+        region = _region()
+        ec2, ssm = boto3.client("ec2", region_name=region), boto3.client("ssm", region_name=region)
+        res = ec2.describe_instances(Filters=[{"Name": "private-ip-address", "Values": [ip]},
+                                              {"Name": "instance-state-name", "Values": ["running"]}])
+        found = [i["InstanceId"] for r in res["Reservations"] for i in r["Instances"]]
+        if not found:
+            return False, "no running instance at %s" % ip
+        inst = found[0]
+        cid = ssm.send_command(InstanceIds=[inst], TimeoutSeconds=60,
+                               DocumentName="AWS-RunPowerShellScript" if windows else "AWS-RunShellScript",
+                               Parameters={"commands": commands})["Command"]["CommandId"]
+        for _ in range(9):                       # up to ~45 s; the timer runs every minute
+            time.sleep(5)
+            try:
+                st = ssm.get_command_invocation(CommandId=cid, InstanceId=inst)["Status"]
+            except ssm.exceptions.InvocationDoesNotExist:
+                continue                          # not registered yet
+            if st in ("Success", "Failed", "TimedOut", "Cancelled"):
+                return st == "Success", "ssm: %s" % st
+        return False, "ssm command %s still running" % cid
+    except Exception as e:                                     # noqa: BLE001
+        return False, "%s: %s" % (type(e).__name__, str(e)[:120])
+
+
+def linux_recovery_commands(acct, pw, sudo):
+    """The Linux recovery: new password, lockout drop-in gone, sshd reloaded."""
+    s = "sudo " if sudo else ""
+    return ["echo '%s:%s' | %schpasswd" % (acct, pw, s),
+            "%srm -f /etc/ssh/sshd_config.d/50-range-lockout.conf" % s,
+            "(%ssystemctl reload ssh || %ssystemctl reload sshd)" % (s, s)]
+
+
+def windows_recovery_commands(acct, pw):
+    """The Windows recovery: new password (account created if missing), RDP open again.
+
+    The lockout adds a *block* rule ("Lockout RDP"), and a block beats any allow in
+    Windows Firewall, so it has to be removed, not just the allow rule re-enabled.
+    """
+    return ["$ErrorActionPreference = 'Stop'",
+            "$p = ConvertTo-SecureString '%s' -AsPlainText -Force" % pw,
+            "if (Get-LocalUser -Name '%s' -ErrorAction SilentlyContinue) { Set-LocalUser -Name '%s' -Password $p }"
+            " else { New-LocalUser -Name '%s' -Password $p -FullName 'Recovered account' | Out-Null }" % (acct, acct, acct),
+            "Get-NetFirewallRule -DisplayName 'Lockout RDP' -ErrorAction SilentlyContinue | Remove-NetFirewallRule",
+            "Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue",
+            "'recovered %s'" % acct]
 
 
 def load_env(path):
@@ -150,48 +181,72 @@ def mark_applied(db, t, env, box, acct, pw):
             pass
 
 
+# The account name is placed inside a shell (Linux) or PowerShell (Windows) command, so
+# anything but a plain user name is refused. The help desk checks this too; this is the
+# second line, for tickets filed before that check existed or edited in the database.
+ACCOUNT_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,31}$")
+
+
 def apply_recovery(t, env, db):
     """Apply one due access-recovery ticket. True when it was applied."""
     box, acct = t["service"], t["acct_user"]
+    if not ACCOUNT_NAME.match(acct or ""):
+        note(db, t["id"], "[auto] %r is not a plain account name; recover it by hand." % acct)
+        return False
     pw = secrets.token_urlsafe(9) + "7a"
     if box in WINDOWS_BOXES:
         if env.get("ENABLE_WIN_LIFELINE", "0") != "1":
-            note(db, t["id"], "[auto] %s is a Windows box and the SSM lifeline "
-                              "is off (ENABLE_WIN_LIFELINE=0); recover it over "
-                              "RDP (manual procedure in the scenario ANSWERS.md)."
-                              % box)
+            note(db, t["id"], "[auto] %s is a Windows box and the Windows lifeline is off "
+                              "for this event; Gold recovers it by hand (scripts/gold-revive.sh)." % box)
             return False
-        applied, detail = ssm_recover_win(box, acct, pw)
-        if applied:
+        ok, detail = ssm_run(WINDOWS_IPS[box], windows_recovery_commands(acct, pw), windows=True)
+        if ok:
             mark_applied(db, t, env, box, acct, pw)
             return True
-        note(db, t["id"], "[auto] Windows SSM recovery failed (%s); left open "
-                          "for Gold - manual RDP procedure in the scenario "
-                          "ANSWERS.md." % detail)
+        note(db, t["id"], "[auto] Windows recovery over SSM failed (%s); left open for Gold "
+                          "(scripts/gold-revive.sh)." % detail)
         return False
     if box not in BOXES:
         note(db, t["id"], "[auto] unknown box %r; recover it by hand." % box)
         return False
     ip = BOXES[box]
+    # Linux: SSH through the bastion as `gold` first (fast, no AWS call). If Blue's
+    # changes broke that path (sshd down, gold removed, firewall), fall back to SSM,
+    # which does not depend on anything on the box but its agent.
     bastion, key = env.get("BASTION_HOST", ""), env.get("RECOVER_KEY", "")
-    if not bastion or not key or not os.path.exists(key):
-        note(db, t["id"], "[auto] recovery needs BASTION_HOST + a readable "
-                          "RECOVER_KEY on the scoring box; left open for Gold "
-                          "to run by hand.")
-        return False
-    remote = ('echo "%s:%s" | sudo chpasswd'
-              ' && sudo rm -f /etc/ssh/sshd_config.d/50-range-lockout.conf'
-              ' && (sudo systemctl reload ssh || sudo systemctl reload sshd)' % (acct, pw))
-    rc, out = ssh_box(bastion, key, ip, GOLD_USER, remote)
-    if rc == 0:
+    detail = "no SSH lifeline configured (BASTION_HOST / RECOVER_KEY)"
+    if bastion and key and os.path.exists(key):
+        rc, out = ssh_box(bastion, key, ip, GOLD_USER, " && ".join(linux_recovery_commands(acct, pw, sudo=True)))
+        if rc == 0:
+            mark_applied(db, t, env, box, acct, pw)
+            return True
+        detail = "SSH failed: %s" % out[:120]
+    ok, sdetail = ssm_run(ip, ["set -e"] + linux_recovery_commands(acct, pw, sudo=False), windows=False)
+    if ok:
         mark_applied(db, t, env, box, acct, pw)
         return True
-    note(db, t["id"], "[auto] recovery over SSH failed (%s); left open for Gold." % out)
+    note(db, t["id"], "[auto] recovery failed (%s; SSM: %s); left open for Gold "
+                      "(scripts/gold-revive.sh)." % (detail, sdetail))
     return False
+
+
+def run_one(env, tid):
+    """`recover.py --ticket N`: Gold pressed "Run the recovery now" on an open
+    ticket. Runs whatever the auto mode is, and without waiting for the delay."""
+    db = sqlite3.connect(env.get("HELPDESK_DB", "/var/lib/helpdesk/helpdesk.db"))
+    db.row_factory = sqlite3.Row
+    t = db.execute("SELECT * FROM tickets WHERE id=? AND category='access-recovery' AND status='open'",
+                   (tid,)).fetchone()
+    if t is None:
+        print("recover: ticket %s is not an open access-recovery ticket" % tid)
+        return 2
+    return 0 if apply_recovery(t, env, db) else 1
 
 
 def main():
     env = load_env(HELPDESK_ENV)
+    if len(sys.argv) == 3 and sys.argv[1] == "--ticket" and sys.argv[2].isdigit():
+        return run_one(env, int(sys.argv[2]))
     if env.get("HD_AUTO_RECOVERY", "1") == "0":
         print("recover: HD_AUTO_RECOVERY=0, Gold-manual mode; nothing applied")
         return 0

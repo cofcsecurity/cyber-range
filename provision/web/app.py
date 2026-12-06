@@ -3,6 +3,8 @@
 The public site (products, customer feedback, support, careers, contact) reads
 MySQL; the intranet reads the HR directory (MySQL) and company news (Mongo). Returns 503 when MySQL
 is unreachable. Optional modules in /opt/rangeweb/plugins/*.py are loaded at start.
+
+Flask basics (routes, templates, sessions): https://flask.palletsprojects.com/
 """
 import glob
 import hashlib
@@ -25,20 +27,28 @@ DOMAIN = os.environ.get("RANGE_DOMAIN", "range.internal")
 DB = dict(host=os.environ.get("DB_HOST", "db." + DOMAIN), user=os.environ.get("DB_USER", "range_user"),
           password=os.environ.get("DB_PASSWORD", ""), database=os.environ.get("DB_NAME", "appdb"),
           connect_timeout=3, cursorclass=pymysql.cursors.DictCursor, autocommit=True)
+# DictCursor returns rows as {"column": value}; autocommit makes every statement stand
+# alone (the site never needs a multi-statement transaction).
+# https://pymysql.readthedocs.io/en/latest/modules/cursors.html
 MONGO_URI = os.environ.get("MONGO_URI", "mongodb://mongo.%s:27017/" % DOMAIN)
 BRAND = "ACMEE Corporation"
 UPLOAD_DIR = os.path.join(BASE, "uploads")
 BROCHURES = os.path.join(BASE, "brochures")
 
-FEATURES = set()          # plugin names that are active (templates use them)
-HOOKS = {}                # plugins replace these to change behaviour
+# Extension points. Each page calls the function stored under its name in HOOKS, so a
+# plugin can change how one feature works without editing this file. The defaults are
+# set further down; FEATURES records which plugins loaded, for the templates.
+FEATURES = set()
+HOOKS = {}
 
 
 def db():
+    # a fresh connection per query: simple, and plenty for a small company site
     return pymysql.connect(**DB)
 
 
 def query(sql, args=None, one=False):
+    """Run a SELECT; `args` fill the %s placeholders. one=True returns the first row or None."""
     c = db()
     try:
         with c.cursor() as cur:
@@ -62,6 +72,7 @@ class SearchError(Exception):
     pass
 
 
+# ---- built-in behaviour for each extension point
 def default_search(q, cat):
     sql, args = "SELECT id, sku, name, price, blurb, category, icon FROM products WHERE 1=1", []
     if q:
@@ -115,8 +126,9 @@ HOOKS["admin_login"] = check_staff_login
 
 
 def news(limit=10):
+    """Latest company announcements from Mongo; an empty list if Mongo is down, so pages still load."""
     try:
-        from pymongo import MongoClient
+        from pymongo import MongoClient   # imported here so the rest of the site runs without it
         cl = MongoClient(MONGO_URI, serverSelectionTimeoutMS=2000)
         rows = list(cl.appdb.announcements.find({}, {"_id": 0}).sort("date", -1).limit(limit))
         cl.close()
@@ -126,6 +138,11 @@ def news(limit=10):
 
 
 def load_plugins():
+    """Import every plugins/*.py and call its register(ctx).
+
+    ctx hands a plugin what it may use (the app, the database helpers, HOOKS). Loading a
+    module from a file path: https://docs.python.org/3/library/importlib.html#importing-a-source-file-directly
+    """
     ctx = types.SimpleNamespace(app=app, query=query, execute=execute, hooks=HOOKS, features=FEATURES,
                                 base=BASE, upload_dir=UPLOAD_DIR, brochures=BROCHURES, SearchError=SearchError,
                                 hash_password=generate_password_hash)
@@ -137,16 +154,20 @@ def load_plugins():
         FEATURES.add(os.path.basename(path)[:-3])
 
 
+# Values every template can use without each route passing them:
+# https://flask.palletsprojects.com/en/latest/templating/#context-processors
 @app.context_processor
 def inject():
     return {"domain": DOMAIN, "brand": BRAND, "hooks": HOOKS, "stars": stars}
 
 
 def stars(n):
+    # Markup tells Jinja this HTML is final and must not be escaped; n is forced to 0..5 first
     n = max(0, min(5, int(n or 0)))
     return Markup('<span class="on">%s</span><span class="off">%s</span>' % ("\u2605" * n, "\u2605" * (5 - n)))
 
 
+# any database error shows the "temporarily unavailable" page with HTTP 503
 @app.errorhandler(pymysql.err.Error)
 def db_down(e):
     return render_template("unavailable.html", err=type(e).__name__), 503
@@ -289,6 +310,8 @@ def admin_user():
 
 
 def csrf_ok():
+    # every admin form carries a per-session token; compare_digest takes the same time
+    # whatever the input. https://owasp.org/www-community/attacks/csrf
     t = session.get("csrf")
     return bool(t) and hmac.compare_digest(t, request.form.get("csrf", ""))
 
@@ -378,5 +401,4 @@ def resources():
     return render_template("resources.html")
 
 
-
-load_plugins()
+load_plugins()   # last, so plugins see every route and default above

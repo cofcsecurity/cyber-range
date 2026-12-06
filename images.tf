@@ -1,3 +1,8 @@
+# Looks up the machine images (AMIs) each box starts from. The custom ones are owned
+# by this AWS account ("self") and were imported or baked outside this repo, so the
+# lookups here fail if the images are missing from the account. `most_recent`
+# picks the newest image with a matching name.
+# https://registry.terraform.io/providers/hashicorp/aws/3.76.0/docs/data-sources/ami
 data "aws_ami" "kali" {
   most_recent = true
   owners      = ["self"]

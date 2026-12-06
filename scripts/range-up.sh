@@ -38,14 +38,15 @@ export WEB_VULNS ENABLE_CALDERA ENABLE_BEACONS ENABLE_ATTACKS ENABLE_SO RANGE_SE
 export PLANTS_OFF="${PLANTS_OFF:-}" CALDERA_ADVERSARIES="${CALDERA_ADVERSARIES:-}"
 export ENABLE_DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}" ENABLE_LOCKOUT="${ENABLE_LOCKOUT:-0}" ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
 export ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}" ENABLE_LATERAL="${ENABLE_LATERAL:-0}" ENABLE_REHITS="${ENABLE_REHITS:-0}"
-export REHIT_MIN="${REHIT_MIN:-30}" RECOVERY_DELAY_MIN="${RECOVERY_DELAY_MIN:-10}" RECOVERY_COST="${RECOVERY_COST:-0}" RECOVERY_BUDGET="${RECOVERY_BUDGET:-0}" HD_AUTO_RECOVERY="${HD_AUTO_RECOVERY:-1}"
-export SPREAD="${SPREAD:-hop}" CLOCK_START="${CLOCK_START:-manual}" RUNSHEET="${RUNSHEET:-}" PRACTICE_MIN="${PRACTICE_MIN:-0}"
+export REHIT_MIN="${REHIT_MIN:-30}" RECOVERY_DELAY_MIN="${RECOVERY_DELAY_MIN:-10}" RECOVERY_COST="${RECOVERY_COST:-0}" RECOVERY_BUDGET="${RECOVERY_BUDGET:-0}" HD_AUTO_RECOVERY="${HD_AUTO_RECOVERY:-1}" HD_AUTO_APPLY="${HD_AUTO_APPLY:-1}" HD_AUTO_REPLY="${HD_AUTO_REPLY:-1}"
+export SCHEDULE_FIT="${SCHEDULE_FIT:-fit}" SPREAD="${SPREAD:-hop}" CLOCK_START="${CLOCK_START:-manual}" RUNSHEET="${RUNSHEET:-}" PRACTICE_MIN="${PRACTICE_MIN:-0}" TEMPO_PCT="${TEMPO_PCT:-100}"
 # The Windows user data embeds each selected scenario's windows/*.ps1 plants (see
 # windows-accounts.tf). scenario_name stays for one-tier builds; scenario_names
 # is the stacked list the join reads.
 export TF_VAR_scenario_name="$RANGE_SCENARIO"
 export TF_VAR_scenario_names="$RANGE_SCENARIOS"
-export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}"  # Security Onion clients (docs/security-onion.md)
+# Security Onion (docs/security-onion.md). SO_CLIENTS=manual leaves the clients for Blue to set up.
+export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}" SO_SYSLOG_PORT="${SO_SYSLOG_PORT:-514}" SO_CLIENTS="${SO_CLIENTS:-install}"
 ENABLE_VPN="${ENABLE_VPN:-1}"; export ENABLE_VPN
 AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"
 export AWS_PROFILE
@@ -114,6 +115,11 @@ if [ "$STATUS" -eq 0 ]; then
     echo "$VPN_LINE"
     echo "$CALDERA_LINE"
     echo "$HELP_LINE"
+    # Security Onion: say plainly whether the clients were set up or left for Blue
+    if [ "${ENABLE_SO:-0}" = 1 ]; then
+      if [ "${SO_CLIENTS:-install}" = manual ]; then echo "Security Onion:         ${SO_MANAGER_IP:-?} (clients NOT installed: Blue sets them up, docs/security-onion.md)"
+      else echo "Security Onion:         ${SO_MANAGER_IP:-?} (clients installed, mode ${SO_MODE:-syslog})"; fi
+    fi
     echo "============================================"
   )"
   echo "$SUMMARY" | tee -a "$LOG_FILE"

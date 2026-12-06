@@ -1,34 +1,143 @@
 # VPN for teammates
 
-The VPN is optional. If the range was built without it, there are no client
-configs; use `scripts/range-ssh.sh <box>` (SSH through the bastion, with `-L`
-port forwards) instead.
+The VPN is optional. Without it there are no client configs; use
+`scripts/range-ssh.sh <box>` (SSH through the bastion, with `-L` port forwards)
+instead.
 
-## Connect
+With it, every teammate gets one WireGuard config file and reaches the whole
+range (`10.0.0.0/16`) from their own laptop, as if they sat on the company LAN.
 
-1. Get your config file, `clientN.conf`, from whoever built the range (one per
-   person, 10 by default).
-2. In the WireGuard app (macOS, Windows, Linux, iOS): **Import tunnel(s) from
-   file**, pick the file, then **Activate**.
-3. The tunnel shows a handshake within a few seconds.
+- [For the organizer: making and handing out the configs](#for-the-organizer)
+- [Windows](#windows) · [macOS](#macos) · [Linux](#linux) · [iOS and iPadOS](#ios-and-ipados) · [Android](#android) · [ChromeOS](#chromeos)
+- [Once connected](#once-connected)
+- [Troubleshooting](#troubleshooting)
+
+## For the organizer
+
+1. Build with the VPN on (`VPN (WireGuard)` in the menu, or `scripts/range-up.sh --vpn`).
+   The build fetches the configs into `vpn-configs/client1.conf` …
+   `clientN.conf`. To fetch them again: `scripts/vpn-configs.sh`.
+2. Give **one file to each person**. Two people on the same file knock each
+   other off: the server only knows one address per key.
+3. Send them privately (a direct message, a USB stick). The file holds a
+   private key; anyone with it is on the range network.
+4. Every build makes new keys. After a rebuild, hand out the new files; the old
+   ones stop working.
+
+`NUM_CLIENTS` (default 10, in the environment or `scripts/range.env`) sets how
+many configs a build makes.
+
+What the configs do, so you can answer questions:
+
+| Setting | Value | Meaning |
+|---|---|---|
+| `AllowedIPs` | `10.0.0.0/16` | Only range traffic goes through the tunnel. Your normal internet stays as it is. |
+| `DNS` | `10.0.10.5` | The range DNS box. It answers `*.range.internal` and passes everything else on, so public sites still load. |
+| `Endpoint` | bastion public IP, UDP `51820` | Networks that block outbound UDP (some campus and hotel Wi-Fi) will not connect. Try a phone hotspot. |
+| `PersistentKeepalive` | `25` | Keeps the tunnel alive behind home routers. |
+
+## Windows
+
+1. Install WireGuard from <https://www.wireguard.com/install/> (Windows 10 and 11).
+   You need to be an administrator to install it.
+2. Open WireGuard, click **Import tunnel(s) from file**, and pick your
+   `clientN.conf`.
+3. Click **Activate**. The status turns to *Active* and *Latest handshake* shows
+   a time within a few seconds.
+4. To stop: **Deactivate**.
+
+If you do not have admin rights on the machine, ask someone who does, or use
+the SSH route (`scripts/range-ssh.sh`) instead.
+
+## macOS
+
+1. Install **WireGuard** from the Mac App Store (free, by WireGuard Development
+   Team). Homebrew users can instead run `brew install wireguard-tools` and use
+   the `wg-quick` steps under [Linux](#linux) with `sudo`.
+2. Open WireGuard from the menu bar icon, choose **Import Tunnel(s) from File…**,
+   pick your file and allow the VPN configuration when macOS asks.
+3. Click **Activate**, or pick the tunnel from the menu bar icon.
+
+## Linux
+
+Install the tools: `sudo apt install wireguard-tools` (Debian/Ubuntu),
+`sudo dnf install wireguard-tools` (Fedora), `sudo pacman -S wireguard-tools`
+(Arch). Then choose one:
+
+**wg-quick** (any distribution):
+
+```bash
+sudo install -m 600 clientN.conf /etc/wireguard/range.conf
+```
+
+```bash
+sudo wg-quick up range
+```
+
+`sudo wg-quick down range` disconnects. `sudo wg show` shows the handshake.
+`wg-quick` sets the DNS server with `resolvconf`; if it complains that
+`resolvconf` is missing, install `openresolv` (or `systemd-resolved`'s
+`resolvconf` link), or delete the `DNS =` line and use `dig @10.0.10.5`.
+
+**NetworkManager** (desktop Ubuntu, Fedora, Mint):
+
+```bash
+nmcli connection import type wireguard file clientN.conf
+```
+
+The connection is named after the file. It appears in the network menu, where
+you switch it on and off.
+
+## iOS and iPadOS
+
+1. Install **WireGuard** from the App Store.
+2. Get the file onto the device (AirDrop, Files, a mail attachment to yourself),
+   tap it and choose **Open in WireGuard**. Or in the app: **+** > **Create from
+   file or archive**.
+3. Allow the VPN configuration, then flip the switch next to the tunnel.
+
+A phone is fine for reading the web apps; you will want a laptop for the real
+work.
+
+## Android
+
+1. Install **WireGuard** from Google Play (by WireGuard Development Team).
+2. Copy the file to the phone, then in the app tap **+** > **Import from file
+   or archive** and pick it.
+3. Flip the switch next to the tunnel and accept Android's VPN prompt.
+
+## ChromeOS
+
+Install the **WireGuard** Android app from the Play Store and follow the
+Android steps. School-managed Chromebooks often block VPN apps; ask the admin or
+use the SSH route.
 
 ## Once connected
 
-The tunnel carries the range VPC (`10.0.0.0/16`) and nothing else. DNS is
-`10.0.10.5`, so names under `range.internal` work: `http://web.range.internal`,
-`http://mail.range.internal/roundcube/`, `nmap web.range.internal`.
+The tunnel carries the range network only. Try:
+
+```bash
+ping 10.0.10.5
+```
+
+```bash
+nslookup web.range.internal
+```
+
+Then in a browser: `http://web.range.internal`, `http://mail.range.internal/roundcube/`.
+SSH and RDP work directly: `ssh <user>@web.range.internal`, or an RDP client to
+the Windows boxes' addresses.
 
 Short names (`web`, `mail`) resolve only when you ask the range DNS directly,
-for example `dig @10.0.10.5 web`.
-
-## Number of configs
-
-`NUM_CLIENTS` (default 10, set in the environment or `scripts/range.env`)
-decides how many configs a build makes. Every build makes new keys, so fetch the
-configs again after a rebuild.
+for example `dig @10.0.10.5 web`. Use the full `*.range.internal` names
+elsewhere.
 
 ## Troubleshooting
 
-- No handshake: check the file arrived whole, and that the range is up.
-- Handshake but no traffic: `ping 10.0.10.5`, then
-  `dig @10.0.10.5 web.range.internal`.
+| What you see | Try |
+|---|---|
+| No handshake ever | Is the range up? Is your file from the latest build? Is UDP blocked on your network? Try a phone hotspot. |
+| Handshake, but nothing loads | `ping 10.0.10.5`. If that works, it is DNS: `nslookup web.range.internal 10.0.10.5`. |
+| Public sites stop loading while connected | Your OS sent all lookups to the range DNS and it is unreachable. Disconnect, check the range is up, reconnect. |
+| Someone else keeps getting disconnected | Two people share one file. Give each their own. |
+| Handshake works, some range addresses do not | Your local network may also use `10.0.x.x`, and its routes win. Connect from another network, or use the SSH route. |

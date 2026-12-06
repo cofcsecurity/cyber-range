@@ -1,3 +1,6 @@
+# The red subnet, 10.0.30.0/24: the Kali attacker box (10.0.30.10). Caldera, the red
+# automation server, is in caldera.tf on the same subnet (10.0.30.20). Outbound
+# traffic goes out through the bastion's NAT gateway.
 resource "aws_subnet" "red_subnet" {
   vpc_id            = aws_vpc.range.id
   cidr_block        = "10.0.30.0/24"

@@ -1,3 +1,6 @@
+# Inputs. Most are left at their defaults; scripts/range-up.sh sets the scenario
+# ones through TF_VAR_<name> environment variables from the saved selection
+# (see docs/selector.md). https://developer.hashicorp.com/terraform/language/values/variables
 variable "aws_region" {
   type    = string
   default = "us-east-1"

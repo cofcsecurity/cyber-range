@@ -1,9 +1,21 @@
-# key|default|label|allowed  (values that are not on/off; the selector shows and checks them)
-REHIT_MIN|30|Re-hit interval (min)|int:5-240
-RECOVERY_DELAY_MIN|10|Access-recovery ticket delay (min)|int:0-60
-RECOVERY_COST|0|Points per recovery ticket (0 = time only; NECCDC stand-in: 10)|int
-RECOVERY_BUDGET|0|Recovery tickets allowed per team (0 = unlimited)|int
-HD_AUTO_RECOVERY|1|Recovery tickets applied automatically (0 = Gold-manual)|0,1
-SPREAD|hop|How far red spreads per operation|hop,chain,hop-then-chain
-CLOCK_START|manual|When T0 is set|manual,build
-RUNSHEET||Runsheet of hit/inject times (a file in setups/<setup>/runsheets/)|file
+# key|default|label|allowed|help  (values that are not on/off; help is value=text;value=text, shown beside the choice)
+RED_MODE||Who runs red|auto,mixed,manual|auto=Caldera does all of red: footholds at build, then attacks on a timer. People can join in.;mixed=People play red. You pick which workloads Caldera still runs.;manual=People only. Caldera acts only when someone on red tells it to, or is left out.
+GOLD_MODE||Who runs gold|auto,mixed,manual|auto=The help desk answers every ticket type without a person.;mixed=People play gold. You pick which ticket types the desk still answers.;manual=People only. Every ticket waits for a person on Gold.
+RED_TIMED_HITS|1|Timed hits fire from the runsheet clock|0,1|1=Hits and triggers fire at their runsheet times, nobody needed.;0=Nothing fires on a timer. Red sets each one off with scripts/event-start.sh --fire <id>.
+REHIT_MIN|30|Re-hit interval (min)|int:5-240|
+RECOVERY_DELAY_MIN|10|Access-recovery ticket delay (min)|int:0-60|
+RECOVERY_COST|0|Points per recovery ticket (0 = time only; NECCDC stand-in: 10)|int|
+RECOVERY_BUDGET|0|Recovery tickets allowed per team (0 = unlimited)|int|
+HD_AUTO_RECOVERY|1|Access-recovery tickets fixed automatically|0,1|1=The desk fixes access tickets itself after the delay.;0=Tickets wait for a person on Gold to fix them by hand.
+SPREAD|hop|How far red spreads per operation|hop,chain,hop-then-chain|hop=Red moves one machine per attack, then stops.;chain=Red keeps going, machine to machine, for as long as it finds a way in.;hop-then-chain=One machine at a time at first. After the first 3 hours red is allowed to chain.
+CLOCK_START|manual|When T0 is set|manual,build|manual=You start the clock yourself (event-start.sh) when players sit down.;build=The clock starts the moment the build finishes.
+RUNSHEET||Runsheet of hit/inject times (a file in setups/<setup>/runsheets/)|file|
+DIFFICULTY|auto|Red tempo / difficulty (auto = from the scenarios, or 1 easy .. 5 hard)|auto,1,2,3,4,5|auto=Follow the scenarios you picked.;1=Attacks come about half as often as normal.;2=Attacks come about a quarter less often.;3=The normal pace.;4=Attacks come about a fifth sooner.;5=Attacks come about a third sooner.
+SO_CLIENTS|install|Who sets up the Security Onion clients|install,manual|install=The build sets up log forwarding on the six Linux boxes.;manual=The build leaves the boxes alone. Blue sets up forwarding themselves, as in a real event.
+SO_MANAGER_IP||Security Onion manager IP address|ip|
+SO_MODE|syslog|How the clients send their logs|syslog,agent|syslog=Plain syslog over TCP to the manager. Needs no installer.;agent=Elastic Agent enrolled in the grid. Richer host data, needs the installer address.
+SO_AGENT_URL||Elastic Agent installer address (agent mode)|url|
+SO_SYSLOG_PORT|514|Syslog port on the manager (syslog mode)|int:1-65535|
+HD_AUTO_APPLY|1|Scoring password updates applied automatically|0,1|1=A new scoring password from Blue goes into the scoring engine the moment they submit it.;0=Each one waits for a person on Gold to approve it.
+HD_AUTO_REPLY|1|Automatic replies to questions and service issues|0,1|1=Questions and service-issue tickets get a standard reply straight away.;0=They wait in the queue for a person on Gold.
+SCHEDULE_FIT|fit|Practice shorter than the scenarios|fit,cut|fit=Condensed: every timed event still happens, closer together, and red runs one level easier.;cut=Events after the end of the practice are dropped.

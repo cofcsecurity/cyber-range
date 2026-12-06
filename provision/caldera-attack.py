@@ -13,6 +13,11 @@
 Skips (exit 0) when no agent of the target group is alive or an operation is
 still running, so a slow operation is never stacked on top of itself.
 Config comes from the environment (see /etc/caldera-attack.env).
+
+Caldera concepts used here (adversary = a list of abilities, planner = the order they
+run in, source = starting facts, operation = one run against a group of agents):
+https://caldera.readthedocs.io/en/latest/Basic-Usage.html ; REST API v2:
+https://caldera.readthedocs.io/en/latest/The-REST-API.html
 """
 import calendar
 import json
@@ -29,10 +34,11 @@ PLANNER = os.environ.get("CALDERA_PLANNER", "atomic")
 SOURCE = os.environ.get("CALDERA_SOURCE", "basic")
 STATE = os.environ.get("CALDERA_ATTACK_STATE", "/var/lib/caldera-attack/state.json")
 ALIVE_SECONDS = 180  # an agent that beaconed within this window counts as alive
-BUSY = {"running", "paused", "run_one_link"}
+BUSY = {"running", "paused", "run_one_link"}   # operation states that mean "still going"
 
 
 def api(method, path, body=None):
+    """Call Caldera's REST API (the KEY header is its API key) and return the parsed JSON."""
     req = urllib.request.Request(URL + "/api/v2/" + path, method=method,
                                  data=None if body is None else json.dumps(body).encode(),
                                  headers={"KEY": KEY, "Content-Type": "application/json"})
@@ -41,6 +47,7 @@ def api(method, path, body=None):
 
 
 def by_name(items, name, idkey="id"):
+    """The id of the item whose name matches (case-insensitive), or None."""
     for i in items:
         if i.get("name", "").lower() == name.lower():
             return i[idkey]
@@ -48,6 +55,7 @@ def by_name(items, name, idkey="id"):
 
 
 def alive_agents():
+    """Agents in our group that checked in within ALIVE_SECONDS (last_seen is UTC)."""
     now = time.time()
     out = []
     for a in api("GET", "agents"):
@@ -74,6 +82,7 @@ def next_names():
 
 
 def launch(name):
+    """Start one operation for the named adversary. 0 = started, 1 = not found."""
     adv = by_name(api("GET", "adversaries"), name, "adversary_id")
     if not adv:
         print("attack: adversary %r not found; skipping" % name)
@@ -86,6 +95,8 @@ def launch(name):
         "name": "auto-%s-%s" % (name.lower().replace(" ", "-"), time.strftime("%m%d-%H%M")),
         "adversary": {"adversary_id": adv}, "planner": {"id": planner}, "source": {"id": source},
         "group": GROUP, "state": "running", "autonomous": 1, "auto_close": True,
+        # jitter "2/8": agents wait 2-8 s between links; auto_close ends the operation
+        # when the planner has nothing left to run
         "jitter": "2/8", "visibility": 51, "obfuscator": "plain-text"})
     print("attack: started %s (%s) id=%s" % (op.get("name"), name, op.get("id")))
     return 0

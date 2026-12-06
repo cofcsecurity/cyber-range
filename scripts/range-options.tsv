@@ -2,11 +2,11 @@
 ENABLE_VPN|1|VPN (WireGuard)|Per-teammate VPN configs. Off = SSH only through the bastion.|
 ENABLE_CALDERA|1|Caldera server|Red-team automation server on the red subnet.|
 ENABLE_BEACONS|1|Beacons (agents)|Caldera foothold agents on web, mail and mongo.|ENABLE_CALDERA
-ENABLE_ATTACKS|1|Scheduled attacks|Timer that launches the next adversary profile every 20 min.|ENABLE_BEACONS
-ENABLE_SO|0|Security Onion clients|Install SO agents/syslog on the blue boxes. Needs SO_MANAGER_IP in range.env.|
+ENABLE_ATTACKS|1|Scheduled attacks|Caldera starts the next attack on a timer. Off = Caldera only acts when someone on red tells it to.|ENABLE_BEACONS
+ENABLE_SO|0|Security Onion|A Security Onion grid comes with this event. Below you choose who sets up the log forwarding on the boxes.|
 ENABLE_DESTRUCTIVE|0|Destructive red|Hits run: red takes scored services down through doors Blue can close. Off = plants only, the guard refuses every manifest action.|
 ENABLE_LOCKOUT|0|Lockouts|Hits may change Blue's passwords, end sessions, deny SSH/RDP. The harshest hits; needs the recovery desk.|ENABLE_DESTRUCTIVE ENABLE_RECOVERY
-ENABLE_RECOVERY|0|Access-recovery desk|Help Desk access-recovery tickets. Switched on by lockouts; can run alone.|
-ENABLE_WIN_LIFELINE|0|Windows lifeline|SSM (or the organizer account) on the Windows boxes, for recovery when a Windows box is a lockout target.|
+ENABLE_RECOVERY|0|Access-recovery desk|Lets players file tickets to get back into a locked box. Lockouts need it.|
+ENABLE_WIN_LIFELINE|0|Windows lifeline|Lets the help desk recover Windows boxes too (over SSM). Off = Windows tickets are not offered; Gold can still recover them by hand.|ENABLE_RECOVERY
 ENABLE_LATERAL|0|Lateral movement|Caldera collect+move abilities and spawned agents: red spreads box to box through found credentials.|ENABLE_BEACONS
-ENABLE_REHITS|0|Re-hits|Hits repeat every REHIT_MIN minutes while their door stays open.|ENABLE_DESTRUCTIVE
+ENABLE_REHITS|0|Re-hits|Hits fire again on a timer for as long as their door stays open. The interval is under Settings.|ENABLE_DESTRUCTIVE

@@ -21,7 +21,7 @@ RANGE_SCENARIO="${RANGE_SCENARIOS%% *}"
 # plant toggles and red-behaviour switches reach each scenario's apply.sh through the environment
 export RANGE_SETUP RANGE_SCENARIO RANGE_SCENARIOS PLANTS_OFF
 export ENABLE_DESTRUCTIVE ENABLE_LOCKOUT ENABLE_RECOVERY ENABLE_WIN_LIFELINE ENABLE_LATERAL ENABLE_REHITS
-export REHIT_MIN RECOVERY_DELAY_MIN RECOVERY_COST RECOVERY_BUDGET HD_AUTO_RECOVERY SPREAD CLOCK_START RUNSHEET PRACTICE_MIN
+export REHIT_MIN RECOVERY_DELAY_MIN RECOVERY_COST RECOVERY_BUDGET HD_AUTO_RECOVERY SPREAD CLOCK_START RUNSHEET PRACTICE_MIN TEMPO_PCT
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }
@@ -92,6 +92,7 @@ for row in "${PLAN[@]}"; do
   [ "${ENABLE_CALDERA:-1}" = 0 ] && [ "$name" = caldera ] && continue
   { [ "${ENABLE_BEACONS:-1}" = 0 ] || [ "${ENABLE_CALDERA:-1}" = 0 ]; } && [[ "$name" == agents-* ]] && continue
   [ "${ENABLE_SO:-}" = 0 ] && [[ "$name" == so-* ]] && continue
+  [ "${SO_CLIENTS:-install}" = manual ] && [[ "$name" == so-* ]] && continue   # Blue sets the clients up themselves
   if [[ "$name" == so-* && -z "${SO_MANAGER_IP:-}$(grep -E '^SO_MANAGER_IP=.+' provision/range.env 2>/dev/null)" ]]; then continue; fi
   echo "[provision] $name ($ip)..."
   ok=0
@@ -120,8 +121,8 @@ for row in "${PLAN[@]}"; do
   NUM_CLIENTS="${NUM_CLIENTS:-10}"
   # settings go in on stdin, not the command line, so they stay out of the box's sudo log
   if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
-         "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
-         "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}"
+         "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
+         "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}" "SO_SYSLOG_PORT=${SO_SYSLOG_PORT:-514}"
        cat "provision/$script.sh"; } | boxin "$ip" "$user" "sudo bash -s" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi
   [ "${PIPESTATUS[0]}" -eq 0 ] || FAIL=1
   box "$ip" "$user" "sudo rm -rf /tmp/provision /tmp/range.env /tmp/scenario-caldera" 2>/dev/null

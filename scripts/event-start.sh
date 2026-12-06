@@ -10,7 +10,8 @@
 #   * installs a tiny read-only HTTP server for /opt/caldera/clock (idempotent);
 #   * re-bases the inject release times on T0 (seed-injects.sh --start);
 #   * starts Caldera on the same clock: the runsheet's `caldera` rows become
-#     one-shot operations at T0 + offset (systemd-run timers on the Caldera
+#     one-shot operations at T0 + offset (transient systemd timers, `systemd-run --on-active`:
+#     https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html, on the Caldera
 #     box); with no caldera rows the rotation timer is restarted at T0 with
 #     the grace period and an interval sized to the practice length.
 # It does NOT itself deliver any hit; the implants and Caldera abilities (the
@@ -29,10 +30,15 @@ SETUP="${RANGE_SETUP:-acme}"
 RANGE_SCENARIOS="${RANGE_SCENARIOS:-${RANGE_SCENARIO:-baseline}}"
 GRACE_MIN="${GRACE_MIN:-10}"
 # Practice length in minutes (written by range-select.sh). 0 = unlimited:
-# every runsheet row is armed and every inject seeded. When set, rows past
-# T+PRACTICE_MIN are pruned -- a short practice never reaches them -- and
-# injects released after it are not seeded (competition-mode plan 5A).
+# every runsheet row is armed at its own offset. When the runsheet runs longer
+# than the practice, SCHEDULE_FIT decides:
+#   fit (default)  condensed: every offset is scaled so the last row lands at
+#                  90% of the practice (a 5 h runsheet in 1 h fires ~5x sooner)
+#   cut            rows past T+PRACTICE_MIN are disarmed and dropped
+# Injects released after the practice are not seeded either way.
 PRACTICE_MIN="${PRACTICE_MIN:-0}"
+SCHEDULE_FIT="${SCHEDULE_FIT:-fit}"
+. "$REPO/scripts/range-timing.sh"
 NEVER=9999999999
 CALDERA_IP=10.0.30.20
 
@@ -77,16 +83,13 @@ adv_unselected() { # name -> 0 if some NOT-selected scenario owns this adversary
   return 1
 }
 # Rotation interval, same formula as provision/caldera.sh: the range.env value
-# is only the default; with a practice length every adversary runs about once.
+# is only the default; with a practice length every adversary runs about once;
+# both are scaled by TEMPO_PCT (difficulty: harder = shorter), minimum 5 min.
 rotation_interval() { # -> minutes
-  local base n span iv
+  local base n
   base="$(sed -n 's/^CALDERA_ATTACK_INTERVAL_MIN=//p' "$REPO/provision/range.env" | head -1)"; base="${base:-20}"
   n="$(echo "${CALDERA_ADVERSARIES:-Discovery}" | tr ',' '\n' | grep -c '[^[:space:]]')"
-  span=$(( PRACTICE_MIN - GRACE_MIN ))
-  if [ "$PRACTICE_MIN" -gt 0 ] && [ "$n" -gt 0 ] && [ "$span" -gt 0 ]; then
-    iv=$(( span / n )); [ "$iv" -lt 5 ] && iv=5; base="$iv"
-  fi
-  echo "$base"
+  range_interval "$PRACTICE_MIN" "$GRACE_MIN" "$n" "${TEMPO_PCT:-100}" "$base"
 }
 caldera_stop_ops() { cal "sudo systemctl stop 'range-op-*.timer' 2>/dev/null; true" || true; }
 caldera_schedule_op() { # name at_epoch tmin
@@ -137,11 +140,16 @@ fi
 if [ -n "$AT" ]; then T0="$(date -j -f '%Y-%m-%d %H:%M' "$AT" +%s 2>/dev/null || date -d "$AT" +%s 2>/dev/null)"; else T0="$(date +%s)"; fi
 [ -n "$T0" ] || { echo "could not parse --at time: $AT" >&2; exit 2; }
 
-RUNSHEET="${RUNSHEET:-}"
+# No runsheet chosen (a single-tier build): borrow the full-day one for its
+# trigger/hit rows only. Rows for scenarios not selected are skipped below, so
+# a lone tier still gets its timed hits. Its caldera rows are ignored: Caldera
+# keeps its rotation, which runs every selected adversary.
+RS_BORROWED=0
+[ -z "${RUNSHEET:-}" ] && { RUNSHEET=competition-day; RS_BORROWED=1; }
 RSFILE=""
 [ -n "$RUNSHEET" ] && RSFILE="$REPO/setups/$SETUP/runsheets/$RUNSHEET.tsv"
 if [ -z "$RSFILE" ] || [ ! -f "$RSFILE" ]; then
-  echo "no runsheet selected (RUNSHEET=$RUNSHEET); arming nothing. Set one in the preset or with --value RUNSHEET=<name>." >&2
+  echo "runsheet not found: $RSFILE; arming nothing. Pick one in the menu or with --value RUNSHEET=<name>." >&2
 fi
 
 echo "T0 = $(date -r "$T0" '+%F %T' 2>/dev/null || echo "$T0")   (grace ${GRACE_MIN} min; scenarios: $RANGE_SCENARIOS)"
@@ -171,34 +179,65 @@ is_selected_plant() { # ref -> 0 if it belongs to a selected, not-off scenario
 CAL_OPS=0; CAL_DONE=","
 if [ -n "$RSFILE" ] && [ -f "$RSFILE" ]; then
   armed=0; skipped=0; pruned=0
+  # condensed schedule: scale = FIT_NUM/FIT_DEN, applied to every offset. The
+  # span is the last row that will actually run for this selection.
+  span=0
+  while IFS='|' read -r tmin kind ref note; do
+    case "$tmin" in ''|'#'*) continue;; esac
+    tmin="$(echo "$tmin" | xargs)"; kind="$(echo "$kind" | xargs)"; ref="$(echo "$ref" | xargs)"
+    case "$tmin" in *[!0-9]*) continue;; esac
+    case "$kind" in
+      trigger|hit) is_selected_plant "$ref" || continue;;
+      caldera) [ "$RS_BORROWED" = 1 ] && continue; adv_unselected "$ref" && continue;;
+      *) continue;;
+    esac
+    [ "$tmin" -gt "$span" ] && span="$tmin"
+  done < "$RSFILE"
+  FIT_NUM=1; FIT_DEN=1
+  if [ "$SCHEDULE_FIT" = fit ] && [ "$PRACTICE_MIN" -gt 0 ] 2>/dev/null && [ $(( span * 10 )) -gt $(( PRACTICE_MIN * 9 )) ]; then
+    FIT_NUM=$(( PRACTICE_MIN * 9 )); FIT_DEN=$(( span * 10 ))
+    echo "condensed: runsheet runs to T+$span, practice is $PRACTICE_MIN min; every offset x $FIT_NUM/$FIT_DEN"
+  fi
   caldera_stop_ops   # a rerun replaces the earlier schedule
   while IFS='|' read -r tmin kind ref note; do
     case "$tmin" in ''|'#'*) continue;; esac
     tmin="$(echo "$tmin" | xargs)"; kind="$(echo "$kind" | xargs)"; ref="$(echo "$ref" | xargs)"
-    if [ "$PRACTICE_MIN" -gt 0 ] 2>/dev/null && [ "$tmin" -gt "$PRACTICE_MIN" ] 2>/dev/null; then
+    case "$tmin" in *[!0-9]*) echo "  skip row with odd offset: $tmin" >&2; continue;; esac
+    # scaled, but never before the grace period ends if the row was written after it
+    t=$(( tmin * FIT_NUM / FIT_DEN )); [ "$tmin" -ge "$GRACE_MIN" ] && [ "$t" -lt "$GRACE_MIN" ] && t="$GRACE_MIN"
+    case "$kind" in trigger|hit|caldera) ;; *) continue;; esac   # injects are timed by seed-injects.sh, notes by nobody
+    [ "$kind" = caldera ] && [ "$RS_BORROWED" = 1 ] && continue
+    # past the practice: only rows that would otherwise run are reported as pruned
+    if [ "$PRACTICE_MIN" -gt 0 ] 2>/dev/null && [ "$t" -gt "$PRACTICE_MIN" ] 2>/dev/null \
+       && { [ "$kind" = caldera ] || is_selected_plant "$ref"; }; then
       # past the practice length: a hit must read disarmed, or a clock file left by an
       # earlier, longer run would still fire it
       case "$kind" in trigger|hit) write_clock "$ref" "$NEVER";; esac
-      printf "  pruned  %-22s T+%-4s (%s kind, past the %s min practice length)\n" "$ref" "$tmin" "$kind" "$PRACTICE_MIN"
+      printf "  pruned  %-22s T+%-4s (%s kind, past the %s min practice length)\n" "$ref" "$t" "$kind" "$PRACTICE_MIN"
       pruned=$((pruned+1))
       continue
     fi
     case "$kind" in
       trigger|hit)
-        if is_selected_plant "$ref"; then
-          write_clock "$ref" "$(( T0 + tmin * 60 ))"; armed=$((armed+1))
-          printf "  armed   %-22s T+%-4s (%s)\n" "$ref" "$tmin" "$(date -r "$(( T0 + tmin*60 ))" '+%H:%M' 2>/dev/null || echo "")"
+        if [ "${RED_TIMED_HITS:-1}" = 0 ] && is_selected_plant "$ref"; then
+          # people play red: nothing fires by itself; they use --fire when they choose
+          write_clock "$ref" "$NEVER"; skipped=$((skipped+1))
+          printf "  held    %-22s T+%-4s (red fires it: event-start.sh --fire %s)\n" "$ref" "$t" "$ref"
+        elif is_selected_plant "$ref"; then
+          write_clock "$ref" "$(( T0 + t * 60 ))"; armed=$((armed+1))
+          printf "  armed   %-22s T+%-4s (%s)\n" "$ref" "$t" "$(date -r "$(( T0 + t*60 ))" '+%H:%M' 2>/dev/null || echo "")"
         else
           write_clock "$ref" "$NEVER"; skipped=$((skipped+1))
           printf "  disarmed %-21s (not a selected/enabled plant)\n" "$ref"
         fi;;
       caldera)
+        [ "$RS_BORROWED" = 1 ] && continue
         [ "${ENABLE_ATTACKS:-1}" = 1 ] && [ "${ENABLE_CALDERA:-1}" = 1 ] || continue
         if adv_unselected "$ref"; then
           printf "  skipped %-22s T+%-4s (caldera: belongs to a scenario not selected)\n" "$ref" "$tmin"
-        elif caldera_schedule_op "$ref" "$(( T0 + tmin * 60 ))" "$tmin"; then
+        elif caldera_schedule_op "$ref" "$(( T0 + t * 60 ))" "$tmin"; then
           CAL_OPS=$((CAL_OPS+1)); CAL_DONE="$CAL_DONE$ref,"
-          printf "  caldera %-22s T+%-4s (%s)\n" "$ref" "$tmin" "$(date -r "$(( T0 + tmin*60 ))" '+%H:%M' 2>/dev/null || echo "")"
+          printf "  caldera %-22s T+%-4s (%s)\n" "$ref" "$t" "$(date -r "$(( T0 + t*60 ))" '+%H:%M' 2>/dev/null || echo "")"
         fi;;
     esac
   done < "$RSFILE"
@@ -222,6 +261,6 @@ fi
 T0_ISO="$(date -u -r "$T0" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u -d "@$T0" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null)"
 if [ -x scoring/injects/seed-injects.sh ] && [ -n "$T0_ISO" ]; then
   echo "re-basing injects on T0 ($T0_ISO)"
-  INJECT_START="$T0_ISO" PRACTICE_MIN="${PRACTICE_MIN:-0}" scoring/injects/seed-injects.sh 2>&1 | sed 's/^/  /' || echo "  (inject re-base skipped; see scoring/injects/README.md)"
+  INJECT_START="$T0_ISO" PRACTICE_MIN="${PRACTICE_MIN:-0}" SCHEDULE_FIT="$SCHEDULE_FIT" scoring/injects/seed-injects.sh 2>&1 | sed 's/^/  /' || echo "  (inject re-base skipped; see scoring/injects/README.md)"
 fi
 echo "done. Caldera schedule: scripts/caldera-attack.sh status (runsheet operations show as range-op-* timers: systemctl list-timers on the Caldera box)."

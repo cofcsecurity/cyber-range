@@ -13,7 +13,7 @@ A range build is three choices:
 3. **Options**: on/off switches, listed in `scripts/range-options.tsv`.
 4. **Settings**: values that aren't on/off, in `scripts/range-settings.tsv`
    (re-hit interval, recovery delay/cost/budget, auto-recovery switch, how far red spreads, when T0 is set,
-   which runsheet).
+   which runsheet, red tempo/difficulty).
 
 | Option | Default | Needs |
 |---|---|---|
@@ -21,7 +21,7 @@ A range build is three choices:
 | Caldera server | on | |
 | Beacons (agents) | on | Caldera |
 | Scheduled attacks | on | Beacons |
-| Security Onion clients | off | `SO_MANAGER_IP` in `scripts/range.env` |
+| Security Onion | off | a manager address (filled in from `scripts/range.env` if set); see [security-onion.md](security-onion.md) |
 | Destructive red | off | |
 | Lockouts | off | Destructive, Access-recovery desk |
 | Access-recovery desk | off | |
@@ -58,6 +58,83 @@ Flags: `--scenarios "a b c"` (stack), `--set key=on|off` (an option),
 `--value KEY=V` (a setting), `--plants scen:-id,-id` (per-plant),
 `--preset NAME`. `--preset` loads first, then flags override.
 
+## The menus
+
+Both menus show what the build would do **before** you start it, so a bad
+combination (grace period longer than the practice, for instance) is flagged
+while you are still choosing, not after the menu closes.
+
+**Terminal** (`scripts/range-up.sh --pick`, or `scripts/range-select.sh`):
+
+| Key | Does |
+|---|---|
+| up/down, j/k | move between rows (options, grace, practice, settings) |
+| space / enter | toggle an option, or change a setting (left/right cycle a setting's values) |
+| `p` | start from a preset (replaces your choices) |
+| `c` | choose scenarios; space stacks several |
+| `x` | plants and hits, as a checklist |
+| `w` | web extras (the web bugs), as a checklist |
+| `?` | help |
+| `b` | build (asks once; Enter never builds) |
+| `q` | quit, nothing saved |
+
+The checks panel shows errors (build is blocked), warnings, and the number of
+hits that can fire when destructive red is on. Turning an option on or off
+reports what else moved ("also switched on: Caldera server"), and an option a
+scenario needs says so instead of silently switching back. Colour is never the
+only signal (each state has a glyph or a word); `NO_COLOR=1` and non-UTF-8
+terminals get plain output. Practice length accepts `60`, `1h`, `2h`, `day`.
+
+**Browser** (`--gui`, and `range-up.sh --select`; works on macOS, Linux, Windows
+and WSL): one formatted page on a local server, dark by default (a button
+switches to light). Preset cards, scenario cards (a one-line teaser, difficulty
+dots, length), segmented timing controls, and an Advanced section for settings,
+individual plants and web extras. A sticky summary shows the schedule and live
+checks (the same `diagnose` the terminal uses, via `range-select.sh --check`).
+A destructive build lists the hits and needs you to type `yes`. Needs Python
+3.6+ and no packages. The server listens on 127.0.0.1 only, behind a random
+token; closing the tab cancels and saves nothing. If no browser opens, paste the
+printed address into one (`RANGE_WEB_NOOPEN=1` skips the launch).
+
+**Who plays what** (both menus, after timing): each side has three modes
+(`RED_MODE`, `GOLD_MODE`). In **Mixed**, people play that side and you tick
+which workloads the automation still does.
+
+| Side | Mode | What the automation does |
+|---|---|---|
+| Red | Automated | Caldera server, footholds at build (`ENABLE_BEACONS`), attacks on a timer (`ENABLE_ATTACKS`), runsheet hits at their times (`RED_TIMED_HITS`). People can join in. |
+| Red | Mixed | the Caldera server, plus whichever of footholds, scheduled attacks and timed hits you tick |
+| Red | People only | nothing: no footholds, no timers. Red sets off each hit with `scripts/event-start.sh --fire <id>`. Keep a Caldera server for the team, or leave it out (`ENABLE_CALDERA=0`: red brings its own tools) |
+| Gold | Automated | every ticket type: access recovery (`HD_AUTO_RECOVERY`), scoring password updates (`HD_AUTO_APPLY`), standard replies (`HD_AUTO_REPLY`) |
+| Gold | Mixed | whichever of those three you tick; the rest wait in the queue |
+| Gold | People only | nothing; every ticket waits for a person on Gold |
+
+Under Gold, in any mode: **Access-recovery desk** (`ENABLE_RECOVERY`, lockouts
+need it) and **Windows lifeline** (`ENABLE_WIN_LIFELINE`, recovery of Windows
+boxes over SSM). With the lifeline off the portal tells players Windows boxes
+cannot be recovered through tickets; Gold can still do it by hand with
+`scripts/gold-revive.sh`, which works for Linux boxes too.
+
+Some scenarios only work with Caldera's footholds or timer (`NEEDS` in their
+`scenario.env`, e.g. tier-9). With one of them selected, People only is not
+offered for red, and the menu says which scenario is the reason. An older
+selection or preset without a mode gets one worked out from its switches.
+
+**How far red spreads** (`SPREAD`):
+
+| Value | Meaning |
+|---|---|
+| `hop` | one machine per attack, then stop |
+| `chain` | keep going, machine to machine, as long as a way in exists |
+| `hop-then-chain` | one machine at a time at first; after the first 3 hours red may chain |
+
+Every non-on/off setting carries a one-line explanation of each value
+(`scripts/range-settings.tsv`, 5th column); both menus show the one for the value
+you are on.
+
+**macOS dialogs** (`--dialogs`, macOS only): the older step-by-step dialogs, kept
+as a fallback. Every step has **Back**; the last screen is a review.
+
 ## Competition mode
 
 A stacked, destructive build is a **competition day**. Extra steps at handover
@@ -93,9 +170,6 @@ setups/<name>/scenarios/<scenario>/apply.sh       optional, runs after provision
 environment (`RANGE_SETUP`, `RANGE_SCENARIO`, `ENABLE_*`). It must follow the
 sandbox rules in [organizers/scenarios.md](organizers/scenarios.md).
 
-Options also include a **grace period** (`--grace N`, minutes after the build before
-scheduled attacks start; default 10).
-
 Status: the selection layer is in place and the `acme` setup uses the
 Terraform in the repo root. Building a second topology also needs its own
 Terraform directory and the scripts that read `terraform output` from the root
@@ -116,7 +190,24 @@ Everything is measured from **T0** (`event-start.sh`), not from the build:
 - The rotation interval defaults to the `range.env` value (20 min). With a
   practice length it is worked out instead, so each adversary runs about once
   after the grace period (never under 5 min, no upper limit).
-- Practice length: rows past it are pruned, and pruned hits are written
-  disarmed. `competition-day` and `hunt` set 435 min. A grace longer than the
-  practice length is refused; a stack's time limit is its longest scenario's.
+- **Difficulty** scales the interval. Each scenario carries `DIFFICULTY` 1 (easy)
+  to 5 (hard), from the organizer difficulty table; the selector turns the
+  average of the selection into a tempo (1 = 150% of the interval, 2 = 125%,
+  3 = 100%, 4 = 80%, 5 = 65%), shown as "Red tempo". `--value DIFFICULTY=4`
+  overrides it. Harder means attacks come more often.
+- **Practice length.** A stack's designed length is its longest scenario's
+  `TIME_LIMIT_MIN`. When the practice is shorter, `SCHEDULE_FIT` decides:
+  - `fit` (default, shown as **Condense**): the **condensed version**. Every
+    runsheet offset and inject time is scaled so the last one lands at 90% of
+    the practice (tier-7, written for 5 h 15 min, runs about 5.8x faster in an
+    hour), and red runs one difficulty level easier (unless `DIFFICULTY` is set)
+    so Blue can keep up with the closer events. The menus show a *Condensed* note.
+  - `cut` (**Cut short**): rows past the practice are dropped and written
+    disarmed.
+  `competition-day` and `hunt` set 435 min, so they are never condensed.
+- **Grace period.** *Suggested* (the default) follows the scenarios'
+  `GRACE_REC_MIN`, scaled down with a condensed schedule and capped at a
+  quarter of the practice, never under 5 min. A grace you type is kept, and
+  refused if it is not shorter than the practice. The GUI only offers values
+  under half the practice.
 - Windows plants (tier-8 ws1, tier-6 fs) read the same clock.

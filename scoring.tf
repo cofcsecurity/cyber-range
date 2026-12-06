@@ -77,7 +77,8 @@ resource "aws_instance" "scoring" {
   vpc_security_group_ids = [aws_security_group.scoring.id]
   key_name               = aws_key_pair.range_ssh_public_key.key_name
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  # range-gold: the SSM lifeline role plus the right to send recovery commands (iam.tf)
+  iam_instance_profile = aws_iam_instance_profile.range_gold.name
 
   # Heredoc body and closing EOF are flush-left so the shebang lands at column 0.
   user_data = <<-EOF
