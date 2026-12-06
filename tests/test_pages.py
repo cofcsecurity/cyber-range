@@ -3,10 +3,28 @@ import os
 import re
 import shutil
 import subprocess
+from html.parser import HTMLParser
 
 import pytest
 
 from conftest import REPO
+
+def scripts(html):
+    """The inline <script> bodies, found by the HTML parser (not a regex)."""
+    out = []
+
+    class P(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag == "script":
+                out.append("")
+
+        def handle_data(self, data):
+            if self.lasttag == "script" and out and self.cdata_elem:
+                out[-1] += data
+
+    P(convert_charrefs=False).feed(html)
+    return out
+
 
 PAGES = ["scoring/overview/static/index.html", "scripts/range-web.html"]
 
@@ -15,7 +33,7 @@ PAGES = ["scoring/overview/static/index.html", "scripts/range-web.html"]
 @pytest.mark.parametrize("page", PAGES)
 def test_scripts_parse(page, tmp_path):
     html = open(os.path.join(REPO, page)).read()
-    blocks = [b for b in re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html, re.S | re.I) if b.strip()]
+    blocks = [b for b in scripts(html) if b.strip()]
     assert blocks, "no inline script in %s" % page
     for i, b in enumerate(blocks):
         f = tmp_path / ("block%d.js" % i)

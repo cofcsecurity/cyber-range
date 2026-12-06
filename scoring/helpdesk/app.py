@@ -165,15 +165,22 @@ def login():
             session["hd_user"], session["hd_role"] = name, row["role"]
             session["hd_team"] = row["team"] or name     # a person's team is the shared login they belong to
             log(name, name, "login")
-            # only paths on this site: "//host" or "/\\host" would leave it (an open redirect)
-            nxt = request.args.get("next", "").replace("\\", "")
-            p = urlsplit(nxt)
-            return redirect(nxt if nxt.startswith("/") and not p.netloc and not p.scheme else url_for("tickets"))
+            return redirect(local_page(request.args.get("next", "")))
         else:
             log(name, name, "login", False)
             flash("Invalid username or password.", "err")
         return render_template("login.html"), 403
     return render_template("login.html")
+
+
+def local_page(nxt):
+    """Where to go after signing in: a page of this app named by ?next=, rebuilt from its route, so
+    the redirect never carries the visitor's text (no "//host" or "/\\host" open redirect)."""
+    try:
+        endpoint, values = app.url_map.bind("localhost").match(urlsplit(nxt.replace("\\", "/")).path, method="GET")
+        return url_for(endpoint, **values)
+    except Exception:  # noqa: BLE001  (no such page, or not a page at all)
+        return url_for("tickets")
 
 
 @app.route("/logout")
