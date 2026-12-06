@@ -24,6 +24,8 @@ TELEMETRY_SEC = int(os.environ.get("TELEMETRY_SEC", "60"))
 # page as a live look at the other side. 0 = live (testing only).
 DELAY_SEC = int(os.environ.get("SPECTATOR_DELAY_SEC", "300"))
 CYCLE_SEC = int(os.environ.get("CYCLE_SEC", "10"))
+# the calm profile (no motion, no tape, fewer updates) as the default for every visitor; each can still turn it off
+CALM_DEFAULT = os.environ.get("SPECTATOR_CALM", "0") == "1"
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 SCORING = os.environ.get("SCORING_URL", "https://localhost")
 # The traffic view (traffic.py, docs/spectator.md "Traffic"): off unless the build made a flow log group for it.
@@ -431,6 +433,7 @@ def main():
         del history[:max(0, len(history) - (DELAY_SEC // CYCLE_SEC + 12))]
         out = dict(shown) if shown else {"starting": True, "delay": DELAY_SEC, "wait": int(DELAY_SEC - (t0 - history[0]["ts"]))}
         out["delay"] = DELAY_SEC
+        if CALM_DEFAULT: out["calm_default"] = True
         # already older than the delay (its window ends TRAFFIC_LAG_SEC or more ago), so it is added as it is
         if shown and logs:
             # the page says why a list is empty: not read yet, or the last read failed

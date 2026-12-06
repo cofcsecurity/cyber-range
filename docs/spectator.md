@@ -40,7 +40,10 @@ scoring box).
   with the box they are on and where they came from. "Where from" is a range address: `VPN blue3`
   (10.200.0.4) for a VPN player, `via jump box` for an SSH player. A player's own home or
   venue address is never shown.
-- **Traffic**: animated lines between boxes that are talking to each other (red when one
+- **Traffic**: animated lines between boxes that are talking to each other. Red with long dashes when
+  it is Red's (Red's network is one end, or a player came through the jump box onto a box Red is on), blue
+  with short dashes for a Blue player's own connection, grey dots for boxes talking to each other and the
+  scoring checks.
   end is on Red's network).
 - **Box detail**: click a box (or open `/#web`) for its services, who is on it, its health
   (load, memory, uptime, network in and out, failed services), what it is talking to, and
@@ -55,6 +58,19 @@ scoring box).
   inside, who is on, the delay badge (`5:00 behind`, or `Live, for testing` with no delay),
   and a warning when box health is more than a few minutes old. If the page loses the
   server, the map greys out and says the picture is out of date.
+- **Motion and Calm**: two buttons at the top right. **Motion** stops every animation (the dashes, the
+  tape, the static, the pop of a new headline). It starts off when the device asks for reduced motion.
+  **Calm** is a quiet profile: no motion, no scrolling tape (the latest headline stays), softer colours on
+  the map, and updates every 30 seconds instead of every 4. The browser remembers both. Organizers can make
+  Calm the default for everyone with `SPECTATOR_CALM=1`; a visitor can still turn it off.
+
+  ![Calm](screenshots/overview-calm.png)
+- **Accessibility**: every text colour has a contrast of at least 4.5:1 in both themes (checked by
+  `tests/test_spectator_a11y.py`). No state is shown by colour alone: lines differ by dash, services by
+  tick or cross and strike-through, boxes by their tab text. Every box and every person on the board opens
+  from the keyboard (Enter or Space), and focus moves to what opened. A "Skip to the board" link comes
+  first. Screen readers hear only the headlines (a box or service down, Red inside, a pause), at most one
+  every 30 seconds; nothing else on the page is a live region.
 - **Light and dark**: it follows the device's setting; the button at the top right switches
   it and the browser remembers the choice. The header and ticker stay dark in both.
 
@@ -71,8 +87,8 @@ and roughly what it is. A box's detail lists its own traffic in place of "Talkin
 - **What a row says**: the service (`SSH`, `HTTP`, `CALDERA`, `PORT SCAN`), the two ends by box name, and
   what it looks like: *from Red*, *to Red*, *Scoring check*, *Caldera beacon*, *player session* (through
   the jump box or VPN), *inside Blue*. Then the port, packets and bytes, and whether the firewall
-  blocked it. The dot is red for Red's moves, blue inside Blue, gold for players coming in, grey for
-  the scoring engine.
+  blocked it. The dot follows the map's colours: red for Red's moves, blue for a Blue player's own session
+  (through the jump box or VPN onto a box where Blue is signed in), grey for everything else.
 - **How much**: two minutes of traffic at a time, read once a minute. One source knocking on 15 or more
   ports of one box is a single **PORT SCAN** row. The board shows six rows, at most four of them Red's.
   A box's detail shows eight. `state.json` keeps the top 40. Nothing moves or blinks, and nothing goes
