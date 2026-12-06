@@ -18,31 +18,44 @@ def names(nodes):
     return {n["id"]: (n.get("label", n["id"]), n.get("zone", "")) for n in nodes or []}
 
 
+WHY = {
+    "red_in": "Red is signed in on a Blue box and can work from inside it.",
+    "red_out": "Red no longer has a session there, though it may come back the same way.",
+    "box_down": "None of its scored services earn Blue points until it is back.",
+    "box_up": "Its scored services can earn Blue points again.",
+    "svc_down": "Blue misses the points for it every round until it answers again.",
+    "svc_up": "Blue earns points for it again.",
+    "paused": "Nothing is scored while the event is paused.",
+    "resumed": "Scoring has started again.",
+}
+
+
 def timeline(events, boxes, limit=40):
-    """What Red did and what it cost Blue, newest first: [{ts, kind, text}]."""
+    """What Red did and what it cost Blue, newest first: [{ts, kind, text, why}]. `why` is one plain sentence
+    on why it matters, for explain mode."""
     out, down_at, svc_down_at = [], {}, {}
     for e in events:
         box = e.get("box"); label, zone = boxes.get(box, (box or "", ""))
         act, kind = e.get("act"), e.get("kind")
-        t = None
+        t = w = None
         if act == "red_in":
-            t, k = "Red got a foothold on %s" % label, "red"
+            t, k, w = "Red got a foothold on %s" % label, "red", "red_in"
         elif kind == "left" and e.get("role") == "red" and zone == "blue":
-            t, k = "Red is no longer signed in on %s" % label, "up"
+            t, k, w = "Red is no longer signed in on %s" % label, "up", "red_out"
         elif act in ("paused", "resumed"):
-            t, k = e.get("text"), "info"
+            t, k, w = e.get("text"), "info", act
         elif kind == "down" and box and not e.get("svc"):
-            down_at[box] = e["ts"]; t, k = "%s went down" % label, "down"
+            down_at[box] = e["ts"]; t, k, w = "%s went down" % label, "down", "box_down"
         elif kind == "up" and box and not e.get("svc"):
             since = down_at.pop(box, None)
-            t, k = ("%s is back after %s" % (label, mins(e["ts"] - since))) if since else "%s is back up" % label, "up"
+            t, k, w = ("%s is back after %s" % (label, mins(e["ts"] - since))) if since else "%s is back up" % label, "up", "box_up"
         elif kind == "down" and e.get("svc"):
-            svc_down_at[(box, e["svc"])] = e["ts"]; t, k = "%s %s stopped answering" % (label, e["svc"]), "down"
+            svc_down_at[(box, e["svc"])] = e["ts"]; t, k, w = "%s %s stopped answering" % (label, e["svc"]), "down", "svc_down"
         elif kind == "up" and e.get("svc"):
             since = svc_down_at.pop((box, e["svc"]), None)
-            t, k = ("%s %s is back (down %s)" % (label, e["svc"], mins(e["ts"] - since))) if since else "%s %s is back" % (label, e["svc"]), "up"
+            t, k, w = ("%s %s is back (down %s)" % (label, e["svc"], mins(e["ts"] - since))) if since else "%s %s is back" % (label, e["svc"]), "up", "svc_up"
         if t:
-            out.append({"ts": e["ts"], "kind": k, "text": t})
+            out.append({"ts": e["ts"], "kind": k, "text": t, "why": WHY[w]})
     return out[::-1][:limit]
 
 
