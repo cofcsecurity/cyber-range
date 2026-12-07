@@ -1,6 +1,6 @@
 # Injects
 
-The injects portal is part of the forked ScoringEngine: White/Gold post a task
+The injects portal is part of upstream ScoringEngine: White/Gold post a task
 with a rubric, Blue uploads a deliverable, a grader scores it against the rubric.
 This folder seeds the portal with the range's injects and saves the whole board
 before the range is destroyed.
@@ -15,7 +15,7 @@ checks in `scoring/competition.yaml.tmpl` and `scoring/checks/`.
 | `templates.json` | read by the seeder | the inject catalog: scenario text, deliverable, rubric, release time |
 | `seed_injects.py` | inside the ScoringEngine web container | creates the templates and rubric items, assigns them to each Blue team; skips titles that already exist |
 | `seed-injects.sh` | your laptop, during the build (`scoring/deploy.sh`) | reaches the scoring box through the bastion and runs the seeder |
-| `export_injects.py` | inside the web container | writes the board (templates, rubric, submissions, scores, comments, file list) as JSON, Markdown and CSV |
+| `export_injects.py` | inside the web container | command-line wrapper around ScoringEngine's own `scoring_engine.export_injects`: writes the board (templates, rubric, submissions, scores, comments, file list) as JSON, Markdown and CSV |
 | `export-preserve.sh` | your laptop, before destroy (`scripts/range-down.sh`) | runs the export and copies it, with the uploaded files, to `$EXPORT_DEST/<timestamp>/` |
 
 Both scripts run inside the container with `docker exec` because the portal's
@@ -73,6 +73,10 @@ Connection overrides (default to `terraform output`): `BASTION_HOST`,
 The export folder holds `injects_board.json`, `injects_board.md`,
 `injects_board.csv` and `files/` (the submitted deliverables).
 
-The portal needs a ScoringEngine image with the inject models
-(`cofcsecurity/scoringengine`, `injects-portal` branch). On an older image the
-seeder and export print "models not available" and skip.
+The range runs upstream ScoringEngine 3.1.0 (`SCORINGENGINE_IMAGE_TAG` in
+`scoring/.env.example` and `scoring/docker-compose.yml`). The portal and its
+models are upstream; the export module, `scoring_engine/export_injects.py`, is
+in the web image from 3.1.0 on. Upstream's `bin/export_injects.py` is not in the
+image, so `export_injects.py` here is that command line, importing the module.
+On an image older than 3.1.0 the export prints that the module is missing and
+exits non-zero, and `export-preserve.sh` skips the export.
