@@ -40,15 +40,39 @@ PRACTICE = int(SEL.get("PRACTICE_MIN", "0") or 0)
 GRACE = int(SEL.get("GRACE_MIN", "0") or 0)
 ATTACKS = SEL.get("ENABLE_ATTACKS", "1") != "0"
 
+# Several Blue teams (docs/multi-team.md): one packet per team (--team K, or TEAM_ID). BLUE_TEAMS is "players:network,...";
+# with none, one full team of 8 on 10.0.10, the packet exactly as it was.
+TEAM = int(os.environ.get("TEAM_ID") or 1)
+_specs = [x.strip() for x in (SEL.get("BLUE_TEAMS") or os.environ.get("BLUE_TEAMS") or "").split(",") if x.strip()] or ["8:full"]
+MULTI = len(_specs) > 1
+_p, _, _n = (_specs[TEAM - 1] if TEAM <= len(_specs) else "8:full").partition(":")
+PEOPLE, NETWORK = int(_p or 8), (_n or "full")
+PREFIX = "10.0.10" if TEAM == 1 else "10.0.%d" % (9 + TEAM)
+PLAYER = "player" if TEAM == 1 else "player%d" % TEAM
+MISSING = {"full": set(), "standard": {"fs", "ws2"}, "mini": {"samba", "dc", "fs", "ws1", "ws2"}}[NETWORK]
+WIN_OFF = SEL.get("ENABLE_WINDOWS", "1") == "0"
+BOX_OCTET = {"dns": "5", "web": "10", "mysql": "20", "samba": "30", "mail": "40", "mongo": "80", "dc": "60", "fs": "50", "ws1": "15", "ws2": "25"}
+OCTET_BOX = {v: k for k, v in BOX_OCTET.items()}
+
+
+def has_box(box):
+    return box not in MISSING and not (WIN_OFF and box in ("dc", "fs", "ws1", "ws2"))
+
+
+def level():
+    n = sum(1 for b in BOX_OCTET if has_box(b)); load = (n / max(PEOPLE, 1)) / (10 / 8)
+    return n, load, ("Easy" if load < 0.8 else "Even" if load <= 1.25 else "Hard"), int(float(SEL.get("CALDERA_ATTACK_INTERVAL_MIN") or 20) / min(2, max(0.5, load)) + 0.5)
+
 
 def hm(m):
     return ("%d h %02d min" % (m // 60, m % 60)) if m >= 60 and m % 60 else ("%d h" % (m // 60) if m >= 60 else "%d min" % m)
 
 
 def player_password():
+    root = REPO if TEAM == 1 else os.path.join(REPO, ".teams", "team-%d" % TEAM)
     try:
-        for r in csv.DictReader(open(os.path.join(REPO, "setups", SETUP, "users.csv"))):
-            if r["box"] == "bastion" and r["user"] == "player":
+        for r in csv.DictReader(open(os.path.join(root, "setups", SETUP, "users.csv"))):
+            if r["box"] == "bastion" and r["user"] == PLAYER:
                 return r["password"]
     except OSError:
         pass
@@ -61,7 +85,7 @@ def blue_boxes():
         if not line.strip() or line.startswith("#"):
             continue
         f = [x.strip() for x in line.split("|")] + [""] * 8
-        if f[3] == "blue":
+        if f[3] == "blue" and has_box(f[0]):
             out.append(dict(id=f[0], label=f[1], ip=f[2], os=f[4], kind=f[5], ports=f[6]))
     return out
 
@@ -84,7 +108,7 @@ def services():
             m = re.match(r"^    (check_name|host|port|points): (\S+)", line)
             if m:
                 cur.setdefault(m.group(1), m.group(2))
-    return out
+    return [v for v in out if has_box(OCTET_BOX.get(v.get("host", "").rsplit(".", 1)[-1], ""))]
 
 
 def table(head, rows, cap=None):
@@ -92,6 +116,18 @@ def table(head, rows, cap=None):
         "".join("<th>%s</th>" % E(h) for h in head),
         "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % c for c in r) for r in rows))
     return t + ("<p class=cap>%s</p>" % E(cap) if cap else "")
+
+
+def teamnote():
+    """With several teams: which team you are, and how hard your network is (nothing with one team)."""
+    if not MULTI:
+        return ""
+    n, load, lvl, every = level()
+    return ("<p><b>You are Blue team %d.</b> Your team has %d players defending %d machines (the %s network). Your difficulty is <b>%s</b>: "
+            "%.2f machines per player, where a full network of 8 players is 1.00. Red attacks a smaller or lighter team less often "
+            "and a heavier one more often, so scheduled attacks on your network come about every %d minutes. "
+            "Your scoreboard team is %s, your Help Desk login is <code>blueteam%s</code>, and every other Blue team is on a separate network you cannot reach.</p>" % (
+                TEAM, PEOPLE, n, E(NETWORK), lvl, load, every, "Blue" if TEAM == 1 else "Blue%d" % TEAM, "" if TEAM == 1 else TEAM))
 
 
 def build():
@@ -161,30 +197,30 @@ Each report must contain:</p><ul>
 <li><b>Evidence Appendix</b>: screenshots that support the report.</li></ul></section>""" % (
         total, table(["Service", "How it is checked", "Points per round"], sr, "Table 2: Scored Services")))
     vpn = ("<p>You may also connect with <b>WireGuard</b>. Your organizer will send you your own config file in a direct message. Do not share it. "
-           "In WireGuard choose <i>Import tunnel from file</i>, select it and <i>Activate</i>. Check with <code>ping 10.0.10.5</code>. "
-           "You can then reach the boxes, the scoreboard and the Help Desk directly.</p>") if VPN else ""
+           "In WireGuard choose <i>Import tunnel from file</i>, select it and <i>Activate</i>. Check with <code>ping %s.5</code>. "
+           "You can then reach the boxes, the scoreboard and the Help Desk directly.</p>") % PREFIX if VPN else ""
     s.append("""<section id=s4><h2>4&nbsp;&nbsp;Initial Connection Information</h2>
 <p>The jump box is your way into the network. Log in with SSH, then map and reach the rest of the network from there. The organizers will tell you
 which team member uses the jump box.</p>
-<pre>ssh player@%s\nPassword: %s</pre>
+<pre>ssh %s@%s\nPassword: %s</pre>
 <p>The jump box has <code>nmap</code>. Plain ping misses most boxes, so scan with TCP probes:</p>
-<pre>nmap -sn -PS22,80,445,3389 10.0.10.0/24\nnmap -sV -T4 10.0.10.&lt;host&gt;</pre>
+<pre>nmap -sn -PS22,80,445,3389 %s.0/24\nnmap -sV -T4 %s.&lt;host&gt;</pre>
 <p><b>Windows (RDP).</b> Forward a port through the jump box, then point an RDP client at it:</p>
-<pre>ssh -L 50000:10.0.10.&lt;host&gt;:3389 player@%s\nRDP client: localhost:50000</pre>
+<pre>ssh -L 50000:%s.&lt;host&gt;:3389 %s@%s\nRDP client: localhost:50000</pre>
 <p><b>Accounts.</b> A list of every login the IT department knows about, with its password, is attached to the announcement (<code>player-credentials.txt</code>). It
 does not say which system each belongs to. Assume the attackers have the same list. The company brief and the staff roster are attached too.</p>%s</section>""" % (
-        E(JUMP), E(player_password()), E(JUMP), vpn))
+        E(PLAYER), E(JUMP), E(player_password()), PREFIX, PREFIX, PREFIX, E(PLAYER), E(JUMP), vpn))
     rows = [[E(b["label"]), E(b["os"].capitalize() if b["os"] != "linux" else "Linux"), E(", ".join(p.split(":")[1] for p in b["ports"].split(",") if ":" in p))] for b in bl]
     s.append("""<section id=s5><h2>5&nbsp;&nbsp;Competition Network Information</h2>
-<p>Here are the machines on your network, <b>10.0.10.0/24</b>. Your team is responsible for auditing every host on it. The boxes are named but not numbered:
+%s<p>Here are the machines on your network, <b>%s.0/24</b>. Your team is responsible for auditing every host on it. The boxes are named but not numbered:
 mapping the network is part of the job. The scoreboard shows each scored service.</p>%s
 <p><b>Off-limits.</b> The jump box and the supporting infrastructure below are not managed by Blue Team and must not be interfered with or blocked.</p>
 <p><b>Supporting infrastructure</b> occupies 10.0.20.0/24 and includes the scoring engine and the Help Desk.</p><ul>
 <li>Scoreboard, Service Status and Inject Portal: <code>https://%s</code> (accept the certificate warning)</li>
 <li>Help Desk, to talk to the Gold Team: <code>http://%s:8080</code>. Without the VPN, tunnel it first:
-<code>ssh -L 8080:%s:8080 player@%s</code> then open <code>http://localhost:8080</code>. Use it to send a new password for any account the scoreboard logs in with, or the service shows as down, and to ask for help when you are locked out of a box.</li>%s</ul></section>""" % (
-        table(["Hostname", "System", "Services"], rows, "Table 3: Machines on the Blue Network"),
-        E(SC_PUB), E(SC_PRIV), E(SC_PRIV), E(JUMP),
+<code>ssh -L 8080:%s:8080 %s@%s</code> then open <code>http://localhost:8080</code>. Use it to send a new password for any account the scoreboard logs in with, or the service shows as down, and to ask for help when you are locked out of a box.</li>%s</ul></section>""" % (
+        teamnote(), PREFIX, table(["Hostname", "System", "Services"], rows, "Table 3: Machines on the Blue Network"),
+        E(SC_PUB), E(SC_PRIV), E(SC_PRIV), E(PLAYER), E(JUMP),
         "<li>Spectator view: <code>%s</code> (read-only, runs behind the live range)</li>" % E(SPECT) if SPECT else ""))
     css = """@page{size:Letter;margin:1in}body{font:11pt/1.35 'Latin Modern Roman','Computer Modern',Georgia,'Times New Roman',serif;color:#000}
 h1{font-size:19pt;text-align:center;margin:0}h2{font-size:17pt;margin:0 0 .8em}h3{font-size:13pt;margin:1.3em 0 .5em}
@@ -208,7 +244,11 @@ def chrome():
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--out", default=os.path.join(REPO, "handout", "blue-team-packet.pdf"))
     ap.add_argument("--html", action="store_true", help="write HTML instead of a PDF")
-    a = ap.parse_args(); os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    ap.add_argument("--team", type=int, default=0, help="Blue team number (default: TEAM_ID, else 1)")
+    a = ap.parse_args()
+    if a.team:
+        sys.exit(subprocess.call([sys.executable, os.path.abspath(__file__)] + [x for x in sys.argv[1:] if x not in ("--team", str(a.team))], env=dict(os.environ, TEAM_ID=str(a.team))))
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     page = build()
     if a.html:
         open(a.out, "w").write(page); print(a.out); return 0

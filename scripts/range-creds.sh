@@ -6,9 +6,11 @@
 # separately (range-discord.sh). Output: player-credentials.txt (untracked).
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
-CSV="setups/${RANGE_SETUP:-acme}/users.csv"
+# TEAM_ID=k: Blue team k's list, from its own view of the repo (.teams/team-k, docs/multi-team.md); team 1 is the repo itself
+TROOT="."; [ "${TEAM_ID:-1}" != 1 ] && TROOT=".teams/team-$TEAM_ID"
+CSV="$TROOT/setups/${RANGE_SETUP:-acme}/users.csv"
 OUT="${1:-player-credentials.txt}"
-env_val() { grep -E "^$1=" provision/range.env | head -1 | cut -d= -f2-; }
+env_val() { grep -E "^$1=" "$TROOT/provision/range.env" | head -1 | cut -d= -f2-; }
 {
   awk -F, 'NR>1 && $1!="bastion" && $5 !~ /^unlisted/ {print $2" "$3}' "$CSV"
   echo "$(env_val RANGE_USER) $(env_val RANGE_DB_PASSWORD)"
