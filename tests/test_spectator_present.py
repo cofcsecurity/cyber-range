@@ -76,7 +76,7 @@ def test_projector_mode_from_the_url_and_the_board():
 def test_projector_board_is_the_story_and_nothing_to_open():
     p = fn(HTML, "projectorBoard")
     assert p.index("timelineSection(5)") < p.index("introSection()")    # the story first on a wall screen
-    for absent in ("presence()", "trafficSection", "TOOLS", "who"):
+    for absent in ("presence()", "trafficSection", "tools()", "who"):
         assert absent not in p
     assert "const n = !projector() && selected" in HTML                 # no box detail
     assert 'if (c && !projector()) pick(c.dataset.id)' in HTML
