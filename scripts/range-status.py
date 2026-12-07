@@ -142,7 +142,7 @@ def parse_log(path):
             e = TF_ERR.match(line)
             if e and ("Error: " + e.group(1)) not in info["errors"]:
                 info["errors"].append("Error: " + e.group(1))
-            if line.startswith("WARN:") or "unreachable, skipping" in line:
+            if line.startswith("WARN:") or "unreachable, skipping" in line or " and was stopped" in line or "finished with failures:" in line:
                 if line not in info["warns"]:
                     info["warns"].append(line)
             if set(line) <= set("│╷╵ |"):

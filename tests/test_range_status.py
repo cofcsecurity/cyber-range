@@ -78,3 +78,28 @@ def test_range_up_does_not_swallow_a_failed_apply():
 def test_the_s3_bucket_tags_are_known_at_plan_time():
     text = open(os.path.join(REPO, "s3.tf")).read()
     assert "local.range_id" in text and text.count("local.range_id") == 1   # only the bucket name
+
+
+def test_a_box_that_timed_out_shows_as_a_warning(tmp_path):
+    s, _ = _status(tmp_path, START + "#progress phase=provision t=1767268900\n[provision] mysql (10.0.10.20)...\n"
+                   "[provision] mysql: timed out after 20 min and was stopped\n"
+                   "[provision] finished with failures: mysql (timed out)\n")
+    assert any("mysql: timed out after 20 min" in w for w in s["warns"])
+    assert any("finished with failures: mysql (timed out)" in w for w in s["warns"])
+    assert s["warnings"] is True
+
+
+def test_one_dead_box_cannot_hang_the_build():
+    src = open(os.path.join(REPO, "scripts", "provision-range.sh")).read()
+    assert "ServerAliveInterval=15 -o ServerAliveCountMax=4" in src
+    assert src.count("$ALIVE") >= 2                      # the box connection and the bastion jump both
+    assert "PROVISION_BOX_TIMEOUT:-1200" in src and "PROVISION_CALDERA_TIMEOUT:-2100" in src
+    assert 'kill_tree "$p"' in src and "jobs -rp" not in src   # waits on the box jobs, not the watchdogs
+
+
+def test_the_mysql_box_has_room_and_swap_from_boot():
+    tf = open(os.path.join(REPO, "bluenet.tf")).read()
+    db = tf[tf.index('resource "aws_instance" "blue_CODB"'):]
+    db = db[:db.index("\n}\n")]
+    assert 'instance_type     = "t3.small"' in db
+    assert "fallocate -l 1G /swapfile" in db and "user_data" in db

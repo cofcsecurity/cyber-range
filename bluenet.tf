@@ -129,8 +129,10 @@ resource "aws_network_interface" "blue_CODB_nic" {
 }
 
 resource "aws_instance" "blue_CODB" {
-  ami               = data.aws_ami.centos-db.id
-  instance_type     = "t3.micro"
+  ami = data.aws_ami.centos-db.id
+  # 2 GB: with mysqld already running at boot, a 1 GB box ran out of memory before provisioning
+  # could add swap, stopped answering SSH (instance status "impaired") and hung the build (2026-12-06)
+  instance_type     = "t3.small"
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
@@ -145,6 +147,16 @@ resource "aws_instance" "blue_CODB" {
   }
 
   iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+
+  # swap from first boot (cloud-init runs this once), so the box has it before anyone logs in;
+  # provision/mysql.sh adds it too if it is missing
+  user_data = <<-EOF
+    #!/bin/bash
+    if ! swapon --show | grep -q .; then
+      fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+      grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    fi
+  EOF
 
   tags = {
     "Name" = "Blue CentOS DB"
