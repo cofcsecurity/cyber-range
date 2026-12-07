@@ -40,7 +40,7 @@ sed -i '/^# BEGIN WHITE TEAM coach view/,/^# END WHITE TEAM coach view/d' /etc/s
 cat >> /etc/ssh/sshd_config <<'CONF'
 
 # BEGIN WHITE TEAM coach view (docs/coach-view.md): staff logins run in a labeled tmux session
-Match User *,!root,!ubuntu,!admin,!ec2-user,!ssm-user,!player,!redplayer
+Match User *,!root,!ubuntu,!admin,!ec2-user,!ssm-user,!player,!redplayer,!wt-coach
     ForceCommand /opt/whiteteam/shell
 # END WHITE TEAM coach view
 CONF

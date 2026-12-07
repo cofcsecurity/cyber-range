@@ -72,3 +72,11 @@ Easy teams. The level shows in the selector summary, the cost estimate and the t
 `scripts/range-teams.py` builds `.teams/team-<k>/` (git-ignored): a copy of the repo tree with that team's `users.csv`,
 `range.env` and scenario files. Provisioning runs once per team from that view. `scripts/lib-teams.sh` is the shell
 helper (`team_prefix`, `team_boxes`, `team_pressure`, ...).
+
+## Jump box limits
+
+The jump box's own subnet may reach every Blue subnet, so the player logins are held to their own part of the range on the jump box itself
+(`provision/player-jail.sh`, per-user OUTPUT rules, re-applied at boot by `range-player-jail.service`). `player` and `player<k>` reach their
+own team's subnet, the scoring box on 80/443/8080 and DNS, nothing else; `redplayer` reaches Red and every Blue subnet. The logins are not in
+`sudo`, their homes are mode 750, and `nmap` is on the team's first box (`.5`), not on the jump box. Checked live: a team 1 login gets a
+refusal for team 2's boxes and the reverse.
