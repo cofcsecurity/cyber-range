@@ -70,7 +70,28 @@ python3 scoring/render-competition.py scoring/competition.yaml.tmpl "${RENDER_AR
 # the spectator overview's box list belongs to the setup (docs/spectator.md)
 OV_BOXES="$REPO_DIR/setups/${RANGE_SETUP:-acme}/overview-boxes.tsv"
 if [ -f "$OV_BOXES" ]; then
-  box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null' < "$OV_BOXES"
+  if [ "$(team_count)" -gt 1 ]; then
+    # several Blue teams: the non-Blue boxes once, then each team's own Blue boxes (ids <box>-t<k> after team 1, its prefix,
+    # only the boxes its network has) with the team in a 9th field, and /etc/overview/teams.json for the map and the score line
+    OVT="$(mktemp -d)"
+    { grep -Ev '^[[:space:]]*[a-z0-9_-]+\|[^|]*\|[^|]*\|blue\|' "$OV_BOXES"
+      for k in $(team_ids); do
+        s=""; [ "$k" != 1 ] && s="-t$k"
+        while IFS='|' read -r id label ip zone osn kind ports snap rest; do
+          [ "$zone" = blue ] || continue; team_has "$k" "$id" || continue
+          printf '%s|%s|%s|blue|%s|%s|%s|%s|%s\n' "$id$s" "$label" "${ip/10.0.10./$(team_prefix "$k").}" "$osn" "$kind" "$ports" "${snap:--}" "$k"
+        done < <(grep -E '^[[:space:]]*[a-z0-9_-]+\|[^|]*\|[^|]*\|blue\|' "$OV_BOXES")
+      done; } > "$OVT/boxes.tsv"
+    box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null' < "$OVT/boxes.tsv"
+    for k in $(team_ids); do
+      printf '{"team": "%s", "name": "%s", "people": %s, "network": "%s", "boxes": %s, "level": "%s", "pressure": %s, "cadence_min": %s}\n' \
+        "$k" "$([ "$k" = 1 ] && echo Blue || echo "Blue$k")" "$(team_people "$k")" "$(team_network "$k")" "$(team_boxes "$k")" "$(team_level "$k")" "$(team_pressure "$k")" "$(team_cadence "$k")"
+    done | python3 -c 'import sys, json; print(json.dumps([json.loads(l) for l in sys.stdin]))' > "$OVT/teams.json"
+    box 'sudo tee /etc/overview/teams.json >/dev/null' < "$OVT/teams.json"
+  else
+    box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null' < "$OV_BOXES"
+    box 'sudo rm -f /etc/overview/teams.json'
+  fi
 else
   log "no $OV_BOXES: the spectator overview shows only the jump box and the scoring box"
 fi

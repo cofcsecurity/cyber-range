@@ -49,14 +49,26 @@ DEFAULT_BOXES = """bastion|Jump box + VPN|-|edge|linux|gateway|22:ssh|-
 scoring|Scoring + help desk|10.0.20.10|white|linux|server|443:scoreboard,8080:help desk|-"""
 
 
+TEAM_OF = {}   # box id -> Blue team number, for boxes with a team (several Blue teams); empty with one team
+TEAMS_FILE = os.environ.get("OVERVIEW_TEAMS", "/etc/overview/teams.json")
+
+
+def load_teams():
+    """[{team, name, people, network, boxes, level}] written by scoring/deploy.sh; empty = one Blue team, as always."""
+    try: return json.load(open(TEAMS_FILE))
+    except (OSError, ValueError): return []
+
+
 def load_boxes():
     try: text = open(BOXES_FILE).read()
     except OSError: text = DEFAULT_BOXES
     boxes, snaps = [], {}
+    TEAM_OF.clear()
     for line in text.splitlines():
         if not line.strip() or line.lstrip().startswith("#"): continue
         f = [x.strip() for x in line.split("|")] + ["-"] * 8
         bid, label, ip, zone, osn, kind, ports, snap = f[:8]
+        team = f[8] if f[8] not in ("", "-") else ""   # optional 9th field: the Blue team the box belongs to (docs/multi-team.md)
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", bid): continue
         pl = []
         for pn in ports.split(","):
@@ -64,6 +76,7 @@ def load_boxes():
                 po, nm = pn.split(":", 1)
                 if po.strip().isdigit(): pl.append((int(po), nm.strip()[:16]))
         ip = None if ip in ("", "-") else ip
+        if team: TEAM_OF[bid] = team
         boxes.append((bid, label[:40], ip, zone if zone in ("edge", "white", "red", "blue") else "blue", osn, kind, pl))
         if snap not in ("", "-") and ip and snap.startswith("/"):
             port = next((po for po, nm in pl if po in (80, 8000, 8080)), 80)
@@ -268,14 +281,17 @@ def parse(text):
 
 
 # ---- compose ------------------------------------------------------------------------------
-VPN_NET = "10.200.0."
+VPN_NET = "10.200."
 
 
 def vpn_name(ip):
-    """Tunnel address -> the config's name (provision/vpn.sh pools: blue .2-62, red .65-126, gold .129-190)."""
+    """Tunnel address -> the config's name (provision/vpn.sh pools: team 1 blue .0.2-62, red .0.65-126, gold .0.129-190;
+    Blue team k >= 2 is 10.200.k.x, config t<k>blue<n>)."""
     if not ip.startswith(VPN_NET): return None
-    try: n = int(ip.rsplit(".", 1)[1])
+    try: _, _, third, last = (int(x) for x in ip.split("."))
     except ValueError: return None
+    if third >= 2: return "t%dblue%d" % (third, last - 1)
+    n = last
     return "blue%d" % (n - 1) if n < 64 else "red%d" % (n - 64) if n < 128 else "gold%d" % (n - 128)
 
 
@@ -308,7 +324,7 @@ def peers(wg):
     for line in wg:
         try:
             ips, hs, _, _ = line.split(","); tip = ips.split("/")[0]; last = int(tip.split(".")[-1])
-            role = "blue" if last < 64 else "red" if last < 128 else "gold"
+            third = int(tip.split(".")[2]); role = "blue" if third >= 2 or last < 64 else "red" if last < 128 else "gold"
             out[role][0] += 1
             on = bool(int(hs)) and now - int(hs) < 180
             if on:
@@ -316,6 +332,15 @@ def peers(wg):
                 out.setdefault("online", []).append({"name": vpn_name(tip), "ip": tip, "role": role})
         except ValueError:
             pass
+    return out
+
+
+def team_rows(teams, svc_rows):
+    """Per Blue team: its network and difficulty, and how many of its scored services pass right now (None with one team)."""
+    out = []
+    for tm in teams:
+        mine = [s for s in svc_rows if s.get("team") == tm.get("name")]
+        out.append(dict(tm, services=len(mine), passing=sum(1 for s in mine if s.get("passing"))))
     return out
 
 
@@ -392,7 +417,7 @@ def main():
                     pass
             nodes.append({"id": bid, "label": label, "ip": ip, "zone": zone, "os": osn, "kind": kind, "up": up, "svcs": svcs,
                           "load": t.get("load"), "mem": t.get("mem"), "uptime": t.get("up"), "failed": t.get("failed"),
-                          "rate": rate, "people": people, "conns": conns, "telemetry": bool(t)})
+                          "rate": rate, "people": people, "conns": conns, "telemetry": bool(t), **({"team": TEAM_OF[bid]} if bid in TEAM_OF else {})})
         edges = {}
         for n in nodes:
             for other, c in n["conns"].items():
@@ -441,7 +466,7 @@ def main():
         state = {"ts": int(t0), "title": TITLE, "round": rnd, "score": {"labels": bar.get("labels", []), "service": bar.get("service_scores", []),
                  "inject": bar.get("inject_scores", []), "total": bar.get("adjusted_scores", [])},
                  "services": svc_rows, "nodes": nodes, "edges": [{"a": a, "b": b, "n": n} for (a, b), n in edges.items()],
-                 "vpn": vpn, "events": events, "snaps": dict(snaps), "snap_why": dict(snap_why), "telemetry_age": int(t0 - last_tele)}
+                 "teams": team_rows(load_teams(), svc_rows), "vpn": vpn, "events": events, "snaps": dict(snaps), "snap_why": dict(snap_why), "telemetry_age": int(t0 - last_tele)}
         rules = spoilers.load()
         state = rules.scrub(state)
         new_ev = [e for e in state["events"] if e["ts"] > cache.get("fed", 0)]
