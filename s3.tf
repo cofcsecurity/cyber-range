@@ -4,9 +4,11 @@ resource "aws_s3_bucket" "range_plants" {
   bucket        = "range-plants-${local.range_id}"
   force_destroy = true
 
+  # Only values known at plan time: a tag built from the VPC id (unknown until apply) makes
+  # the 3.x provider fail with "inconsistent final plan" on tags_all, now and then. The
+  # bucket name already carries the range id.
   tags = {
-    Name  = "range-plants-bucket"
-    Range = local.range_id
+    Name = "range-plants-bucket"
   }
 }
 

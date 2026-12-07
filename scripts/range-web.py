@@ -379,8 +379,9 @@ def make_handler(b, token, port, outcome, done):
                         return self._send(400, {"error": "type yes to confirm a destructive build"})
                     outcome["code"] = 0
                     outcome["block"] = b.final_block(res["state"])
+                    progress = start_progress_page(b.repo)
                     threading.Timer(0.6, done).start()
-                    return self._send(200, {"ok": True})
+                    return self._send(200, {"ok": True, "progress": progress})
                 if path == "/api/save-preset":
                     name = b.save_preset(str(body.get("name", "")), body["state"], str(body.get("desc", ""))[:120])
                     return self._send(200, dict(saved=name, presets=b.presets()))
@@ -396,6 +397,36 @@ def make_handler(b, token, port, outcome, done):
             return self._send(404, {"error": "not found"})
 
     return H
+
+
+def start_progress_page(repo):
+    """Start the build-progress page (range-status.py --serve) in its own session, so it outlives this
+    server and the selector, and follows the build that range-up.sh starts next. Returns its address,
+    or "" when it could not start (the page then shows where the log is instead)."""
+    script = os.path.join(repo, "scripts", "range-status.py")
+    if not os.path.isfile(script):
+        return ""
+    import tempfile
+    d = tempfile.mkdtemp(prefix="range-progress-")
+    url_file = os.path.join(d, "url")
+    try:
+        subprocess.Popen([sys.executable, script, "--serve", "--after", str(int(time.time())), "--url-file", url_file],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, close_fds=True, cwd=repo)
+    except OSError:
+        return ""
+    for _ in range(40):
+        if os.path.exists(url_file):
+            try:
+                with open(url_file) as f:
+                    url = f.read().strip()
+                os.remove(url_file)
+                os.rmdir(d)
+                return url
+            except OSError:
+                return ""
+        time.sleep(0.1)
+    return ""
 
 
 def open_browser(url):
