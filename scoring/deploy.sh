@@ -116,6 +116,9 @@ fi
 # password changes to the scoring DB through `docker exec` into the web container.
 # boto3: recover.py sends SSM recovery commands with it
 sudo apt-get install -y -qq python3-flask gunicorn python3-boto3 >/dev/null 2>&1 || sudo apt-get install -y python3-flask gunicorn python3-boto3
+# the spectator overview's still pictures of service pages (scoring/overview/picture.py); without it the
+# page says there is no picture, nothing else breaks
+if [ "${ENABLE_SPECTATOR:-1}" = 1 ]; then sudo apt-get install -y -qq wkhtmltopdf xvfb >/dev/null 2>&1 || echo "[scoring] wkhtmltopdf not installed: spectators get no page pictures"; fi
 id helpdesk >/dev/null 2>&1 || sudo useradd -r -m -s /usr/sbin/nologin helpdesk
 # The helpdesk user may run exactly one root-owned wrapper, with no arguments: it
 # feeds the fixed apply.py (root-owned copy) into the scoring web container.
@@ -226,6 +229,20 @@ minutes late. It does not change anything on any box. Do not stop, attack or "cl
 If this box or its services go down, the spectators simply see that. Details: docs/spectator.md
 NOTE
   printf 'SPECTATOR_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
+  # The organizers' copy (docs/spectator-plan.md, stage 7): live, behind a password, on 127.0.0.1:8091 only, run as
+  # its own user. The collector writes the live files into a directory only that user's group can read; the public
+  # app's user (overview) cannot. The password is made for this page alone and only its hash stays on the box.
+  id overview-org >/dev/null 2>&1 || sudo useradd -r -M -d /nonexistent -s /usr/sbin/nologin overview-org
+  sudo usermod -a -G overview -c "Range overview, organizers' copy - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview-org
+  sudo install -d -o root -g overview-org -m 750 /var/lib/overview-org
+  if [ ! -s /etc/overview/organizers.hash ] || [ "$RESET_DB" = 1 ]; then
+    OP=$(openssl rand -hex 12)
+    printf '%s' "$OP" | python3 -c 'import sys; from werkzeug.security import generate_password_hash as g; print(g(sys.stdin.read()))' \
+      | sudo tee /etc/overview/organizers.hash >/dev/null
+    sed -i '/^overview-organizers/d' credentials.txt
+    printf 'overview-organizers(user organizers; scripts/range-ssh.sh scoring -L 8091:localhost:8091, then http://localhost:8091):%s\n' "$OP" >> credentials.txt
+  fi
+  sudo chgrp overview-org /etc/overview/organizers.hash && sudo chmod 640 /etc/overview/organizers.hash
   sudo tee /etc/systemd/system/overview-collector.service >/dev/null <<UNIT
 [Unit]
 Description=Range spectator overview collector (WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue: not malware, do not touch)
@@ -260,11 +277,32 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+  sudo tee /etc/systemd/system/overview-organizers.service >/dev/null <<UNIT
+[Unit]
+Description=Range overview, organizers' live copy on 127.0.0.1:8091 (WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target
+
+[Service]
+User=overview-org
+EnvironmentFile=/etc/overview.env
+Environment=OVERVIEW_ORGANIZERS=1
+WorkingDirectory=/opt/scoring/overview
+# one worker, so the wrong-password lockout is shared; loopback only, reached through an SSH tunnel
+ExecStart=/usr/bin/gunicorn -w 1 -b 127.0.0.1:8091 app:app
+Restart=always
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
   sudo systemctl daemon-reload
-  sudo systemctl enable overview-collector overview-web >/dev/null 2>&1
-  sudo systemctl restart overview-collector overview-web
+  sudo systemctl enable overview-collector overview-web overview-organizers >/dev/null 2>&1
+  sudo systemctl restart overview-collector overview-web overview-organizers
 else
-  sudo systemctl disable --now overview-collector overview-web >/dev/null 2>&1 || true
+  sudo systemctl disable --now overview-collector overview-web overview-organizers >/dev/null 2>&1 || true
 fi
 export COMPOSE_PROFILES=db
 DC="sudo -E docker compose -f docker-compose.yml --env-file .env"
