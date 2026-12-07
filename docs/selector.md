@@ -247,3 +247,5 @@ Everything is measured from **T0** (`event-start.sh`), not from the build:
   refused if it is not shorter than the practice. The GUI only offers values
   under half the practice.
 - Windows plants (tier-8 ws1, tier-7 fs) read the same clock.
+
+Delays and the coach view: see [coach-view.md](coach-view.md).

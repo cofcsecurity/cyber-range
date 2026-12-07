@@ -39,6 +39,12 @@ export PLANTS_OFF="${PLANTS_OFF:-}" CALDERA_ADVERSARIES="${CALDERA_ADVERSARIES:-
 # optional boxes: a box that is not built costs nothing (docs/options.md). The Caldera box also hosts the
 # trigger clock, so it stays whenever Caldera or any destructive hit is on.
 export ENABLE_SPECTATOR="${ENABLE_SPECTATOR:-1}"
+# delays (docs/coach-view.md): ENABLE_SPECTATOR_DELAY off = the public page is live; the length stays SPECTATOR_DELAY_SEC (default 300)
+export ENABLE_SPECTATOR_DELAY="${ENABLE_SPECTATOR_DELAY:-1}" ENABLE_COACH="${ENABLE_COACH:-0}" ENABLE_COACH_DELAY="${ENABLE_COACH_DELAY:-1}"
+SPECTATOR_DELAY_SEC="${SPECTATOR_DELAY_SEC:-300}"; COACH_DELAY_SEC="$SPECTATOR_DELAY_SEC"
+[ "$ENABLE_SPECTATOR_DELAY" = 0 ] && SPECTATOR_DELAY_SEC=0
+[ "$ENABLE_COACH_DELAY" = 0 ] && COACH_DELAY_SEC=0
+export SPECTATOR_DELAY_SEC COACH_DELAY_SEC
 export ENABLE_KALI="${ENABLE_KALI:-1}" ENABLE_SCORING="${ENABLE_SCORING:-1}" ENABLE_WINDOWS="${ENABLE_WINDOWS:-1}"
 export TF_VAR_enable_kali="$([ "$ENABLE_KALI" = 0 ] && echo false || echo true)"
 export TF_VAR_enable_scoring="$([ "$ENABLE_SCORING" = 0 ] && echo false || echo true)"

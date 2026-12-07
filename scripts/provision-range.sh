@@ -85,6 +85,10 @@ done
 for k in $(team_ids); do
   p="$(team_prefix "$k")"; s=""; [ "$k" != 1 ] && s=".t$k"
   PLAN+=("users-dns$s    $p.5   admin" "users-web$s    $p.10  ubuntu" "users-mysql$s  $p.20  ec2-user")
+  if [ "${ENABLE_COACH:-0}" = 1 ]; then   # WHITE TEAM coach view: staff logins in a labeled shared terminal (docs/coach-view.md)
+    PLAN+=("wt-dns$s $p.5 admin" "wt-web$s $p.10 ubuntu" "wt-mysql$s $p.20 ec2-user" "wt-mail$s $p.40 ubuntu" "wt-mongo$s $p.80 ubuntu")
+    team_has "$k" samba && PLAN+=("wt-samba$s $p.30 ec2-user")
+  fi
   team_has "$k" samba && PLAN+=("users-samba$s  $p.30  ec2-user")
   PLAN+=("users-mail$s   $p.40  ubuntu" "users-mongo$s  $p.80  ubuntu" "users-bastion$s $BASTION   ubuntu")
 done
@@ -127,7 +131,7 @@ prov_row() {
     done
   fi
   script="$base"; USERS_BOX=""; USERS_B64=""
-  case "$base" in agents-*) script=caldera-agent;; so-*) script=so-client;; users-*) script=users; USERS_BOX="${base#users-}"
+  case "$base" in agents-*) script=caldera-agent;; so-*) script=so-client;; wt-*) script=whiteteam-shell;; users-*) script=users; USERS_BOX="${base#users-}"
     USERS_B64="$(awk -F, -v b="$USERS_BOX" '$1==b' "$troot/setups/${RANGE_SETUP:-acme}/users.csv" | base64 | tr -d '\n')";; esac
   # a team's Linux boxes (not its DNS box) are told to use the team's own resolver: the VPC's DHCP option names team 1's
   if [ "$team" != 1 ] && [ "$base" != dns ] && [ "$base" != users-bastion ] && [[ "$base" != so-* ]]; then

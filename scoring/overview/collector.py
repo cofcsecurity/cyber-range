@@ -23,6 +23,10 @@ TELEMETRY_SEC = int(os.environ.get("TELEMETRY_SEC", "60"))
 # Spectators see the range this many seconds late (a delayed broadcast), so nobody on Red or Blue can use the
 # page as a live look at the other side. 0 = live (testing only).
 DELAY_SEC = int(os.environ.get("SPECTATOR_DELAY_SEC", "300"))
+# the coach view (docs/coach-view.md) has its own delay: COACH_DELAY_SEC (0 = live, read-only); ENABLE_COACH=1 writes coach.json
+COACH_ON = os.environ.get("ENABLE_COACH") == "1"
+COACH_DELAY_SEC = int(os.environ.get("COACH_DELAY_SEC", "300"))
+KEEP_DELAY = max(DELAY_SEC, COACH_DELAY_SEC if COACH_ON else 0)
 CYCLE_SEC = int(os.environ.get("CYCLE_SEC", "10"))
 # motion off (no animation, no tape, fewer updates) as the default for every visitor; each can still turn it on
 MOTION_DEFAULT = "off" if os.environ.get("SPECTATOR_MOTION", "1") == "0" else "on"
@@ -227,7 +231,7 @@ def snapshot(name, ip, port, path):
     why = picture.render(html, os.path.join(DATA, "snap-%s-%d.png" % (name, ts)))
     for f in os.listdir(DATA):   # keep the delay plus some slack; old HTML snapshots from earlier builds go too
         m = re.fullmatch(r"snap-[a-z0-9_-]+-(\d+)\.(png|html)", f)
-        if m and (m.group(2) == "html" or int(m.group(1)) < ts - DELAY_SEC - 600): os.remove(os.path.join(DATA, f))
+        if m and (m.group(2) == "html" or int(m.group(1)) < ts - KEEP_DELAY - 600): os.remove(os.path.join(DATA, f))
     return (None, why) if why else (ts, None)
 
 
@@ -479,7 +483,7 @@ def main():
         history.append(state)
         due = [h for h in history if h["ts"] <= t0 - DELAY_SEC]
         shown = due[-1] if due else None
-        del history[:max(0, len(history) - (DELAY_SEC // CYCLE_SEC + 12))]
+        del history[:max(0, len(history) - (KEEP_DELAY // CYCLE_SEC + 12))]
         out = dict(shown) if shown else {"starting": True, "delay": DELAY_SEC, "wait": int(DELAY_SEC - (t0 - history[0]["ts"]))}
         out["delay"] = DELAY_SEC
         out["motion_default"] = MOTION_DEFAULT
@@ -496,6 +500,11 @@ def main():
             if logs: live["traffic"] = dict(traffic, error=traffic_err) if traffic else {"rows": [], "boxes": {}, "waiting": not traffic_err, "error": traffic_err}
             try:
                 write_private("live.json", rules.scrub(live))
+                if COACH_ON:   # the coach view's picture: its own delay, scrubbed like the public one
+                    cdue = [h for h in history if h["ts"] <= t0 - COACH_DELAY_SEC]
+                    cshown = dict(cdue[-1]) if cdue else {"starting": True, "wait": int(COACH_DELAY_SEC - (t0 - history[0]["ts"]))}
+                    cshown.update(delay=COACH_DELAY_SEC, coach=True)
+                    write_private("coach.json", rules.scrub(cshown))
                 write_private("health.json", rules.scrub(health.report(
                     hl, t0, time.time() - t0, CYCLE_SEC, DELAY_SEC, shown["ts"] if shown else None, nodes,
                     set(SNAPS), snaps, snap_why, traffic if logs else None, DATA)))

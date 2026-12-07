@@ -14,6 +14,9 @@ text. How to use them: [selector.md](selector.md).
 | Windows boxes | `ENABLE_WINDOWS` | on |  | The domain controller, file server and two workstations: the most expensive part of the range. Off = not built. Scenarios with Windows plants turn it back on. |
 | Spectator overview | `ENABLE_SPECTATOR` | on | Scoring and help desk | A read-only network map for people watching: boxes, services, who is where, scores. Shown a few minutes late, closed to Red and Blue. Needs the scoring box. |
 | Spectator traffic view | `ENABLE_SPECTATOR_TRAFFIC` | off | Spectator overview | Adds who is talking to whom to the spectator overview: SSH from Red, scoring checks, Caldera beacons, port scans. Read from AWS flow logs (connection records only, never contents), so nothing runs on the boxes. Costs a little for the log storage. |
+| Delay the public page | `ENABLE_SPECTATOR_DELAY` | on |  | The public spectator page shows the range SPECTATOR_DELAY_SEC (300 s) late. Off = it is live: Red and Blue players can open it too, so a live map shows them what the other side is doing. |
+| Coach view | `ENABLE_COACH` | off | Spectator overview | A login-gated view per Blue team for coaches: that team's shell sessions, boxes and site pictures, and nothing of any other team. Players' logins on the Linux boxes run inside a labeled shared terminal session. Reached through an SSH tunnel; see docs/coach-view.md. |
+| Delay the coach views | `ENABLE_COACH_DELAY` | on |  | Coach views show the range SPECTATOR_DELAY_SEC late, from recordings. Off = read-only live views. |
 | Caldera server | `ENABLE_CALDERA` | on |  | Red-team automation server on the red subnet. |
 | Beacons (agents) | `ENABLE_BEACONS` | on | Caldera server | Caldera foothold agents on web, mail and mongo. |
 | Scheduled attacks | `ENABLE_ATTACKS` | on | Beacons (agents) | Caldera starts the next attack on a timer. Off = Caldera only acts when someone on red tells it to. |

@@ -29,6 +29,7 @@ BASTION_USER="${BASTION_USER:-ubuntu}"
 SCORING_USER="${SCORING_USER:-ubuntu}"
 ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}"; ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
 ENABLE_SPECTATOR="${ENABLE_SPECTATOR:-1}"; SPECTATOR_DELAY_SEC="${SPECTATOR_DELAY_SEC:-300}"
+ENABLE_COACH="${ENABLE_COACH:-0}"; COACH_DELAY_SEC="${COACH_DELAY_SEC:-$SPECTATOR_DELAY_SEC}"   # docs/coach-view.md
 # the traffic view's flow log group (spectator-traffic.tf); empty when ENABLE_SPECTATOR_TRAFFIC is off
 TRAFFIC_LOG_GROUP="$(terraform output -raw spectator_traffic_log_group 2>/dev/null || true)"
 case "$TRAFFIC_LOG_GROUP" in /cyber-range/*) ;; *) TRAFFIC_LOG_GROUP="";; esac
@@ -120,7 +121,7 @@ never_show() {
   true
 }
 never_show | box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/never-show.txt >/dev/null && sudo chmod 600 /etc/overview/never-show.txt'
-box "BLUE_TEAM_COUNT=$BLUE_TEAM_COUNT HD_TEAMS=$HD_TEAMS RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC SPECTATOR_MOTION=${SPECTATOR_MOTION:-1} TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+box "BLUE_TEAM_COUNT=$BLUE_TEAM_COUNT HD_TEAMS=$HD_TEAMS RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC ENABLE_COACH=$ENABLE_COACH COACH_DELAY_SEC=$COACH_DELAY_SEC SPECTATOR_MOTION=${SPECTATOR_MOTION:-1} TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
 if [ ! -f .env ]; then
@@ -288,7 +289,7 @@ It shows people watching the range which boxes are up, who is logged in and how 
 minutes late. It does not change anything on any box. Do not stop, attack or "clean up" it: it is not malware.
 If this box or its services go down, the spectators simply see that. Details: docs/spectator.md
 NOTE
-  printf 'SPECTATOR_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
+  printf 'SPECTATOR_DELAY_SEC=%s\nENABLE_COACH=%s\nCOACH_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${ENABLE_COACH:-0}" "${COACH_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
   # The organizers' copy (docs/spectator-plan.md, stage 7): live, behind a password, on 127.0.0.1:8091 only, run as
   # its own user. The collector writes the live files into a directory only that user's group can read; the public
   # app's user (overview) cannot. The password is made for this page alone and only its hash stays on the box.
@@ -358,6 +359,68 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+  # WHITE TEAM coach view (docs/coach-view.md): one login per Blue team, read-only, loopback 127.0.0.1:8092 only, own user.
+  # The capture service reads the Blue Linux boxes' shell logs over SSM. Passwords are made here, only hashes stay.
+  if [ "$ENABLE_COACH" = 1 ]; then
+    id overview-coach >/dev/null 2>&1 || sudo useradd -r -M -d /nonexistent -s /usr/sbin/nologin overview-coach
+    sudo usermod -a -G overview,overview-org -c "Range coach view - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview-coach
+    sudo install -d -o overview-coach -g overview-coach -m 750 /var/lib/overview-coach
+    if [ ! -s /etc/overview/coach.json ] || [ "$RESET_DB" = 1 ]; then
+      CJ="{}"; sed -i '/^overview-coach/d' credentials.txt
+      for k in $(seq 1 "$BLUE_TEAM_COUNT"); do
+        CU="coach"; [ "$k" -gt 1 ] && CU="coach$k"
+        CP=$(openssl rand -hex 12)
+        CJ=$(printf '%s' "$CP" | CJ="$CJ" CU="$CU" CK="$k" python3 -c 'import sys, os, json; from werkzeug.security import generate_password_hash as g; d = json.loads(os.environ["CJ"]); d[os.environ["CU"]] = {"team": os.environ["CK"], "hash": g(sys.stdin.read())}; print(json.dumps(d))')
+        printf 'overview-coach(team %s: user %s; scripts/range-ssh.sh scoring -L 8092:localhost:8092, then http://localhost:8092):%s\n' "$k" "$CU" "$CP" >> credentials.txt
+      done
+      printf '%s' "$CJ" | sudo tee /etc/overview/coach.json >/dev/null
+    fi
+    sudo chgrp overview-coach /etc/overview/coach.json && sudo chmod 640 /etc/overview/coach.json
+    sudo tee /etc/systemd/system/overview-coach.service >/dev/null <<UNIT
+[Unit]
+Description=Range coach view on 127.0.0.1:8092, one login per Blue team (WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target
+
+[Service]
+User=overview-coach
+EnvironmentFile=/etc/overview.env
+WorkingDirectory=/opt/scoring/overview
+ExecStart=/usr/bin/gunicorn -w 1 -b 127.0.0.1:8092 coach:app
+Restart=always
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    sudo tee /etc/systemd/system/overview-coach-capture.service >/dev/null <<UNIT
+[Unit]
+Description=Range coach view capture: reads the Blue boxes' shell logs over SSM (WHITE TEAM, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target
+
+[Service]
+User=overview-coach
+EnvironmentFile=/etc/overview.env
+ExecStart=/usr/bin/python3 /opt/scoring/overview/coach_capture.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/overview-coach
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    sudo systemctl daemon-reload
+    sudo systemctl enable overview-coach overview-coach-capture >/dev/null 2>&1
+    sudo systemctl restart overview-coach overview-coach-capture
+  else
+    sudo systemctl disable --now overview-coach overview-coach-capture >/dev/null 2>&1 || true
+  fi
   sudo systemctl daemon-reload
   sudo systemctl enable overview-collector overview-web overview-organizers >/dev/null 2>&1
   sudo systemctl restart overview-collector overview-web overview-organizers
