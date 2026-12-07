@@ -22,7 +22,15 @@ pre .u{color:var(--blue);font-weight:700}pre .t{color:var(--mute)}
 img{max-width:100%;display:block;margin:auto}.empty{color:var(--mute)}
 .tile.big{position:fixed;inset:0;z-index:20;border-radius:0;min-height:0;background:var(--bg)}
 .tile.big .body{font-size:15px}.tile.big pre{font-size:15px}
-</style></head><body>
+#banner.hot{background:#ff5d5d;color:#111}
+.ctl{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ctl select,.ctl button{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;min-height:32px;font:inherit;font-size:13px;padding:2px 8px}
+.ctl button{cursor:pointer;min-width:44px}.ctl button.rw{border-color:#ff5d5d;color:#ff9a9a}
+.ctl button:focus-visible,.ctl select:focus-visible{outline:3px solid var(--blue)}
+.term{flex:1;min-height:260px;background:#000;padding:4px}.tile.big .term{min-height:0}
+.chip.hot{background:#ff5d5d;color:#111}
+</style>
+<link rel="stylesheet" id="xcss" href="" disabled></head><body>
 <div id="banner" role="status"></div>
 <header><h1 id="title">Coach view</h1><p id="sub"></p></header>
 <main id="grid" aria-live="off"></main>
@@ -35,6 +43,7 @@ const hhmm=t=>new Date(t*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-
 async function j(u){const r=await fetch(location.origin+u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);return r.json()}
 function banner(){
   const b=$("#banner");
+  if(ME.interactive){b.className="hot";b.innerHTML="LIVE, INTERACTIVE: WHITE TEAM ACTIVITY <small>Anything you type in a taken-over terminal goes into the player's session. It is logged and the player sees a notice. Tiles without a live terminal are still "+(ME.live?"live":"delayed")+", read-only.</small>";return}
   if(ME.live){b.className="live";b.innerHTML="LIVE, read-only <small>You see this team now. Nothing here can be typed into.</small>"}
   else{b.className="";b.innerHTML="DELAYED "+Math.round(ME.delay/60*10)/10+" min, read-only <small>This is history, not the box right now. It cannot be used to steer the team in real time.</small>"}
 }
@@ -45,14 +54,14 @@ function tileFor(b){
     t.setAttribute("aria-label",b.label+", press Enter or F to expand");
     t.innerHTML='<h2><i class="dot"></i><span class="sp"></span><span class="chip"></span><button class="xp" type="button" aria-label="Expand '+esc(b.label)+'">Expand</button></h2><div class="body"></div>';
     t.querySelector("button").onclick=()=>toggle(t);
+    if(ME.interactive&&b.os==="linux")addControls(t,b);
     t.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key.toLowerCase()==="f")&&e.target===t){e.preventDefault();toggle(t)}});
     t.addEventListener("dblclick",()=>toggle(t));
     let sx=0;t.addEventListener("touchstart",e=>{sx=Date.now()},{passive:true});
     $("#grid").appendChild(t);
   }
   t.querySelector(".sp").textContent=b.label;
-  t.querySelector(".chip").textContent=ME.live?"LIVE":"DELAYED";
-  t.querySelector(".chip").className="chip"+(ME.live?" live":"");
+  if(!t._att){t.querySelector(".chip").textContent=ME.live?"LIVE":"DELAYED";t.querySelector(".chip").className="chip"+(ME.live?" live":"");}
   return t;
 }
 function toggle(t){
@@ -72,17 +81,66 @@ function close(){
   (opener||t).focus();
 }
 document.addEventListener("keydown",e=>{
-  if(e.key==="Escape"&&expanded){e.preventDefault();close()}
+  if(e.key==="Escape"&&expanded){if(expanded._att&&e.target.closest&&e.target.closest(".term"))return;e.preventDefault();close()}   /* Esc belongs to the terminal while you type in it */
   if(e.key==="Tab"&&expanded){const f=[...expanded.querySelectorAll("button,[tabindex]")];if(f.length===1){e.preventDefault();f[0].focus()}}
 });
 document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement&&expanded)close()});
 function setBody(t,html){const b=t.querySelector(".body");const atEnd=b.scrollHeight-b.scrollTop-b.clientHeight<30;b.innerHTML=html;if(atEnd)b.scrollTop=b.scrollHeight}
+
+let xready=null;
+function loadX(){
+  if(xready)return xready;
+  xready=new Promise((ok,bad)=>{
+    const c=$("#xcss");c.href="/vendor/xterm.css";c.disabled=false;
+    const a=document.createElement("script");a.src="/vendor/xterm.js";a.onload=()=>{const f=document.createElement("script");f.src="/vendor/addon-fit.js";f.onload=ok;f.onerror=bad;document.head.appendChild(f)};a.onerror=bad;document.head.appendChild(a);
+  });return xready;
+}
+function addControls(t,b){
+  const c=document.createElement("div");c.className="ctl";
+  c.innerHTML='<select aria-label="Player session on '+esc(b.label)+'"><option value="">(looking for open sessions)</option></select><button type="button" class="ref" aria-label="Look for open sessions">Refresh</button><button type="button" class="ro">Watch live</button><button type="button" class="rw">Take over</button><button type="button" class="bye" hidden>Leave</button>';
+  t.insertBefore(c,t.querySelector(".body"));
+  const sel=c.querySelector("select");
+  const look=async()=>{try{const d=await j("/api/sessions/"+b.id);sel.innerHTML=d.users.length?d.users.map(u=>'<option>'+esc(u)+'</option>').join(""):'<option value="">(no open sessions)</option>'}catch(e){sel.innerHTML='<option value="">(cannot look: '+esc(e.message)+')</option>'}};
+  c.querySelector(".ref").onclick=look;look();
+  c.querySelector(".ro").onclick=()=>attach(t,b,sel.value,"ro");
+  c.querySelector(".rw").onclick=()=>{if(sel.value&&confirm("Take over "+sel.value+"'s terminal on "+b.label+"? What you type goes into their session, is logged, and they will see a notice."))attach(t,b,sel.value,"rw")};
+  c.querySelector(".bye").onclick=()=>detach(t);
+}
+async function attach(t,b,user,mode){
+  if(!user)return;detach(t);
+  await loadX();
+  const body=t.querySelector(".body");body.hidden=true;
+  const host=document.createElement("div");host.className="term";t.appendChild(host);
+  const term=new Terminal({cursorBlink:mode==="rw",fontSize:13,theme:{background:"#000"},disableStdin:mode!=="rw"});
+  const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);fit.fit();
+  const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/attach/"+b.id+"/"+encodeURIComponent(user)+"/"+mode);
+  const send=o=>ws.readyState===1&&ws.send(JSON.stringify(o));
+  ws.onopen=()=>send({t:"resize",cols:term.cols,rows:term.rows});
+  ws.onmessage=e=>term.write(e.data);
+  ws.onclose=()=>{term.write("\r\n[connection closed]\r\n")};
+  if(mode==="rw")term.onData(d=>send({t:"in",d}));
+  const ro=new ResizeObserver(()=>{try{fit.fit();send({t:"resize",cols:term.cols,rows:term.rows})}catch(e){}});ro.observe(host);
+  t._att={ws,term,host,ro,body};
+  const ch=t.querySelector(".chip");ch.textContent=(mode==="rw"?"LIVE, TYPING":"LIVE, WATCHING");ch.className="chip hot";
+  const c=t.querySelector(".ctl");c.querySelector(".bye").hidden=false;c.querySelector(".bye").focus();
+  if(mode==="rw")term.focus();
+}
+function detach(t){
+  const a=t._att;if(!a)return;t._att=null;
+  try{a.ws.close()}catch(e){}a.ro.disconnect();a.term.dispose();a.host.remove();a.body.hidden=false;
+  const c=t.querySelector(".ctl");c.querySelector(".bye").hidden=true;
+}
 async function refresh(){
   try{
     ME=ME||await j("/api/me");banner();
     $("#title").textContent="Blue team "+ME.team+(STATE&&STATE.teams&&STATE.teams[0]?" ("+STATE.teams[0].name+")":"");
     STATE=await j("/api/state");
     $("#sub").textContent=STATE.starting?"Waiting for the first picture ("+(STATE.wait||"?")+" s).":"Picture from "+hhmm(STATE.ts)+(ME.live?"":" (delayed)");
+    if(ME.interactive&&ME.sites&&Object.keys(ME.sites).length&&!$("#sites")){
+      const d=document.createElement("p");d.id="sites";d.style.cssText="margin:6px 0 0;color:var(--mute)";
+      d.innerHTML="Sites (live, through the coach login; open the tunnel with <code>-L</code> for each port): "+Object.entries(ME.sites).map(([b,p])=>'<a style="color:var(--blue)" href="http://localhost:'+p+'/" target="_blank" rel="noopener">'+esc(b)+" (:"+p+")</a>").join(", ");
+      $("header").appendChild(d);
+    }
     const byId={};(STATE.nodes||[]).forEach(n=>byId[n.id]=n);
     for(const b of ME.boxes){
       const t=tileFor(b),n=byId[b.id];

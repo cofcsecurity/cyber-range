@@ -45,3 +45,52 @@ Match User *,!root,!ubuntu,!admin,!ec2-user,!ssm-user,!player,!redplayer
 # END WHITE TEAM coach view
 CONF
 if sshd -t 2>/dev/null; then systemctl reload ssh 2>/dev/null || systemctl reload sshd; echo "whiteteam-shell: logins wrapped"; else sed -i '/^# BEGIN WHITE TEAM coach view/,/^# END WHITE TEAM coach view/d' /etc/ssh/sshd_config; echo "whiteteam-shell: sshd test failed, left plain"; fi
+
+# ---- interactive coaching (ENABLE_COACH_INTERACTIVE, docs/coach-view.md): a key-only white team login that can attach to a
+# player's shared terminal, read-only or read-write, through one root helper that checks its arguments and tells the player.
+if [ "${ENABLE_COACH_INTERACTIVE:-0}" = 1 ]; then
+  id wt-coach >/dev/null 2>&1 || useradd -m -s /bin/bash -c "WHITE TEAM coach login - OUT OF SCOPE for Red and Blue, do not touch" wt-coach
+  passwd -l wt-coach >/dev/null 2>&1 || true
+  install -d -m 700 -o wt-coach -g wt-coach /home/wt-coach/.ssh
+  cat > /opt/whiteteam/coach-helper <<'HELPER'
+#!/bin/bash
+# WHITE TEAM: run by the wt-coach login through sudo. list | attach <user> <ro|rw>
+# Attaches a coach to the shared tmux session of one ordinary account, and tells that account's terminal.
+set -u
+cmd="${1:-}"; u="${2:-}"; mode="${3:-ro}"
+tm() { runuser -u "$u" -- tmux -L whiteteam "$@"; }
+case "$cmd" in
+  list)
+    for s in /tmp/tmux-*/whiteteam; do
+      [ -S "$s" ] || continue
+      n=$(getent passwd "${s#/tmp/tmux-}" 2>/dev/null | cut -d: -f1); n=$(stat -c %U "$s")
+      [ "$n" = root ] && continue
+      runuser -u "$n" -- tmux -L whiteteam has-session -t "wt-$n" 2>/dev/null && echo "$n"
+    done; exit 0;;
+  attach)
+    [[ "$u" =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] && [ "$u" != root ] && [ "$u" != wt-coach ] || { echo "no such session"; exit 1; }
+    [ "$mode" = rw ] || mode=ro
+    tm has-session -t "wt-$u" 2>/dev/null || { echo "$u has no shared terminal session open"; exit 1; }
+    logger -t whiteteam "coach attached to $u ($mode) from ${SSH_CLIENT%% *}"
+    if [ "$mode" = rw ]; then tm display-message -d 8000 -t "wt-$u" "[WHITE TEAM] a coach is in this terminal and can type (live)"
+    else tm display-message -d 8000 -t "wt-$u" "[WHITE TEAM] a coach is watching this terminal (live, read-only)"; fi
+    if [ "$mode" = rw ]; then tm attach-session -t "wt-$u"; else tm attach-session -r -t "wt-$u"; fi
+    tm display-message -d 5000 -t "wt-$u" "[WHITE TEAM] the coach left" 2>/dev/null
+    logger -t whiteteam "coach left $u"; exit 0;;
+esac
+echo "usage: list | attach <user> <ro|rw>"; exit 2
+HELPER
+  chmod 755 /opt/whiteteam/coach-helper
+  cat > /opt/whiteteam/coach-attach <<'ATTACH'
+#!/bin/bash
+# WHITE TEAM: the only thing the wt-coach key can run (forced command). "list" or "<user> <ro|rw>".
+set -u
+read -r a b <<<"${SSH_ORIGINAL_COMMAND:-}"
+if [ "$a" = list ]; then exec sudo -n /opt/whiteteam/coach-helper list; fi
+exec sudo -n /opt/whiteteam/coach-helper attach "$a" "${b:-ro}"
+ATTACH
+  chmod 755 /opt/whiteteam/coach-attach
+  printf 'wt-coach ALL=(root) NOPASSWD: /opt/whiteteam/coach-helper list, /opt/whiteteam/coach-helper attach *\n' > /etc/sudoers.d/whiteteam
+  chmod 440 /etc/sudoers.d/whiteteam; visudo -cf /etc/sudoers.d/whiteteam >/dev/null || rm -f /etc/sudoers.d/whiteteam
+  echo "whiteteam-shell: coach attach ready"
+fi

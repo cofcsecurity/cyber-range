@@ -144,7 +144,7 @@ prov_row() {
   if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=${VPN_RED_CLIENTS:-3}" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
          "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
          "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}" "SO_SYSLOG_PORT=${SO_SYSLOG_PORT:-514}" \
-         "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
+         "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
          "VPN_TEAM_SIZES=$(for k in $(team_ids); do team_people "$k"; done | tr '\n' ' ')" \
          "TEAM_PRESSURES=$(for k in $(team_ids); do echo "$k:$(team_pressure "$k")"; done | tr '\n' ' ')"
        cat "provision/$script.sh"; } | boxin "$ip" "$user" "sudo bash -s" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi

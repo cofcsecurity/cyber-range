@@ -17,6 +17,7 @@ text. How to use them: [selector.md](selector.md).
 | Delay the public page | `ENABLE_SPECTATOR_DELAY` | on |  | The public spectator page shows the range SPECTATOR_DELAY_SEC (300 s) late. Off = it is live: Red and Blue players can open it too, so a live map shows them what the other side is doing. |
 | Coach view | `ENABLE_COACH` | off | Spectator overview | A login-gated view per Blue team for coaches: that team's shell sessions, boxes and site pictures, and nothing of any other team. Players' logins on the Linux boxes run inside a labeled shared terminal session. Reached through an SSH tunnel; see docs/coach-view.md. |
 | Delay the coach views | `ENABLE_COACH_DELAY` | on |  | Coach views show the range SPECTATOR_DELAY_SEC late, from recordings. Off = read-only live views. |
+| Interactive coaching | `ENABLE_COACH_INTERACTIVE` | off | Coach view | Coaches can take over a player's shared terminal and use a team's web and mail sites from the coach view, live and logged, with a red banner and a notice in the player's terminal. Every coach view is read-only while this is off. See docs/coach-view.md. |
 | Caldera server | `ENABLE_CALDERA` | on |  | Red-team automation server on the red subnet. |
 | Beacons (agents) | `ENABLE_BEACONS` | on | Caldera server | Caldera foothold agents on web, mail and mongo. |
 | Scheduled attacks | `ENABLE_ATTACKS` | on | Beacons (agents) | Caldera starts the next attack on a timer. Off = Caldera only acts when someone on red tells it to. |
