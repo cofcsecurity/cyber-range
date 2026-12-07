@@ -59,7 +59,7 @@ You should see, at the end:
 =============== Range is up ===============
 Jumpbox (SSH, ubuntu):  <IP>
 Scoreboard:             https://<IP>
-Spectator overview:     http://<IP>:8090
+Spectator overview:     https://<IP>:8090
 ```
 
 The summary is also on your clipboard. Logs are in
@@ -77,7 +77,7 @@ Terraform message.
    `scripts/range-ssh.sh scoring sudo cat /opt/scoring/credentials.txt`.
 2. Wait for two scoring rounds. **Every service should be green.** Windows
    checks can take 15 minutes to turn green.
-3. Open the spectator view (`http://<scoring IP>:8090`). The header should say
+3. Open the spectator view (`https://<scoring IP>:8090`). The header should say
    `5:00 behind` and, after five minutes, show every box with its services ticked.
 4. If you turned Caldera on: `scripts/caldera-attack.sh list` should show three
    agents.
@@ -106,7 +106,7 @@ their own file from `vpn-configs/` in a direct message: `blueN.conf` for Blue, `
 for Red, `goldN.conf` for Gold. Never give the same file to two people. Player setup for
 every system: [vpn.md](vpn.md).
 
-Share the spectator view (`http://<scoring IP>:8090`) with anyone watching: a screen at
+Share the spectator view (`https://<scoring IP>:8090`) with anyone watching: a screen at
 the venue, friends and family. It needs no login and runs five minutes behind the range.
 
 **Competition mode:** set T0 at the moment of handover with

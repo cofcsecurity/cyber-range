@@ -9,7 +9,7 @@ the scoreboard. Players are not given the address and have nothing to gain from 
 
 ## Opening it
 
-The build prints the address (`Spectator overview: http://<scoring box>:8090`), and
+The build prints the address (`Spectator overview: https://<scoring box>:8090`), and
 `terraform output spectator_url` gives it at any time. Open it in any browser. It also
 works on a phone, where the board moves under the map.
 
@@ -60,7 +60,7 @@ scoring box).
   round. With reduced motion set, the tape stands still.
 - **The story**, worded by `scoring/overview/story.py` from the shared feed (as late as the map, with the
   never-show list applied):
-  - **What Red did**: the newest six things, in plain words: "Red got a foothold on Web server", "Mail smtp
+  - **Red Activity**: the newest six things, in plain words: "Red got a foothold on Web server", "Mail smtp
     stopped answering", "Web server is back after 10 min".
   - **Highlights**: first foothold, longest outage (marked "and counting" while it lasts), fastest recovery,
     and the most boxes Red held at once.
@@ -83,7 +83,7 @@ scoring box).
   ![Replay](screenshots/overview-replay.png)
 - **Explain**: a switch next to Motion for people new to cyber defense competitions. When it is on, the
   board opens with "What you are looking at": a few sentences that use the numbers on screen. "Reading the
-  map" moves up under it, and each step in "What Red did" gets a line on why it matters ("Blue misses the
+  map" moves up under it, and each step in "Red Activity" gets a line on why it matters ("Blue misses the
   points for it every round until it answers again"). The browser remembers the choice. A link to
   `/?explain` opens the page with it on for that visit, for a QR code at the venue, for example.
 

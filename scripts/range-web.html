@@ -141,7 +141,7 @@ small.bad,#practiceNote.bad{color:var(--err)}
 .meter .m{background:var(--chip);border-radius:9px;padding:8px 10px;min-width:0}
 .meter .k{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
 .meter .v{font-weight:650;font-size:15px;white-space:nowrap}
-.meter .s{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meter .s{font-size:12px;color:var(--mute);line-height:1.25}
 .bar{height:4px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
 .m.hard .bar i{background:var(--warn)}.m.cost .bar i{background:var(--ok)}
@@ -152,7 +152,7 @@ h2.grp{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--
 h2.grp:first-child{margin-top:0}
 .pcard{position:relative;display:flex;flex-direction:column;gap:6px}
 .pcard .t{font-weight:600}
-.pcard .d{color:var(--mute);font-size:13px;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pcard .d{color:var(--mute);font-size:13px;margin:0;}
 .pcard .pm{display:flex;gap:10px;align-items:center;font-size:12.5px;margin-top:auto;padding-top:6px;border-top:1px solid var(--line);color:var(--mute);flex-wrap:wrap}
 .pcard .pm b{color:var(--ink);font-weight:600}
 .pcard .pm .dots{letter-spacing:1px}
@@ -193,7 +193,7 @@ details.grpbox>summary{padding:0;font-size:12px;letter-spacing:.07em;text-transf
     <div class="step" data-step="2">
       <h1>Scenarios</h1>
       <p class="lead">A scenario (a tier) plants a different kind of problem for Blue to find and fix. Pick one or stack several; they all run on the same build. The description says what Blue practises without giving the problem away.</p>
-      <div class="sortrow">Sort by <div class="seg" id="sortSeg"><button type="button" data-sort="num" aria-pressed="true">Tier number</button><button type="button" data-sort="level" aria-pressed="false">Difficulty</button></div></div>
+      <div class="sortrow">Sort by <div class="seg" id="sortSeg"><button type="button" data-sort="num" aria-pressed="true">Tier number</button><button type="button" data-sort="level" aria-pressed="false">Easiest first</button><button type="button" data-sort="hard" aria-pressed="false">Hardest first</button></div></div>
       <div class="grid g-scen" id="scens"></div>
     </div>
 
@@ -415,7 +415,7 @@ function renderPresets() {
     }).join("") + '</div>')).join("");
 }
 function renderScens() {
-  const list = M.scenarios.slice().sort(sortBy === "level" ? (a, b) => (a.level - b.level) || (a.num - b.num) : (a, b) => a.num - b.num);
+  const list = M.scenarios.slice().sort(sortBy === "level" ? (a, b) => (a.level - b.level) || (a.num - b.num) : sortBy === "hard" ? (a, b) => (b.level - a.level) || (b.num - a.num) : (a, b) => a.num - b.num);
   $("scens").innerHTML = list.map(c =>
     '<button class="card scard" role="checkbox" data-scen="' + esc(c.id) + '"><div class="t">' + esc(c.title) + '<span class="tick">\u2713</span></div>' +
     '<div class="meta">' + (c.level ? '<span class="rat l' + c.level + '">' + esc(c.rating) + '</span>' + dots(c.level) : '') + '<span>' + fmtMin(c.minutes) + '</span></div>' +

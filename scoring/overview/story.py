@@ -25,6 +25,10 @@ WHY = {
     "box_up": "Its scored services can earn Blue points again.",
     "svc_down": "Blue misses the points for it every round until it answers again.",
     "svc_up": "Blue earns points for it again.",
+    "svc_down_x": "Not a scored service, so Blue's points are not affected.",
+    "svc_up_x": "Not a scored service, so Blue's points are not affected.",
+    "box_down_x": "Not a Blue box, so Blue's points are not affected.",
+    "box_up_x": "Not a Blue box, so Blue's points are not affected.",
     "paused": "Nothing is scored while the event is paused.",
     "resumed": "Scoring has started again.",
 }
@@ -55,7 +59,10 @@ def timeline(events, boxes, limit=40):
             since = svc_down_at.pop((box, e["svc"]), None)
             t, k, w = ("%s %s is back (down %s)" % (label, e["svc"], mins(e["ts"] - since))) if since else "%s %s is back" % (label, e["svc"]), "up", "svc_up"
         if t:
-            out.append({"ts": e["ts"], "kind": k, "text": t, "why": WHY[w]})
+            scored = zone == "blue"   # only Blue's boxes carry scored services
+            if not scored and w in ("svc_down", "svc_up", "box_down", "box_up"):
+                w += "_x"
+            out.append({"ts": e["ts"], "kind": k, "text": t, "why": WHY[w], "scored": scored})
     return out[::-1][:limit]
 
 
@@ -121,7 +128,7 @@ def caption(story, samples, now):
         t = recent[0]["text"]
         plain = {"down": " Blue loses points while it is down.", "red": " Red can now try to break things from inside.",
                  "up": " Blue earns points for it again."}
-        return t + "." + plain.get(recent[0]["kind"], "")
+        return t + "." + (plain.get(recent[0]["kind"], "") if recent[0].get("scored", True) or recent[0]["kind"] == "red" else "")
     s = samples[-1] if samples else None
     if not s:
         return "The event is starting."

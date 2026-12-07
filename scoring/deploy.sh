@@ -230,6 +230,13 @@ if [ "${ENABLE_SPECTATOR:-1}" = 1 ]; then
   id overview >/dev/null 2>&1 || sudo useradd -r -m -d /var/lib/overview -s /usr/sbin/nologin overview
   sudo usermod -c "Range spectator overview - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview
   sudo install -d -o overview -g overview -m 755 /var/lib/overview
+  # HTTPS for the public page: its own self-signed certificate (a browser warns once, like the scoreboard),
+  # readable by the overview group only, never the scoreboard's key
+  sudo install -d -m 755 /etc/overview
+  if [ ! -s /etc/overview/tls.key ]; then
+    sudo openssl req -x509 -nodes -newkey rsa:2048 -days 30 -subj "/CN=spectator" -keyout /etc/overview/tls.key -out /etc/overview/tls.crt 2>/dev/null
+  fi
+  sudo chgrp overview /etc/overview/tls.key /etc/overview/tls.crt && sudo chmod 640 /etc/overview/tls.key && sudo chmod 644 /etc/overview/tls.crt
   # the web app (user overview) applies the spoiler list too: readable by root and the overview group only
   [ -f /etc/overview/never-show.txt ] && sudo chgrp overview /etc/overview/never-show.txt && sudo chmod 640 /etc/overview/never-show.txt
   sudo tee /opt/scoring/overview/README-OUT-OF-SCOPE.txt >/dev/null <<'NOTE'
@@ -277,7 +284,7 @@ After=network-online.target
 User=overview
 EnvironmentFile=/etc/overview.env
 WorkingDirectory=/opt/scoring/overview
-ExecStart=/usr/bin/gunicorn -w 2 -b 0.0.0.0:8090 app:app
+ExecStart=/usr/bin/gunicorn -w 2 -b 0.0.0.0:8090 --certfile /etc/overview/tls.crt --keyfile /etc/overview/tls.key app:app
 Restart=always
 NoNewPrivileges=true
 ProtectSystem=strict

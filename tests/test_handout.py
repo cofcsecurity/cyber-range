@@ -35,7 +35,7 @@ def fake_terraform(tmp_path):
     tf = tmp_path / "bin" / "terraform"
     tf.parent.mkdir()
     tf.write_text('#!/bin/sh\ncase "$3" in bastion_public_ip) echo 198.51.100.10;; scoring_public_ip) echo 198.51.100.20;;'
-                  ' scoring_private_ip) echo 10.0.20.10;; spectator_url) echo http://198.51.100.20:8090;; *) exit 1;; esac\n')
+                  ' scoring_private_ip) echo 10.0.20.10;; spectator_url) echo https://198.51.100.20:8090;; *) exit 1;; esac\n')
     tf.chmod(tf.stat().st_mode | stat.S_IEXEC)
     return tf.parent
 
@@ -56,7 +56,7 @@ def message(path, **env):
 def test_discord_message_with_vpn_and_spectator(fake_terraform):
     m = message(fake_terraform, ENABLE_VPN="1")
     assert "{{" not in m and "<!--" not in m
-    assert "198.51.100.10" in m and "https://198.51.100.20" in m and "http://198.51.100.20:8090" in m
+    assert "198.51.100.10" in m and "https://198.51.100.20" in m and "https://198.51.100.20:8090" in m
     assert "WireGuard" in m
 
 

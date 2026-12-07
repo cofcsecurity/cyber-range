@@ -155,7 +155,7 @@ if [ "$STATUS" -eq 0 ]; then
     echo "SSH command:            ssh -i ~/Documents/range.pem ubuntu@${BASTION_IP:-<jumpbox>}"
     echo "Scoreboard:             ${SCORING_IP:+https://$SCORING_IP}  (IP ${SCORING_IP:-unavailable}, self-signed cert)"
     echo "Scoreboard logins:      ssh to the scoring box, cat /opt/scoring/credentials.txt"
-    [ "${ENABLE_SPECTATOR:-1}" != 0 ] && echo "Spectator overview:     ${SCORING_IP:+http://$SCORING_IP:8090}  (public, no login, ${SPECTATOR_DELAY_SEC:-300} s behind the range; closed to Red and Blue inside the range)"
+    [ "${ENABLE_SPECTATOR:-1}" != 0 ] && echo "Spectator overview:     ${SCORING_IP:+https://$SCORING_IP:8090}  (public, no login, self-signed cert, ${SPECTATOR_DELAY_SEC:-300} s behind the range; closed to Red and Blue inside the range)"
     echo "$SEL_LINE"
     echo "$VPN_LINE"
     echo "$CALDERA_LINE"
@@ -190,6 +190,8 @@ Per-box logins: setups/${RANGE_SETUP:-acme}/users.csv"
   else
     osascript -e "display notification \"Range build complete (jumpbox IP unavailable)\" with title \"Cyber Range\" subtitle \"$SUB\" sound name \"Glass\""
   fi
+  # Hand-out folder: Discord message (clipboard), credentials, VPN configs, the Blue team packet; opens it in Finder.
+  "$REPO_DIR/scripts/range-handout.sh" 2>&1 | tee -a "$LOG_FILE" | grep -v -i "password" || true
   mark end=ok warnings=$PROV_WARN
 else
   osascript -e "display notification \"Range build FAILED - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""
