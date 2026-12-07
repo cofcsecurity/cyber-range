@@ -222,7 +222,7 @@ details.grpbox>summary{padding:0;font-size:12px;letter-spacing:.07em;text-transf
       <h2 style="margin-top:22px">How hard red hits</h2>
       <div class="panel red" id="redOpts"></div>
       <h2 style="margin-top:22px">Advanced</h2>
-      <details id="advSettings"><summary>Settings</summary><div class="in" id="settingsBody"></div></details>
+      <details id="advSettings"><summary>Settings</summary><div class="in" id="settingsBody"></div><div class="in" id="teamTable"></div></details>
       <details id="advPlants"><summary>Individual plants and hits</summary><div class="in" id="plantsBody"></div></details>
       <details id="advWeb"><summary>Web vulnerability extras</summary><div class="in" id="webBody"></div></details>
     </div>
@@ -531,8 +531,25 @@ function render() {
   document.querySelectorAll("[data-web]").forEach(c => c.checked = S.web.includes(c.dataset.web));
   renderPlants();
   renderMeter();
+  renderTeams();
   renderReview();
   renderSummary();
+}
+// Blue teams (docs/multi-team.md): each team's network, load per player (boxes per player against a full network of 8 = 1.00)
+// and how often Red attacks it. Same sums as scripts/lib-teams.sh.
+function renderTeams() {
+  const box = $("teamTable"), spec = (S.settings.BLUE_TEAMS || "").trim();
+  if (!box) return;
+  if (!spec) { box.innerHTML = ""; return; }
+  const MISS = {full: [], standard: ["fs", "ws2"], mini: ["samba", "dc", "fs", "ws1", "ws2"]}, WIN = ["dc", "fs", "ws1", "ws2"];
+  const win = String(S.options.ENABLE_WINDOWS) !== "0" && S.options.ENABLE_WINDOWS !== false;
+  const ALL = ["dns", "web", "mysql", "samba", "mail", "mongo", "dc", "fs", "ws1", "ws2"], base = 20;
+  const rows = spec.split(",").map((s, i) => {
+    const [p, net] = s.trim().split(":"), people = +p || 8, boxes = ALL.filter(b => !(MISS[net] || []).includes(b) && (win || !WIN.includes(b))).length;
+    const load = boxes / people / (10 / 8), lvl = load < 0.8 ? "Easy" : load <= 1.25 ? "Even" : "Hard";
+    return "<tr><td>Blue" + (i ? i + 1 : "") + "</td><td>" + people + "</td><td>" + esc(net || "full") + "</td><td>" + boxes + "</td><td>" + load.toFixed(2) + "</td><td><b>" + lvl + "</b></td><td>" + Math.round(base / Math.min(2, Math.max(0.5, load))) + " min</td></tr>";
+  });
+  box.innerHTML = '<table class="note"><tr><th>Team</th><th>Players</th><th>Network</th><th>Boxes</th><th>Load/person</th><th>Level</th><th>Attack every</th></tr>' + rows.join("") + '</table>';
 }
 
 function renderPlants() {

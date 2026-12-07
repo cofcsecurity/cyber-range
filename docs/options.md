@@ -37,6 +37,7 @@ text. How to use them: [selector.md](selector.md).
 | Points per recovery ticket (0 = time only; NECCDC stand-in: 10) | `RECOVERY_COST` | `0` | a whole number |
 | Recovery tickets allowed per team (0 = unlimited) | `RECOVERY_BUDGET` | `0` | a whole number |
 | Access-recovery tickets fixed automatically | `HD_AUTO_RECOVERY` | `1` | 0, 1 |
+| Blue teams: players and network for each (full, standard or mini) | `BLUE_TEAMS` | empty | players:network per team, like 4:mini,4:mini |
 | How far red spreads per operation | `SPREAD` | `hop` | hop, chain, hop-then-chain |
 | When the event clock starts (T0) | `CLOCK_START` | `manual` | manual, build |
 | Runsheet of hit/inject times (a file in setups/<setup>/runsheets/) | `RUNSHEET` | empty | a runsheet name |

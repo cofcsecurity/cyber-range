@@ -97,6 +97,7 @@ class Builder:
             return "unknown setting %s" % k
         a = x["allowed"]
         takes = {"ip": "an IPv4 address", "url": "a web address starting http:// or https://", "int": "a whole number",
+                 "teams": "players:network for each team, comma separated (network full, standard or mini), like 4:mini,4:mini",
                  "": "plain text"}.get(a) or ("a whole number from %s" % a[4:].replace("-", " to ") if a.startswith("int:")
                                                else "one of: " + a.replace(",", ", "))
         return "%s (%s): %r is not accepted; it takes %s" % (x["label"], k, str(v), takes)

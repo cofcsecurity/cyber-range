@@ -36,7 +36,7 @@ def build():
         out.append("| %s | `%s` | %s | %s | %s |" % (lab, k, "on" if default == "1" else "off", needs or "", desc))
     out += ["", "## Settings (values)", "",
             "| Setting | Name in files | Default | Accepts |", "|---|---|---|---|"]
-    plain = {"ip": "an IPv4 address", "url": "a web address", "int": "a whole number", "file": "a runsheet name", "": "any text"}
+    plain = {"ip": "an IPv4 address", "url": "a web address", "int": "a whole number", "file": "a runsheet name", "teams": "players:network per team, like 4:mini,4:mini", "": "any text"}
     details = []
     for k, default, lab, allowed, *rest in rows("range-settings.tsv"):
         acc = plain.get(allowed) or (re.sub(r"^int:(\d+)-(\d+)$", r"a whole number from \1 to \2", allowed) if allowed.startswith("int:") else allowed.replace(",", ", "))
