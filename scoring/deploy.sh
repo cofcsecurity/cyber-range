@@ -35,6 +35,7 @@ case "$TRAFFIC_LOG_GROUP" in /cyber-range/*) ;; *) TRAFFIC_LOG_GROUP="";; esac
 SSH_KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$SSH_KEY" ] || { echo "[scoring] SSH key not found: $SSH_KEY (set SSH_KEY)" >&2; exit 1; }
 
+. "$REPO_DIR/scripts/lib-teams.sh"
 JUMP="${BASTION_USER}@${BASTION_HOST}"
 BASE=(-i "$SSH_KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR)
 PROXY="ssh -i $SSH_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR -W %h:%p $JUMP"
@@ -58,6 +59,14 @@ cat "$SSH_KEY" | box 'sudo tee /etc/helpdesk/recover.pem >/dev/null && sudo chmo
 log "copying scoring/ to /opt/scoring..."
 box 'sudo mkdir -p /opt/scoring && sudo chown -R '"$SCORING_USER"' /opt/scoring'
 COPYFILE_DISABLE=1 tar --no-xattrs -C scoring --exclude=./.env -cf - . | box 'tar -xf - -C /opt/scoring'
+# Blue teams (docs/multi-team.md): one Blue team per entry of BLUE_TEAMS, each with its own services and passwords
+RENDER_ARGS=(); HD_TEAMS=""
+for k in $(team_ids); do
+  RENDER_ARGS+=("$k:$(team_prefix "$k"):$(team_network "$k"):$(team_root "$k")/provision/range.env")
+  HD_TEAMS="${HD_TEAMS:+$HD_TEAMS,}$k:$(team_prefix "$k"):$(team_network "$k")"
+done
+BLUE_TEAM_COUNT="$(team_count)"
+python3 scoring/render-competition.py scoring/competition.yaml.tmpl "${RENDER_ARGS[@]}" | box 'cat > /opt/scoring/competition.yaml.tmpl'
 # the spectator overview's box list belongs to the setup (docs/spectator.md)
 OV_BOXES="$REPO_DIR/setups/${RANGE_SETUP:-acme}/overview-boxes.tsv"
 if [ -f "$OV_BOXES" ]; then
@@ -83,10 +92,14 @@ never_show() {
     [ -f "$f" ] && (WEB_VULNS=""; . "$f" >/dev/null 2>&1; echo "$WEB_VULNS") | tr ', ' '\n\n' | sed -n 's/^\([a-z0-9]*_[a-z0-9_]*\)$/text: \1/p'
   done
   for v in "${RANGE_DB_PASSWORD:-}" "${RANGE_SMB_PASSWORD:-}" "${RANGE_MAIL_PASSWORD:-}"; do [ -n "$v" ] && printf 'text: %s\n' "$v"; done
+  # every other Blue team's service passwords too, and every team's logins (.teams/team-<k>)
+  for k in $(seq 2 "$(team_count)"); do
+    sed -n 's/^RANGE_\(DB\|SMB\|MAIL\|MYSQL_ROOT\)_PASSWORD=\(.*\)$/text: \2/p' "$(team_root "$k")/provision/range.env"
+  done
   true
 }
 never_show | box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/never-show.txt >/dev/null && sudo chmod 600 /etc/overview/never-show.txt'
-box "RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC SPECTATOR_MOTION=${SPECTATOR_MOTION:-1} TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+box "BLUE_TEAM_COUNT=$BLUE_TEAM_COUNT HD_TEAMS=$HD_TEAMS RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC SPECTATOR_MOTION=${SPECTATOR_MOTION:-1} TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
 if [ ! -f .env ]; then
@@ -117,7 +130,12 @@ if [ ! -f credentials.txt ] || [ "$RESET_DB" = 1 ]; then
   W=$(openssl rand -hex 6); R=$(openssl rand -hex 6); B=$(openssl rand -hex 6)
   printf 'whiteteamuser:%s\nredteamuser:%s\nblueuser1:%s\n' "$W" "$R" "$B" > credentials.txt
   chmod 600 credentials.txt
-  sed -e "s/__WHITE_PASSWORD__/$W/" -e "s/__RED_PASSWORD__/$R/" -e "s/__BLUE_PASSWORD__/$B/" \
+  # one scoreboard login per Blue team: blueuser<k>, its own password
+  TEAMSED=""
+  for k in $(seq 2 "${BLUE_TEAM_COUNT:-1}"); do
+    P=$(openssl rand -hex 6); printf 'blueuser%s:%s\n' "$k" "$P" >> credentials.txt; TEAMSED="$TEAMSED -e s/__BLUE_PASSWORD_${k}__/$P/"
+  done
+  sed -e "s/__WHITE_PASSWORD__/$W/" -e "s/__RED_PASSWORD__/$R/" -e "s/__BLUE_PASSWORD__/$B/" $TEAMSED \
     -e "s/__RANGE_USER__/$RANGE_USER/g" -e "s/__RANGE_DB_PASSWORD__/$RANGE_DB_PASSWORD/g" -e "s/__RANGE_SMB_PASSWORD__/$RANGE_SMB_PASSWORD/g" -e "s/__RANGE_MAIL_PASSWORD__/$RANGE_MAIL_PASSWORD/g" -e "s/__RANGE_DOMAIN__/$RANGE_DOMAIN/g" \
     -e "s/__RANGE_DB__/$RANGE_DB/g" -e "s/__RANGE_MAILBOX_USER__/$RANGE_MAILBOX_USER/g" -e "s/__RANGE_MAILBOX__/$RANGE_MAILBOX/g" \
     competition.yaml.tmpl > competition.yaml
@@ -145,6 +163,8 @@ sudo chmod 440 /etc/sudoers.d/helpdesk && sudo visudo -cf /etc/sudoers.d/helpdes
 sudo mkdir -p /var/lib/helpdesk && sudo chown helpdesk /var/lib/helpdesk
 if [ ! -f /etc/helpdesk.env ] || [ "$RESET_DB" = 1 ]; then
   HB=$(openssl rand -hex 5); HG=$(openssl rand -hex 5)
+  HBX=""; for k in $(seq 2 "${BLUE_TEAM_COUNT:-1}"); do HBX="$HBX
+HD_BLUE_PASSWORD_$k=$(openssl rand -hex 5)"; done
   sudo sh -c "cat > /etc/helpdesk.env" <<ENVF
 HELPDESK_DB=/var/lib/helpdesk/helpdesk.db
 HELPDESK_SECRET=$(openssl rand -hex 32)
@@ -163,16 +183,18 @@ RANGE_MAILBOX=$RANGE_MAILBOX
 RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER
 HD_BLUE_PASSWORD=$HB
 HD_GOLD_PASSWORD=$HG
+HD_TEAMS=$HD_TEAMS$HBX
 ENVF
   sudo chmod 640 /etc/helpdesk.env && sudo chgrp helpdesk /etc/helpdesk.env
   sudo rm -f /var/lib/helpdesk/helpdesk.db
   sudo install -o helpdesk -g helpdesk -m 644 /dev/null /var/lib/helpdesk/helpdesk.db   # owned by the app, not by the root timer
   sed -i '/^helpdesk-/d' credentials.txt
   printf 'helpdesk-blue(user blueteam):%s\nhelpdesk-gold(user goldteam):%s\n' "$HB" "$HG" >> credentials.txt
+  for k in $(seq 2 "${BLUE_TEAM_COUNT:-1}"); do printf 'helpdesk-blue(user blueteam%s):%s\n' "$k" "$(sed -n "s/^HD_BLUE_PASSWORD_$k=//p" /etc/helpdesk.env)" >> credentials.txt; done
 fi
 # The event switches can change between deploys without a --reset-db; refresh them
 # every run (whole numbers only, so plain sed is safe).
-for kv in "HD_AUTO_RECOVERY=$HD_AUTO_RECOVERY" "HD_AUTO_APPLY=$HD_AUTO_APPLY" "HD_AUTO_REPLY=$HD_AUTO_REPLY" "ENABLE_RECOVERY=$ENABLE_RECOVERY" "ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE" \
+for kv in "HD_TEAMS=$HD_TEAMS" "HD_AUTO_RECOVERY=$HD_AUTO_RECOVERY" "HD_AUTO_APPLY=$HD_AUTO_APPLY" "HD_AUTO_REPLY=$HD_AUTO_REPLY" "ENABLE_RECOVERY=$ENABLE_RECOVERY" "ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE" \
           "RECOVERY_DELAY_MIN=$RECOVERY_DELAY_MIN" "RECOVERY_COST=$RECOVERY_COST" "RECOVERY_BUDGET=$RECOVERY_BUDGET"; do
   sudo sed -i "/^${kv%%=*}=/d" /etc/helpdesk.env && echo "$kv" | sudo tee -a /etc/helpdesk.env >/dev/null
 done
