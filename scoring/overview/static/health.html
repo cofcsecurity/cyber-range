@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Overview health · organizers</title>
+<style>
+  /* the organizers' health page (stage 7, docs/spectator-plan.md): is the overview itself working? Served only by
+     the organizer app on 127.0.0.1:8091, behind its password. Each state is a word as well as a colour. */
+  :root { --page:#e8edf3; --panel:#fff; --ink:#17202b; --mute:#5b6878; --line:#d3dbe5; --ok:#13803d; --bad:#b42318; --warn:#8a5a00; }
+  @media (prefers-color-scheme: dark) { :root { --page:#0f1720; --panel:#18222e; --ink:#e4ebf3; --mute:#a3b2c3; --line:#2f3d4e; --ok:#4ade80; --bad:#ff9a9a; --warn:#ffd666; } }
+  body { margin:0; background:var(--page); color:var(--ink); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:900px; margin:20px auto; padding:0 16px 30px; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:16px; margin:22px 0 8px; }
+  .sub { color:var(--mute); margin:0; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:4px 16px 12px; margin-top:14px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:7px 8px 7px 0; border-bottom:1px solid var(--line); vertical-align:top; font-size:14px; }
+  th { color:var(--mute); font-weight:600; font-size:13px; }
+  td.n { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .st { font-weight:700; white-space:nowrap; } .st.ok { color:var(--ok); } .st.bad { color:var(--bad); } .st.warn { color:var(--warn); } .st.off { color:var(--mute); }
+  .st::before { display:inline-block; width:1.1em; } .st.ok::before { content:"✓"; } .st.bad::before { content:"✕"; } .st.warn::before { content:"!"; } .st.off::before { content:"–"; }
+  .err { color:var(--mute); font-size:13px; word-break:break-word; }
+  a { color:inherit; } :focus-visible { outline:2px solid #4f8ff7; outline-offset:2px; }
+  .none { color:var(--mute); }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="/">Back to the live overview</a></p>
+  <h1>Overview health</h1>
+  <p class="sub" id="asof">Loading…</p>
+  <div id="out" aria-live="off"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clock = ts => ts ? new Date(ts * 1000).toLocaleTimeString() : "never";
+const ago = s => s < 90 ? Math.round(s) + " s ago" : s < 5400 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago";
+const st = (k, word) => `<span class="st ${k}">${esc(word)}</span>`;
+const kb = b => b == null ? "missing" : b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(0) + " KB" : (b / 1048576).toFixed(1) + " MB";
+
+function view(h) {
+  if (h.missing) return `<section><p>${st("bad", "No health report")} The collector has not written one. Is <code>overview-collector</code> running? (<code>systemctl status overview-collector</code>)</p></section>`;
+  const age = h.now - h.ts, late = age > 3 * h.cycle_target;
+  const col = `<section><h2>Collector</h2><table>
+    <tr><th scope="row">Last cycle</th><td>${late ? st("bad", "Stopped?") : st("ok", "Running")}</td><td class="n">${esc(clock(h.ts))}, ${ago(age)}</td></tr>
+    <tr><th scope="row">Cycle took</th><td>${h.cycle_sec > h.cycle_target ? st("warn", "Slow") : st("ok", "On time")}</td><td class="n">${h.cycle_sec} s of ${h.cycle_target} s</td></tr>
+    <tr><th scope="row">Running since</th><td></td><td class="n">${esc(clock(h.started))}</td></tr>
+    <tr><th scope="row">Spectator delay</th><td></td><td class="n">${Math.round(h.delay / 60 * 10) / 10} min (${h.delay} s)</td></tr></table></section>`;
+  const lag = h.shown_ts ? h.now - h.shown_ts : null;
+  const spec = `<section><h2>What spectators see</h2><table>
+    <tr><th scope="row">Their picture</th><td>${lag == null ? st("warn", "Starting") : lag > h.delay + 3 * h.cycle_target ? st("bad", "Behind") : st("ok", "On delay")}</td>
+    <td class="n">${lag == null ? "No picture yet: the first one comes once the delay has passed." : `from ${esc(clock(h.shown_ts))}, ${Math.round(lag)} s old (the delay is ${h.delay} s)`}</td></tr></table></section>`;
+  const rows = Object.values(h.sources).map(s => {
+    // a success and an error in the same pass (one page answered, another did not) is a partial failure
+    const failing = s.error_ts && (!s.ok || s.error_ts >= s.ok), partly = failing && s.ok && s.error_ts - s.ok < 60, unused = !s.ok && !s.errors;
+    return `<tr><th scope="row">${esc(s.label)}</th><td>${unused ? st("off", "Not used") : partly ? st("warn", "Partly failing") : failing ? st("bad", "Failing") : st("ok", "Working")}</td>
+      <td class="n">${s.ok ? esc(clock(s.ok)) : "never"}</td><td class="n">${s.errors}</td>
+      <td>${s.error ? `<span class="err">${esc(clock(s.error_ts))}: ${esc(s.error)}</span>` : ""}</td></tr>`; }).join("");
+  const src = `<section><h2>Sources</h2><table><thead><tr><th scope="col">Source</th><th scope="col">State</th><th scope="col">Last success</th><th scope="col">Errors</th><th scope="col">Last error</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  const gap = h.boxes.filter(b => b.gaps.length);
+  const boxes = `<section><h2>Boxes with no view <span class="none">(${gap.length} of ${h.boxes.length})</span></h2>${gap.length
+    ? `<table><thead><tr><th scope="col">Box</th><th scope="col">What spectators cannot see</th></tr></thead><tbody>${gap.map(b => `<tr><th scope="row">${esc(b.label)}</th><td>${b.gaps.map(esc).join("; ")}</td></tr>`).join("")}</tbody></table>`
+    : `<p>${st("ok", "Every box is fully in view.")}</p>`}</section>`;
+  const files = `<section><h2>Shared feed</h2><table>${Object.entries(h.files).map(([f, b]) => `<tr><th scope="row"><code>${esc(f)}</code></th><td>${b == null ? st("warn", "Missing") : ""}</td><td class="n">${kb(b)}</td></tr>`).join("")}</table></section>`;
+  return col + spec + src + boxes + files;
+}
+
+async function tick() {
+  try {
+    const h = await (await fetch("/api/health", {cache:"no-store"})).json();
+    $("out").innerHTML = view(h);
+    $("asof").textContent = "Checked " + clock(h.now) + ". This page refreshes every 10 seconds.";
+  } catch (e) { $("asof").textContent = "Could not reach the organizer app. Is the tunnel still open? Retrying."; }
+}
+tick(); setInterval(tick, 10000);
+</script>
+</body>
+</html>
