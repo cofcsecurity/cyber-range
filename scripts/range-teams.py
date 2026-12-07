@@ -83,6 +83,7 @@ def main():
             r[2] = pmap[r[2]]; out.append(r)
         with open(csv_path, "w", newline="") as f: csv.writer(f, lineterminator="\n").writerows(out)
         env = base_env
+        env = re.sub(r"(?m)^CALDERA_AGENT_GROUP=.*$", "CALDERA_AGENT_GROUP=prod-t%d" % k, env)   # this team's own Caldera group
         for key in ("RANGE_DB_PASSWORD", "RANGE_SMB_PASSWORD", "RANGE_MAIL_PASSWORD", "RANGE_MYSQL_ROOT_PASSWORD"):
             m = re.search(r"^%s=(.*)$" % key, env, re.M)
             if not m: continue

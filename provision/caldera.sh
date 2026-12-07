@@ -134,6 +134,43 @@ if [ "${CALDERA_ATTACK_INTERVAL_MIN:-0}" -gt 0 ]; then
   [ "$IV" -lt 5 ] && IV=5
   CALDERA_ATTACK_INTERVAL_MIN="$IV"
 fi
+# Several Blue teams (docs/multi-team.md): TEAM_PRESSURES is "1:1.00 2:2.00" (boxes per player against a full 8-player team).
+# Each team's rotation runs on its own timer and group, every 1/pressure as often (never under 5 min); with one team there is a
+# single timer and nothing changes. Named operations (runsheet, by hand) take every group.
+BASE_IV="$CALDERA_ATTACK_INTERVAL_MIN"
+iv_for() { awk -v iv="$BASE_IV" -v p="$1" 'BEGIN{ if (p < 0.5) p = 0.5; if (p > 2) p = 2; v = int(iv / p + 0.5); if (v < 5) v = 5; print v }'; }
+read -r -a TP <<<"${TEAM_PRESSURES:-}"
+if [ "${#TP[@]}" -gt 1 ] && [ "${BASE_IV:-0}" -gt 0 ]; then
+  echo "CALDERA_ALL_TEAMS=1" >> /etc/caldera-attack.env
+  rm -f /etc/systemd/system/caldera-attack-t*.service /etc/systemd/system/caldera-attack-t*.timer
+  for e in "${TP[@]}"; do
+    k="${e%%:*}"; pr="${e#*:}"; g=prod; [ "$k" != 1 ] && g="prod-t$k"
+    printf 'CALDERA_AGENT_GROUP=%s\nCALDERA_ALL_TEAMS=0\n' "$g" > "/etc/caldera-attack-t$k.env"; chmod 600 "/etc/caldera-attack-t$k.env"
+    [ "$k" = 1 ] && { CALDERA_ATTACK_INTERVAL_MIN="$(iv_for "$pr")"; continue; }
+    cat > "/etc/systemd/system/caldera-attack-t$k.service" <<UNIT
+[Unit]
+Description=Launch the next Caldera attack operation (Blue team $k)
+After=docker.service
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/caldera-attack.env
+EnvironmentFile=/etc/caldera-attack-t$k.env
+ExecStart=/usr/bin/python3 /opt/caldera/attack.py --wait 10 --next
+UNIT
+    cat > "/etc/systemd/system/caldera-attack-t$k.timer" <<TIMER
+[Unit]
+Description=Scheduled Caldera attacks (Blue team $k, pressure $pr)
+[Timer]
+AccuracySec=1s
+OnActiveSec=${CALDERA_ATTACK_DELAY_MIN:-10}min
+OnUnitActiveSec=$(iv_for "$pr")min
+[Install]
+WantedBy=timers.target
+TIMER
+  done
+  # team 1's rotation is pinned to its own group too
+  sed -i 's|^EnvironmentFile=/etc/caldera-attack.env$|EnvironmentFile=/etc/caldera-attack.env\nEnvironmentFile=/etc/caldera-attack-t1.env|' /etc/systemd/system/caldera-attack.service
+fi
 if [ "${CALDERA_ATTACK_INTERVAL_MIN:-0}" -gt 0 ]; then
   cat > /etc/systemd/system/caldera-attack.timer <<TIMER
 [Unit]
@@ -150,12 +187,12 @@ TIMER
     # Runsheet build: the grace period counts from handover (T0), not from this
     # build. Install the timer but leave it stopped; scripts/event-start.sh
     # starts it (or replaces it with the runsheet's own Caldera schedule).
-    systemctl disable --now caldera-attack.timer >/dev/null 2>&1 || true
+    systemctl disable --now 'caldera-attack*.timer' >/dev/null 2>&1 || true
     SCHED="attacks held for event-start.sh (runsheet ${RUNSHEET}; every ${CALDERA_ATTACK_INTERVAL_MIN} min, first ${CALDERA_ATTACK_DELAY_MIN:-10} min after T0)"
   else
-    systemctl enable caldera-attack.timer >/dev/null 2>&1
-    systemctl restart caldera-attack.timer
-    SCHED="attacks every ${CALDERA_ATTACK_INTERVAL_MIN} min (first in ${CALDERA_ATTACK_DELAY_MIN:-10})"
+    systemctl enable 'caldera-attack.timer' >/dev/null 2>&1; systemctl restart caldera-attack.timer
+    for f in /etc/systemd/system/caldera-attack-t*.timer; do [ -f "$f" ] && { systemctl enable "$(basename "$f")" >/dev/null 2>&1; systemctl restart "$(basename "$f")"; }; done
+    SCHED="attacks every ${CALDERA_ATTACK_INTERVAL_MIN} min (first in ${CALDERA_ATTACK_DELAY_MIN:-10})$([ "${#TP[@]}" -gt 1 ] && echo "; per-team cadence: $(for e in "${TP[@]}"; do printf 't%s=%smin ' "${e%%:*}" "$(iv_for "${e#*:}")"; done)")"
   fi
 else
   systemctl daemon-reload
