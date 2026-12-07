@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coach view</title>
+<style>
+:root{--bg:#11151c;--card:#1a212c;--ink:#e8edf4;--mute:#9aa7b8;--line:#2a3442;--amber:#f2b134;--blue:#4aa3ff;--ok:#3ecf8e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+#banner{position:sticky;top:0;z-index:5;padding:10px 16px;font-weight:600;color:#111;background:var(--amber)}
+#banner.live{background:var(--blue)}
+#banner small{font-weight:400;margin-left:8px}
+header{padding:14px 16px 4px}h1{margin:0;font-size:20px}header p{margin:2px 0 0;color:var(--mute)}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;padding:12px 16px 40px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:220px}
+.tile:focus-visible{outline:3px solid var(--blue)}
+.tile h2{margin:0;padding:8px 10px;font-size:14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.tile h2 .dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}.up .dot{background:var(--ok)}.down .dot{background:var(--bad)}
+.tile h2 span.sp{flex:1}.chip{font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--amber);color:#111}.live .chip,.chip.live{background:var(--blue)}
+button.xp{background:none;border:1px solid var(--line);color:var(--ink);border-radius:6px;min-width:44px;min-height:32px;cursor:pointer;font-size:13px}
+button.xp:hover,button.xp:focus-visible{border-color:var(--blue);outline:none}
+.body{flex:1;overflow:auto;padding:8px 10px;min-height:150px}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.4 ui-monospace,Menlo,monospace}
+pre .u{color:var(--blue);font-weight:700}pre .t{color:var(--mute)}
+img{max-width:100%;display:block;margin:auto}.empty{color:var(--mute)}
+.tile.big{position:fixed;inset:0;z-index:20;border-radius:0;min-height:0;background:var(--bg)}
+.tile.big .body{font-size:15px}.tile.big pre{font-size:15px}
+</style></head><body>
+<div id="banner" role="status"></div>
+<header><h1 id="title">Coach view</h1><p id="sub"></p></header>
+<main id="grid" aria-live="off"></main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+let ME=null, STATE=null, last={}, expanded=null, opener=null;
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const hhmm=t=>new Date(t*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
+async function j(u){const r=await fetch(u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);return r.json()}
+function banner(){
+  const b=$("#banner");
+  if(ME.live){b.className="live";b.innerHTML="LIVE, read-only <small>You see this team now. Nothing here can be typed into.</small>"}
+  else{b.className="";b.innerHTML="DELAYED "+Math.round(ME.delay/60*10)/10+" min, read-only <small>This is history, not the box right now. It cannot be used to steer the team in real time.</small>"}
+}
+function tileFor(b){
+  let t=document.getElementById("t-"+b.id);
+  if(!t){
+    t=document.createElement("section");t.className="tile";t.id="t-"+b.id;t.tabIndex=0;
+    t.setAttribute("aria-label",b.label+", press Enter or F to expand");
+    t.innerHTML='<h2><i class="dot"></i><span class="sp"></span><span class="chip"></span><button class="xp" type="button" aria-label="Expand '+esc(b.label)+'">Expand</button></h2><div class="body"></div>';
+    t.querySelector("button").onclick=()=>toggle(t);
+    t.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key.toLowerCase()==="f")&&e.target===t){e.preventDefault();toggle(t)}});
+    t.addEventListener("dblclick",()=>toggle(t));
+    let sx=0;t.addEventListener("touchstart",e=>{sx=Date.now()},{passive:true});
+    $("#grid").appendChild(t);
+  }
+  t.querySelector(".sp").textContent=b.label;
+  t.querySelector(".chip").textContent=ME.live?"LIVE":"DELAYED";
+  t.querySelector(".chip").className="chip"+(ME.live?" live":"");
+  return t;
+}
+function toggle(t){
+  if(expanded===t){close();return}
+  if(expanded)close();
+  opener=document.activeElement;expanded=t;t.classList.add("big");
+  t.querySelector("button").textContent="Back";t.querySelector("button").setAttribute("aria-label","Back to all boxes");
+  document.body.style.overflow="hidden";
+  if(t.requestFullscreen)t.requestFullscreen().catch(()=>{});
+  t.querySelector("button").focus();
+}
+function close(){
+  if(!expanded)return;const t=expanded;expanded=null;
+  t.classList.remove("big");const b=t.querySelector("button");b.textContent="Expand";b.setAttribute("aria-label","Expand "+t.querySelector(".sp").textContent);
+  document.body.style.overflow="";
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  (opener||t).focus();
+}
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&expanded){e.preventDefault();close()}
+  if(e.key==="Tab"&&expanded){const f=[...expanded.querySelectorAll("button,[tabindex]")];if(f.length===1){e.preventDefault();f[0].focus()}}
+});
+document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement&&expanded)close()});
+function setBody(t,html){const b=t.querySelector(".body");const atEnd=b.scrollHeight-b.scrollTop-b.clientHeight<30;b.innerHTML=html;if(atEnd)b.scrollTop=b.scrollHeight}
+async function refresh(){
+  try{
+    ME=ME||await j("/api/me");banner();
+    $("#title").textContent="Blue team "+ME.team+(STATE&&STATE.teams&&STATE.teams[0]?" ("+STATE.teams[0].name+")":"");
+    STATE=await j("/api/state");
+    $("#sub").textContent=STATE.starting?"Waiting for the first picture ("+(STATE.wait||"?")+" s).":"Picture from "+hhmm(STATE.ts)+(ME.live?"":" (delayed)");
+    const byId={};(STATE.nodes||[]).forEach(n=>byId[n.id]=n);
+    for(const b of ME.boxes){
+      const t=tileFor(b),n=byId[b.id];
+      t.classList.toggle("up",!!n&&n.up!==false&&n.state!=="down");t.classList.toggle("down",!!n&&(n.up===false||n.state==="down"));
+      if(b.os==="linux"){
+        const d=await j("/api/shell/"+b.id+"?since="+(last[b.id]||0));
+        if(d.rows.length){last[b.id]=d.rows[d.rows.length-1].ts;t._rows=(t._rows||[]).concat(d.rows).slice(-300)}
+        const rows=t._rows||[];
+        setBody(t,rows.length?"<pre>"+rows.map(r=>'<span class="t">'+hhmm(r.ts)+'</span> <span class="u">'+esc(r.user)+"</span>\n"+esc(r.text)).join("\n\n")+"</pre>":'<p class="empty">No shell activity yet'+(ME.live?"":" (delayed)")+".</p>");
+      }else{
+        setBody(t,'<p class="empty">Windows desktops are not part of this view yet.</p>');
+      }
+      const ts=STATE.snaps&&STATE.snaps[b.id];
+      if(ts){const bd=t.querySelector(".body");const im=document.createElement("div");im.innerHTML='<hr><img alt="'+esc(b.label)+' site, '+hhmm(ts)+'" src="/api/snapshot/'+b.id+"/"+ts+'">';bd.appendChild(im)}
+    }
+  }catch(e){$("#sub").textContent="Cannot reach the coach view: "+e.message}
+}
+refresh();setInterval(refresh,5000);
+</script></body></html>

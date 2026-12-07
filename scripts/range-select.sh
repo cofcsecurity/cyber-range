@@ -280,6 +280,16 @@ diagnose() {
   d_add() { eval "$1=\"\${$1:+\$$1\$NL}\$2\""; }
   case "$GRACE_MIN" in ""|*[!0-9]*) d_add D_ERR "grace period must be a whole number of minutes"; return 0;; esac
   case "$PRACTICE_MIN" in ""|*[!0-9]*|0) d_add D_ERR "practice length must be a whole number of minutes (60 / 120 / 435 for a full day, or custom)"; return 0;; esac
+  if [ "$(getv ENABLE_SPECTATOR)" = 1 ]; then
+    if [ "$(getv ENABLE_SPECTATOR_DELAY)" = 0 ]; then
+      d_add D_WARN "the public spectator page is LIVE (no delay): Red and Blue players can open it too and watch the range in real time"
+    else
+      d_add D_NOTE "public spectator page: delayed ${SPECTATOR_DELAY_SEC:-300} s"
+    fi
+    if [ "$(getv ENABLE_COACH)" = 1 ]; then
+      [ "$(getv ENABLE_COACH_DELAY)" = 0 ] && d_add D_NOTE "coach views: LIVE, read-only" || d_add D_NOTE "coach views: delayed ${SPECTATOR_DELAY_SEC:-300} s, read-only"
+    fi
+  fi
   # grace suggestion = the maximum GRACE_REC_MIN of the selection; limit = the maximum
   # TIME_LIMIT_MIN (a stack runs as long as its longest scenario)
   for c in $RANGE_SCENARIOS; do

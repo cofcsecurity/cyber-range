@@ -129,6 +129,11 @@
   .tv { position:relative; border-radius:6px; overflow:hidden; border:1px solid #333; }
   .tv canvas { width:100%; height:220px; display:block; image-rendering:pixelated; }
   .tv span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:800 22px/1 -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing:3px; color:#fff; text-shadow:0 0 6px #000, 0 0 2px #000; }
+  .snapx { margin-top:6px; min-width:44px; min-height:36px; padding:4px 10px; border:1px solid var(--panel-line); border-radius:6px; background:none; color:inherit; font:inherit; cursor:pointer; }
+  .snapx:focus-visible, #xbig button:focus-visible { outline:3px solid #4aa3ff; }
+  #xbig { position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:12px; }
+  #xbig img { max-width:100%; max-height:calc(100% - 56px); background:#fff; pointer-events:none; user-select:none; }
+  #xbig button { margin-top:10px; min-width:88px; min-height:44px; font:inherit; font-size:16px; border-radius:8px; border:0; background:#fff; color:#111; cursor:pointer; }
   img.snap { width:100%; height:auto; display:block; border:1px solid var(--panel-line); border-radius:6px; background:#fff; pointer-events:none; user-select:none; }
   .cap { color:var(--mute); font-size:12px; margin-top:4px; }
   .back { border:0; background:none; color:var(--blue); cursor:pointer; font:inherit; font-size:13px; padding:2px 0; margin-bottom:8px; display:inline-flex; align-items:center; gap:4px; }
@@ -843,7 +848,7 @@ function detail(n) {
   const conns = Object.entries(n.conns).map(([k, c]) => { const o = state.nodes.find(x => x.id === k); return `<tr><td>${esc(o ? o.label : k)}</td><td>${c} connection${c > 1 ? "s" : ""}</td></tr>`; }).join("");
   const dead = !n.up || n.svcs.some(s => !svcUp(n, s) && /http|web/.test(s.name + svcName(n, s)));
   const snap = dead && (st || /http|web/.test(n.svcs.map(s => s.name).join())) ? `<h3>What its site looks like</h3><div class="tv"><canvas id="tv" width="320" height="200"></canvas><span>NO SIGNAL</span></div>`
-             : st ? `<h3>What its site looks like<span class="n">${clock(st)}</span></h3><img class="snap" draggable="false" alt="Picture of the ${esc(n.label)} page at ${clock(st)}" src="/api/snapshot/${esc(n.id)}/${st}"><div class="cap">(Static image)</div>`
+             : st ? `<h3>What its site looks like<span class="n">${clock(st)}</span></h3><img class="snap" draggable="false" alt="Picture of the ${esc(n.label)} page at ${clock(st)}" src="/api/snapshot/${esc(n.id)}/${st}"><div class="cap">(Static image)</div><button type="button" class="snapx" data-src="/api/snapshot/${esc(n.id)}/${st}" data-alt="Picture of the ${esc(n.label)} page at ${clock(st)}">Expand picture</button>`
              : why ? `<h3>What its site looks like</h3><div class="none">No picture: ${esc(why)}.</div>` : "";
   if (state.replay) return `<button class="back" id="back" type="button">${icon("back")}Everyone on the range</button>
     <h2 class="box" tabindex="-1">${esc(n.label)}</h2><div class="ip">${esc(n.ip || "")}, at ${clock(state.ts)}, ${n.up ? '<span class="up-t">up</span>' : '<span class="down-t">down</span>'}</div>${alerts}
@@ -1151,6 +1156,36 @@ let rz = null; addEventListener("resize", () => { clearTimeout(rz); rz = setTime
 let timer = null;
 function schedule() { clearInterval(timer); timer = setInterval(tick, still() ? 30000 : 4000); }
 tick(); schedule();
+</script>
+<script>
+/* Expand a picture to full size. It is the same delayed, scrubbed image the page already shows, only larger. */
+(function () {
+  let opener = null;
+  function close() {
+    const o = document.getElementById("xbig"); if (!o) return;
+    o.remove(); document.body.style.overflow = "";
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (opener && document.contains(opener)) opener.focus();
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest(".snapx"); if (!b) return;
+    opener = b;
+    const o = document.createElement("div"); o.id = "xbig"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-label", b.dataset.alt || "Picture");
+    const im = document.createElement("img"); im.alt = b.dataset.alt || ""; im.draggable = false; im.src = b.dataset.src;
+    const c = document.createElement("button"); c.type = "button"; c.textContent = "Back"; c.setAttribute("aria-label", "Close the large picture");
+    c.onclick = close; o.append(im, c); document.body.append(o); document.body.style.overflow = "hidden";
+    if (o.requestFullscreen) o.requestFullscreen().catch(() => {});
+    c.focus();
+    /* a tap on the picture's backdrop also closes it, for touch */
+    o.addEventListener("click", ev => { if (ev.target === o) close(); });
+  });
+  document.addEventListener("keydown", e => {
+    if (!document.getElementById("xbig")) return;
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    if (e.key === "Tab") { e.preventDefault(); document.querySelector("#xbig button").focus(); }
+  });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) close(); });
+})();
 </script>
 </body>
 </html>

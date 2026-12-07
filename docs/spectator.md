@@ -1,5 +1,7 @@
 # Spectator overview
 
+
+Coaches get a per-team, login-gated copy of this view; see [coach-view.md](coach-view.md). The public page can also be switched to live (not delayed) in the selector; it warns, because Red and Blue players can open it.
 A public, read-only picture of the range for people watching: organizers, a gallery
 at an event, a projector in the corner. It needs no login and no tunnel, the same as
 the scoreboard. Players are not given the address and have nothing to gain from it (see
