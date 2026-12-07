@@ -103,7 +103,7 @@ def test_unknown_box_and_windows_without_the_lifeline(hd):
 
 def test_scoring_password_applied_and_not_kept(hd, monkeypatch):
     m = hd()
-    monkeypatch.setattr(m, "apply_to_scoring", lambda s, u, p: (True, "ok"))
+    monkeypatch.setattr(m, "apply_to_scoring", lambda s, u, p, team="Blue": (True, "ok"))
     c = m.app.test_client()
     signin(c, "blueteam", BLUE_PW)
     c.post("/tickets/new", data={"category": "scoring-credential", "service": "range-mysql", "acct_user": "range_user", "new_password": "short"})
