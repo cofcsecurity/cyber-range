@@ -144,6 +144,26 @@ scope for Red and Blue. Details: [docs/spectator.md](docs/spectator.md).
 
 ![Webmail as spectators see it](docs/screenshots/overview-mail.png)
 
+### Several Blue teams
+
+With `BLUE_TEAMS` set (selector: "Blue teams") the range builds one network per team, for example `4:mini,4:mini` to split eight
+people into two teams of four. Each team gets its own subnet, VPN configs, logins, score and handout, and the overview draws one
+zone per team with its players, network size and difficulty. See [docs/multi-team.md](docs/multi-team.md).
+
+![The selector with two Blue teams](docs/screenshots/selector-teams.png)
+
+![Spectator overview with two Blue teams, served over HTTPS](docs/screenshots/overview-teams.png)
+
+### Coach view
+
+An optional, login-gated view per Blue team (one login per team, loopback only, reached through an SSH tunnel). It shows that
+team's shell sessions and site pictures, delayed like the public page and read-only. Any box tile expands to full size. See
+[docs/coach-view.md](docs/coach-view.md). Interactive coaching is planned and not built yet.
+
+![Coach view for Blue team 2](docs/screenshots/coach-team2.png)
+
+![A box expanded to full size, with its Back button](docs/screenshots/coach-expanded.png)
+
 ## Reaching the boxes
 
 Without the VPN, every box is reached through the bastion:
@@ -217,6 +237,12 @@ each is for. Post the message and attach `player-credentials.txt`,
 [docs/acmee-staff.md](docs/acmee-staff.md). The message tells players how to reach the
 jump box, the scoreboard, the help desk and (when on) the VPN and the spectator view.
 With the VPN on, send each player their own `vpn-configs/` file in a direct message.
+
+With several Blue teams `scripts/range-handout.sh` writes one folder per team (`handout/team-<k>/`: message, credentials, VPN configs
+and a Blue packet that states the team's network size and difficulty). The packet's connection section for team 2, with the
+password hidden and example addresses:
+
+![Blue packet, team 2](docs/screenshots/blue-packet-team2.png)
 
 ## Organizer docs
 

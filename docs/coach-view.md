@@ -19,6 +19,8 @@ coach off) is unchanged.
 
 ## What a coach sees
 
+![Coach view for Blue team 2](screenshots/coach-team2.png)
+
 - Every box of their team: its shell sessions (Linux boxes) and, for the web and mail boxes, the same still pictures of the
   site the public page has.
 - A banner that says which mode it is: amber **DELAYED, read-only** (history, not the box right now; it cannot be used to
@@ -55,6 +57,8 @@ scripts/range-ssh.sh scoring -L 8092:localhost:8092
 then open http://localhost:8092. It listens on 127.0.0.1 only. Ten wrong passwords lock all coach logins for five minutes.
 
 ## Expanding a view
+
+![A box expanded to full size](screenshots/coach-expanded.png)
 
 Every per-box tile in the coach view, and every site picture on the public page, has an Expand button: Enter or F on a
 focused tile (coach view), a tap or double-click, or the button, opens it full size (full screen where the browser allows);

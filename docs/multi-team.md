@@ -20,6 +20,8 @@ Networks: **full** (dns web mysql samba mail mongo dc fs ws1 ws2, 10 boxes), **s
 
 ## What each team gets
 
+![Overview with two Blue teams](screenshots/overview-teams.png)
+
 - Its own subnet: team 1 keeps `10.0.10.0/24`, team *k* is `10.0.(9+k).0/24`. Last octets are the same on every team
   (.5 dns, .10 web, .15 ws1, .20 mysql, .25 ws2, .30 samba, .40 mail, .50 fs, .60 dc, .80 mongo).
 - Isolation: network ACL deny rules block team-to-team traffic. Red and the bastion reach every team; white (scoring) too.

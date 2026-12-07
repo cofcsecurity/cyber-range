@@ -32,7 +32,7 @@ const $=s=>document.querySelector(s);
 let ME=null, STATE=null, last={}, expanded=null, opener=null;
 const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
 const hhmm=t=>new Date(t*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
-async function j(u){const r=await fetch(u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);return r.json()}
+async function j(u){const r=await fetch(location.origin+u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);return r.json()}
 function banner(){
   const b=$("#banner");
   if(ME.live){b.className="live";b.innerHTML="LIVE, read-only <small>You see this team now. Nothing here can be typed into.</small>"}
@@ -100,5 +100,7 @@ async function refresh(){
     }
   }catch(e){$("#sub").textContent="Cannot reach the coach view: "+e.message}
 }
-refresh();setInterval(refresh,5000);
+/* a link can open one box full size: #expand=<box id> */
+let deep=(location.hash.match(/^#expand=([a-z0-9_-]+)$/)||[])[1];
+refresh().then(()=>{if(deep){const t=document.getElementById("t-"+deep);if(t)toggle(t)}});setInterval(refresh,5000);
 </script></body></html>
