@@ -1018,8 +1018,9 @@ function header() {
   $("round").textContent = state.round && state.round.number != null ? state.round.number + (state.round.engine_paused ? ", paused" : "") : "–";
   const sc = state.score || {};
   const many = (sc.labels || []).length > 1;   // several Blue teams: every team's score, in the board's order
-  $("scorelbl").textContent = many ? sc.labels.join(" / ") + " score" : (sc.labels && sc.labels[0] ? sc.labels[0] : "Blue") + " score";
-  $("score").textContent = many ? sc.labels.map((_, i) => Number(sc.total[i] || 0).toLocaleString()).join(" / ") : sc.total && sc.total[0] != null ? Number(sc.total[0]).toLocaleString() : "–";
+  $("scorelbl").textContent = many ? (sc.labels.length > 3 ? "Scores, teams 1 to " + sc.labels.length : sc.labels.join(" / ") + " score") : (sc.labels && sc.labels[0] ? sc.labels[0] : "Blue") + " score";
+  $("score").textContent = many ? sc.labels.map((_, i) => Number(sc.total[i] || 0).toLocaleString(undefined, sc.labels.length > 3 ? {notation: "compact", maximumFractionDigits: 1} : {})).join(" / ") : sc.total && sc.total[0] != null ? Number(sc.total[0]).toLocaleString() : "–";
+  $("scorelbl").title = many ? sc.labels.join(" / ") + " score" : "";   // the names, when the label is shortened
   const own = state.nodes.filter(owned).length, blues = state.nodes.filter(n => n.zone === "blue").length;
   $("owned").textContent = own + " of " + blues; $("ownstat").className = "stat" + (own ? " hot" : "");
   const P = presence(); $("pblue").textContent = P.blue.length; $("pred").textContent = P.red.length; $("pgold").textContent = P.gold.length;
