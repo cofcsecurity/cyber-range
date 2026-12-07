@@ -5,6 +5,7 @@ the shell output its staff logins produced since the last ask (provision/whitete
 /var/lib/overview-coach/shell/<box id>.jsonl. The coach page serves it no newer than the coach delay allows.
 Read-only on the range: the only command sent reads and empties the whiteteam log files."""
 import base64, json, os, re, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 DIR = os.environ.get("COACH_DIR", "/var/lib/overview-coach")
 BOXES_FILE = os.environ.get("OVERVIEW_BOXES", "/etc/overview/boxes.tsv")
@@ -174,6 +175,10 @@ def win_cycle(ssm, ec2, setup_done):
         try:
             win_run(ssm, [iid], [head + body]); setup_done[iid] = time.time()
         except Exception as e: print("coach win setup failed:", box, e, file=sys.stderr)
+    if INTERACTIVE:
+        try:
+            import coach_guac; coach_guac.write()
+        except Exception as e: print("coach guac mapping failed:", e, file=sys.stderr)
     if ids:
         for iid, txt in win_run(ssm, list(ids), [WIN_PULL]).items(): win_save(ids[iid], txt, int(time.time()))
 

@@ -1,5 +1,5 @@
 # WHITE TEAM, Windows boxes (docs/coach-view.md). Sent over SSM by scoring/overview/coach_capture.py; safe to run again.
-#   1. a small picture of each logged-in desktop every 10 s (a scheduled task in the player's own session), kept in C:\ProgramData\whiteteam\snap
+#   1. a small picture of each logged-in desktop every 10 s (a program in each player's own session, started at logon), kept in C:\ProgramData\whiteteam\snap
 #   2. RDP shadowing allowed, with the player's consent every time (Shadow = 1 full control, 3 view only: never 2 or 4, which are silent)
 #   3. a local admin `wt-coach` with its own password, for the coach to shadow with (shadowing needs admin on the target)
 param([string]$CoachPw = '', [string]$Station = '', [string]$Mode = '1')
@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Continue'
 $d = 'C:\ProgramData\whiteteam'
 New-Item -ItemType Directory -Force "$d\snap" | Out-Null
 icacls $d /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
+icacls $d /grant 'BUILTIN\Users:(RX)' | Out-Null   # the picture program runs as the player, so it must be able to read its script
 icacls "$d\snap" /grant 'BUILTIN\Users:(OI)(CI)M' | Out-Null
 $snap = @'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -23,19 +24,29 @@ while ($true) {
     $small = New-Object Drawing.Bitmap(480, 300); $g2 = [Drawing.Graphics]::FromImage($small)
     $g2.InterpolationMode = 'HighQualityBicubic'; $g2.DrawImage($full, 0, 0, 480, 300); $g2.Dispose(); $full.Dispose()
     $small.Save($out + '.tmp', $codec, $ep); $small.Dispose(); Move-Item -Force ($out + '.tmp') $out
-  } catch { }
+  } catch { $_ | Out-String | Set-Content ('C:\ProgramData\whiteteam\snap\error-' + $me + '.txt') }
   Start-Sleep -Seconds 10
 }
 '@
 Set-Content -Path "$d\snap.ps1" -Value $snap
-$act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\ProgramData\whiteteam\snap.ps1'
-$trg = New-ScheduledTaskTrigger -AtLogOn
-$pri = New-ScheduledTaskPrincipal -GroupId 'BUILTIN\Users' -RunLevel Limited
-$set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel
+# started at every logon, in that user's own session (a scheduled task cannot reach a desktop that is not its own)
 Unregister-ScheduledTask -TaskName 'WhiteTeam-Snapshot' -Confirm:$false -ErrorAction SilentlyContinue
-Register-ScheduledTask -TaskName 'WhiteTeam-Snapshot' -Action $act -Trigger $trg -Principal $pri -Settings $set | Out-Null
-# desktops that are already open: start the picture loop in each of them now
-Get-ScheduledTask -TaskName 'WhiteTeam-Snapshot' | Start-ScheduledTask -ErrorAction SilentlyContinue
+Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'WhiteTeamSnapshot' -Type String `
+  -Value 'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\ProgramData\whiteteam\snap.ps1'
+$shadow = @'
+param([string]$Mode = 'view')
+Add-Type -AssemblyName System.Windows.Forms
+$id = $null
+foreach ($l in (query user 2>$null | Select-Object -Skip 1)) {
+  $t = ($l -replace '^[> ]', '') -split '\s+'
+  if ($t.Count -ge 4 -and $t[0] -notlike 'wt-coach*' -and $l -match 'Active') { $id = ($t | Where-Object { $_ -match '^\d+$' } | Select-Object -First 1); break }
+}
+if (-not $id) { [Windows.Forms.MessageBox]::Show('Nobody is signed in on this box with a desktop to shadow.', 'WHITE TEAM') | Out-Null; exit }
+$a = @("/v:localhost", "/shadow:$id")
+if ($Mode -eq 'control') { $a += '/control' }
+Start-Process mstsc.exe -ArgumentList $a -Wait
+'@
+Set-Content -Path "$d\shadow.ps1" -Value $shadow
 if ($CoachPw) {
 # shadowing: with the player's consent, never silent
   $ts = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services'
@@ -43,13 +54,24 @@ if ($CoachPw) {
   $mode = if ($Mode -eq '3') { 3 } else { 1 }
   Set-ItemProperty -Path $ts -Name Shadow -Value $mode -Type DWord
   $sec = ConvertTo-SecureString $CoachPw -AsPlainText -Force
-  if (Get-LocalUser -Name 'wt-coach' -ErrorAction SilentlyContinue) { Set-LocalUser -Name 'wt-coach' -Password $sec }
-  else { New-LocalUser -Name 'wt-coach' -Password $sec -PasswordNeverExpires -Description 'WHITE TEAM coach login - OUT OF SCOPE for Red and Blue' | Out-Null }
-  Add-LocalGroupMember -Group 'Administrators' -Member 'wt-coach' -ErrorAction SilentlyContinue
-  Add-LocalGroupMember -Group 'Remote Desktop Users' -Member 'wt-coach' -ErrorAction SilentlyContinue
+  # two local admins, one per way of shadowing, with the same box-own password. Logging in as either one runs shadow.ps1 at once
+  # (a scheduled task at logon: a program named by the RDP client is not honoured on Windows Server), so the coach lands in the player's
+  # session, after the player has said yes.
+  foreach ($pair in @(@('wt-coach', 'view'), @('wt-coach-ctl', 'control'))) {
+    $u = $pair[0]
+    if (Get-LocalUser -Name $u -ErrorAction SilentlyContinue) { Set-LocalUser -Name $u -Password $sec }
+    else { New-LocalUser -Name $u -Password $sec -PasswordNeverExpires -Description 'WHITE TEAM coach, out of scope for Red and Blue' | Out-Null }
+    Add-LocalGroupMember -Group 'Administrators' -Member $u -ErrorAction SilentlyContinue
+    Add-LocalGroupMember -Group 'Remote Desktop Users' -Member $u -ErrorAction SilentlyContinue
+    $tn = 'WhiteTeam-Shadow-' + $pair[1]
+    Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction SilentlyContinue
+    $who = "$env:COMPUTERNAME\$u"
+    Register-ScheduledTask -TaskName $tn -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\whiteteam\shadow.ps1 ' + $pair[1])) `
+      -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $who) -Principal (New-ScheduledTaskPrincipal -UserId $who -LogonType Interactive -RunLevel Highest) | Out-Null
+  }
 }
 if ($Station) {
   Remove-NetFirewallRule -DisplayName 'WhiteTeam-Shadow' -ErrorAction SilentlyContinue
   New-NetFirewallRule -DisplayName 'WhiteTeam-Shadow' -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress $Station -Action Allow | Out-Null
 }
-'whiteteam-win: ok'
+if ($CoachPw -and -not (Get-LocalUser -Name 'wt-coach' -ErrorAction SilentlyContinue)) { 'whiteteam-win: FAILED wt-coach' } else { 'whiteteam-win: ok' }
