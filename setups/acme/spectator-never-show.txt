@@ -1,0 +1,10 @@
+# What the spectator overview must never show, for every ACME build (scoring/overview/spoilers.py).
+# A scenario can add its own: setups/acme/scenarios/<scenario>/spectator-never-show.txt
+# scoring/deploy.sh also adds the range passwords and this build's planted web flaws by itself.
+#
+#   text: <words>     shown as [hidden] (a bare line means the same)
+#   re: <regex>       the same, for a regular expression
+#   event: <regex>    drop an event whose text matches
+#   field: <key>      remove that key from everything spectators get
+#   nosnap: <box id>  never take a picture of that box
+re: (?i)flag\{[^}]*\}
