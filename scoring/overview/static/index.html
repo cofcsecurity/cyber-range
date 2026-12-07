@@ -155,7 +155,7 @@
   #latest.pop { animation:pop 1.2s cubic-bezier(.2,.8,.2,1); }
   @keyframes pop { 0% { transform:translateY(100%); background:#3a2e0c; } 18% { transform:translateY(0); } 60% { background:#3a2e0c; } 100% { background:#0c131c; } }
   /* the tape is tabular market data, so it is set in monospace like a real ticker */
-  #tape { flex:1; overflow:hidden; position:relative; font:600 clamp(14px, .95vw, 18px)/var(--fh) "SF Mono", Menlo, Consolas, "Roboto Mono", monospace; }
+  #tape { flex:1; margin-left:22px; overflow:hidden; position:relative; font:600 clamp(14px, .95vw, 18px)/var(--fh) "SF Mono", Menlo, Consolas, "Roboto Mono", monospace; }
   /* the tape has three styles, picked with the Tape button. Flip and pages show the quotes that fit, hold them,
      then change to the next set: flip turns every letter over like a station departures board, pages fades.
      Scroll is the classic ticker that moves right to left without stopping. */
@@ -512,7 +512,14 @@ function labels(L) {
   for (const z of L.zones) {
     if (!z.list.length && z.id !== "blue") continue;
     const st = ZSTYLE[z.id], sn = subnet(z.list);
-    el("text", {x:z.x + 16, y:z.y + 22, class:"zlabel halo zt-" + z.id}, lab, `${st.t}<tspan class="zsub" dx="8">${esc(st.d)}${sn && z.id !== "edge" ? ", " + sn : ""}</tspan>`);
+    const t = el("text", {x:z.x + 16, y:z.y + 22, class:"zlabel halo zt-" + z.id}, lab, "");
+    // the longest wording that still fits inside the zone's box: description + subnet, then subnet alone, then the name
+    const subs = [esc(st.d) + (sn && z.id !== "edge" ? ", " + sn : ""), sn && z.id !== "edge" ? sn : "", ""];
+    for (const sub of subs) {
+      t.innerHTML = st.t + (sub ? `<tspan class="zsub" dx="8">${sub}</tspan>` : "");
+      let w = 0; try { w = t.getComputedTextLength(); } catch (e) {}
+      if (!w || w <= z.w - 40) break;
+    }
   }
   flowKey = "";
 }
@@ -761,8 +768,8 @@ $("panel").addEventListener("click", e => {
 
 function timelineSection(limit = 6) {
   const t = ((story && story.timeline) || []).filter(e => !state.replay || e.ts <= state.ts), why = explaining();
-  if (!t.length) return `<h2>What Red did</h2><div class="none">Nothing yet: no footholds, no outages.</div>`;
-  return `<h2>What Red did<span class="n">${t.length > limit ? "newest " + limit + " of " + t.length : ""}</span></h2>` +
+  if (!t.length) return `<h2>Red Activity</h2><div class="none">Nothing yet: no footholds, no outages.</div>`;
+  return `<h2>Red Activity<span class="n">${t.length > limit ? "newest " + limit + " of " + t.length : ""}</span></h2>` +
     t.slice(0, limit).map(e => `<div class="tr tl k-${esc(e.kind)}"><span class="dot"></span><span class="t">${esc(e.text)}${why && e.why ? `<span class="why">${esc(e.why)}</span>` : ""}</span><span class="when">${clock(e.ts).replace(/:\d\d(?= |$)/, "")}</span></div>`).join("");
 }
 function highlightsSection() {
@@ -808,7 +815,7 @@ function board() {
                  : `<div class="none">Nobody signed in</div>`);
   const s = state.services;
   const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">No scored services yet</div>`;
-  return (explaining() ? introSection() : "") + sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
+  return (explaining() ? introSection() : "") + sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team") +
     `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + (explaining() ? "" : LEGEND) + tools() +
     `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
 }
@@ -824,7 +831,7 @@ function detail(n) {
   const conns = Object.entries(n.conns).map(([k, c]) => { const o = state.nodes.find(x => x.id === k); return `<tr><td>${esc(o ? o.label : k)}</td><td>${c} connection${c > 1 ? "s" : ""}</td></tr>`; }).join("");
   const dead = !n.up || n.svcs.some(s => !svcUp(n, s) && /http|web/.test(s.name + svcName(n, s)));
   const snap = dead && (st || /http|web/.test(n.svcs.map(s => s.name).join())) ? `<h3>What its site looks like</h3><div class="tv"><canvas id="tv" width="320" height="200"></canvas><span>NO SIGNAL</span></div>`
-             : st ? `<h3>What its site looks like<span class="n">${clock(st)}</span></h3><img class="snap" draggable="false" alt="Picture of the ${esc(n.label)} page at ${clock(st)}" src="/api/snapshot/${esc(n.id)}/${st}"><div class="cap">A still picture taken by the organizers, as late as the rest of the page. Nothing on it can be clicked.</div>`
+             : st ? `<h3>What its site looks like<span class="n">${clock(st)}</span></h3><img class="snap" draggable="false" alt="Picture of the ${esc(n.label)} page at ${clock(st)}" src="/api/snapshot/${esc(n.id)}/${st}"><div class="cap">(Static image)</div>`
              : why ? `<h3>What its site looks like</h3><div class="none">No picture: ${esc(why)}.</div>` : "";
   if (state.replay) return `<button class="back" id="back" type="button">${icon("back")}Everyone on the range</button>
     <h2 class="box" tabindex="-1">${esc(n.label)}</h2><div class="ip">${esc(n.ip || "")}, at ${clock(state.ts)}, ${n.up ? '<span class="up-t">up</span>' : '<span class="down-t">down</span>'}</div>${alerts}
@@ -977,7 +984,7 @@ function header() {
   const d = $("delay");
   if (state.delay) { d.className = "badge delay"; d.textContent = Math.floor(state.delay / 60) + ":" + String(state.delay % 60).padStart(2, "0") + " behind"; }
   else { d.className = "badge live"; d.textContent = "Live, for testing"; }
-  let sub = "Picture from " + clock(state.ts) + (state.delay ? ", held back so no team can use it" : "");
+  let sub = "Picture from " + clock(state.ts);
   // the organizers' copy (stage 7): live, behind a password, on the scoring box's loopback only
   if (state.organizer) { d.className = "badge stale"; d.textContent = "Live: organizers only"; sub = "Not delayed. Keep this screen away from players."; }
   const ps = !state.replay && story && story.paused_since;

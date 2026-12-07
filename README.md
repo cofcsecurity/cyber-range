@@ -28,7 +28,7 @@ The build prints these addresses at the end (and copies them to the clipboard);
 | VPN | players and Gold | WireGuard config from `vpn-configs/` (`blueN`, `redN`, `goldN`), one per person; setup for every system in [docs/vpn.md](docs/vpn.md) |
 | Scoreboard | everyone | `https://<scoring box IP>` in a browser (self-signed certificate) |
 | Help desk | Blue and Gold | `http://10.0.20.10:8080` over the VPN, or `ssh -L 8080:10.0.20.10:8080 player@<jump box IP>` then `http://localhost:8080` |
-| Spectator view | anyone watching | `http://<scoring box IP>:8090`, public, no login, 5 minutes behind ([docs/spectator.md](docs/spectator.md)) |
+| Spectator view | anyone watching | `https://<scoring box IP>:8090`, public, no login, 5 minutes behind ([docs/spectator.md](docs/spectator.md)) |
 | Caldera | organizers | `scripts/range-ssh.sh caldera -L 8888:localhost:8888`, then `http://localhost:8888` |
 
 Do not run `terraform apply` or `terraform destroy` by hand: the scripts also
@@ -127,7 +127,7 @@ From a terminal: `scripts/range-up.sh --pick` (numbered toggles),
 ## Spectator overview
 
 A public, read-only picture of the range for people watching, at
-`http://<scoring box>:8090` with no login and no tunnel (the build prints the address).
+`https://<scoring box>:8090` with no login and no tunnel (the build prints the address).
 It is a Packet Tracer style map built from the setup's box list. It shows every box and
 its services, Blue, Red and Gold presence (who is signed in where, with range addresses),
 the scoreboard, box health and live traffic, and a snapshot of what the website and

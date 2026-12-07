@@ -39,7 +39,7 @@ IFACE=$(ip -o -4 route show to default | awk '{print $5}' | head -1)
 
 cat > range-vpn-rules.sh <<RULES
 #!/bin/bash
-# $1 = up | down. Called by wg-quick (PostUp / PostDown). Holds each VPN role to its part of the range.
+# \$1 = up | down. Called by wg-quick (PostUp / PostDown). Holds each VPN role to its part of the range.
 IFACE=${IFACE}
 T() { iptables "\$@"; }
 if [ "\$1" = up ]; then

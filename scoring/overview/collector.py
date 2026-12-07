@@ -279,9 +279,13 @@ def vpn_name(ip):
     return "blue%d" % (n - 1) if n < 64 else "red%d" % (n - 64) if n < 128 else "gold%d" % (n - 128)
 
 
+# the organizers sign in with the instance's own default login (their key pair) or the gold account; players never get these
+GOLD_USERS = {"ubuntu", "ec2-user", "admin", "ssm-user"}
+
+
 def role_of(user, tty, frm, box):
     u = user.lower(); v = vpn_name(frm) or ""
-    if u.startswith("gold") or v.startswith("gold"): return "gold"
+    if u.startswith("gold") or v.startswith("gold") or u in GOLD_USERS: return "gold"
     if u in ("redplayer", "kali") or u.startswith("red") or v.startswith("red") or box in RED_BOXES: return "red"
     return "blue"
 
