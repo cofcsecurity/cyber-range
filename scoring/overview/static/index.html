@@ -18,7 +18,11 @@
     var x = null; try { x = localStorage.getItem("overview-explain"); } catch (e) {}
     // /?explain opens it with explain on for this visit (a link for newcomers), without remembering it
     document.documentElement.dataset.explain = x === "on" || /[?&]explain(=|&|$)/.test(location.search) ? "on" : "off";
-    document.documentElement.dataset.projector = /[?&]projector(=|&|$)/.test(location.search) ? "on" : "off"; })();
+    document.documentElement.dataset.projector = /[?&]projector(=|&|$)/.test(location.search) ? "on" : "off";
+    // the ticker tape: a flip board unless this browser chose pages or scroll; /?tape=scroll picks one for this visit
+    var tp = null; try { tp = localStorage.getItem("overview-tape"); } catch (e) {}
+    var tq = (location.search.match(/[?&]tape=(flip|pages|scroll)/) || [])[1];
+    document.documentElement.dataset.tape = tq || (/^(flip|pages|scroll)$/.test(tp) ? tp : "flip"); })();
 </script>
 <style>
   /* Two themes over one set of roles. The header and ticker are broadcast chrome and stay dark in both. */
@@ -66,7 +70,7 @@
   .title { flex:1 1 auto; min-width:0; }
   .title h1 { font-size:19px; margin:0; font-weight:700; }
   .title .sub { color:var(--dim); font-size:13px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .badge { display:inline-block; font-size:12px; font-weight:700; padding:3px 9px; border-radius:4px; margin-right:8px; font-variant-numeric:tabular-nums; }
+  .badge { display:inline-block; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px; margin-right:8px; font-variant-numeric:tabular-nums; }
   .badge.delay { background:#3a2e0c; color:#ffd666; border:1px solid #6b5412; }
   .badge.live { background:#10263f; color:#9cc4ff; border:1px solid #24466e; }
   .badge.stale { background:#3b0b0b; color:#ffb0b0; border:1px solid #6b1212; }
@@ -112,7 +116,7 @@
   .alert.red { background:color-mix(in srgb, var(--disc-red) 14%, var(--panel)); color:var(--red); }
   .alert.warn { background:color-mix(in srgb, var(--warn-bg) 16%, var(--panel)); color:var(--warn); }
   .alert.down { background:color-mix(in srgb, var(--ink) 10%, var(--panel)); color:var(--ink); }
-  .pill { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:10px; font-size:12px; margin:0 4px 4px 0; color:#fff; }
+  .pill { display:inline-flex; align-items:center; gap:5px; padding:4px 11px; border-radius:10px; font-size:12px; margin:0 4px 4px 0; color:#fff; }
   .pill.up { background:var(--ok); } .pill.down { background:var(--fail); }
   [data-theme="dark"] .pill.up { color:#05210f; } [data-theme="dark"] .pill.down { color:#0d131a; }
   .pill.down .nm { text-decoration:line-through; }
@@ -146,14 +150,30 @@
   /* stock-market ticker: the newest event pops in on the left, everything scrolls past on the right */
   footer { --fh:clamp(46px, 3vw, 60px); height:var(--fh); background:var(--tape); color:#d7e2ee; display:flex; align-items:stretch; overflow:hidden; border-top:2px solid #233042; }
   #latest { flex:none; display:flex; align-items:center; gap:10px; min-width:380px; max-width:46vw; padding:0 16px; background:#0c131c; border-right:2px solid #233042; font-size:clamp(14px, 1vw, 19px); font-weight:600; line-height:1.2; }
-  #latest .tag { flex:none; font-size:12px; font-weight:800; color:#05080c; background:#ffd666; padding:3px 8px; border-radius:3px; }
+  #latest .tag { flex:none; font-size:12px; font-weight:800; color:#05080c; background:#ffd666; padding:5px 9px; border-radius:4px; }
   #latest .q { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin:0; }
   #latest.pop { animation:pop 1.2s cubic-bezier(.2,.8,.2,1); }
   @keyframes pop { 0% { transform:translateY(100%); background:#3a2e0c; } 18% { transform:translateY(0); } 60% { background:#3a2e0c; } 100% { background:#0c131c; } }
   /* the tape is tabular market data, so it is set in monospace like a real ticker */
   #tape { flex:1; overflow:hidden; position:relative; font:600 clamp(14px, .95vw, 18px)/var(--fh) "SF Mono", Menlo, Consolas, "Roboto Mono", monospace; }
-  #track { position:absolute; white-space:nowrap; will-change:transform; animation:tape var(--dur, 60s) linear infinite; }
+  /* the tape has three styles, picked with the Tape button. Flip and pages show the quotes that fit, hold them,
+     then change to the next set: flip turns every letter over like a station departures board, pages fades.
+     Scroll is the classic ticker that moves right to left without stopping. */
+  #track { position:absolute; left:0; white-space:nowrap; transition:opacity .3s ease; }
+  #track.out { opacity:0; }
+  [data-tape="scroll"] #track { will-change:transform; animation:tape var(--dur, 60s) linear infinite; transition:none; }
   @keyframes tape { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+  [data-tape="flip"] #tape .q { font-size:1.12em; gap:8px; }
+  .fl { display:inline-block; min-width:1ch; padding:0 .18em; margin:0 1px; line-height:1.7; border-radius:3px; text-align:center; vertical-align:middle;
+        background:linear-gradient(#253243, #1a2430 48%, #000 48%, #000 53%, #151e29 53%, #0f1720);
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 2px 3px rgba(0,0,0,.7); }
+  .fl.f1 { animation:flapA 90ms linear; } .fl.f2 { animation:flapB 90ms linear; }
+  .fl.land { animation:land .35s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes flapA { 0% { transform:perspective(200px) rotateX(0); filter:brightness(1); } 49% { transform:perspective(200px) rotateX(-90deg); filter:brightness(.35); }
+                     51% { transform:perspective(200px) rotateX(90deg); filter:brightness(.35); } 100% { transform:perspective(200px) rotateX(0); filter:brightness(1); } }
+  @keyframes flapB { 0% { transform:perspective(200px) rotateX(0); filter:brightness(1); } 49% { transform:perspective(200px) rotateX(-90deg); filter:brightness(.35); }
+                     51% { transform:perspective(200px) rotateX(90deg); filter:brightness(.35); } 100% { transform:perspective(200px) rotateX(0); filter:brightness(1); } }
+  @keyframes land { 0% { transform:perspective(200px) rotateX(-35deg); } 60% { transform:perspective(200px) rotateX(12deg); } 100% { transform:perspective(200px) rotateX(0); } }
   .q { margin:0 26px 0 0; display:inline-flex; align-items:center; gap:6px; } .q .s { color:#8696a8; }
   .q.up { color:#4ade80; } .q.down { color:#ff7b7b; } .q.blue { color:#9cc0ff; } .q.red { color:#ff9a9a; } .q.gold { color:#ffd666; }
   .q.left, .q.round, .q.info { color:#cbd6e2; }
@@ -223,7 +243,7 @@
     aside { width:auto; max-width:none; border-left:0; border-top:1px solid var(--panel-line); }
     header { flex-wrap:wrap; gap:8px 16px; padding:10px 14px; } .title { flex-basis:calc(100% - 50px); } .who-on { border-left:0; padding-left:0; }
     #theme { order:-1; margin-left:auto; position:absolute; right:14px; top:10px; } header { position:relative; }
-    .title .sub { white-space:normal; }
+    .title .sub { white-space:normal; line-height:1.7; }
     footer { position:sticky; bottom:0; flex-direction:column; height:auto; }
     #latest { min-width:0; max-width:none; border-right:0; border-bottom:1px solid #233042; padding:8px 14px; }
     #tape { height:38px; line-height:38px; font-size:14px; }
@@ -231,7 +251,7 @@
   /* motion off (the header switch; off by default when the system asks for reduced motion): nothing moves,
      the tape is hidden (the latest headline stays), and the page updates every 30 seconds */
   [data-motion="off"] .flow, [data-motion="off"] #track, [data-motion="off"] #latest.pop { animation:none; }
-  [data-motion="off"] #tape { display:none; } [data-motion="off"] #latest { max-width:none; flex:1; border-right:0; }
+  [data-motion="off"] #tape, [data-motion="off"] #tapebtn { display:none; } [data-motion="off"] #latest { max-width:none; flex:1; border-right:0; }
   .tg { height:34px; padding:0 10px 0 8px; border-radius:8px; border:1px solid #2f3d4e; background:var(--night2); color:#dfe7f0; cursor:pointer; font:600 13px/1 inherit; font-family:inherit; display:inline-flex; align-items:center; gap:8px; flex:none; }
   .tg:hover { background:#223041; }
   .tg .sw { width:30px; height:18px; border-radius:9px; background:#3d4b5c; position:relative; flex:none; transition:background .15s; }
@@ -244,7 +264,7 @@
              border:1px solid var(--panel-line); border-radius:8px; padding:8px 14px; font-size:14px; font-weight:600; box-shadow:0 2px 10px rgba(0,0,0,.12); }
   .caption:empty { display:none; }
   #pause { display:none; background:#3a2e0c; color:#ffe08a; border-bottom:2px solid #6b5412; padding:8px 20px; font-weight:700; font-size:15px; align-items:center; gap:10px; }
-  body.paused #pause { display:flex; } body.paused #track { animation-play-state:paused; }
+  body.paused #pause { display:flex; }
   .tl .dot { background:var(--line); } .tl.k-red .dot { background:var(--disc-red); } .tl.k-up .dot { background:var(--ok); } .tl.k-down .dot { background:var(--ink); } .tl.k-blue .dot { background:var(--disc-blue); }
   .tl .when { color:var(--mute); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; margin-left:auto; }
   .hl { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
@@ -322,7 +342,8 @@
     <div class="stat"><b id="pred" class="red">0</b><span>Red on</span></div>
     <div class="stat"><b id="pgold" class="gold">0</b><span>Gold on</span></div>
   </div>
-  <button id="motion" class="tg" type="button" role="switch" aria-checked="true" title="Animation, the scrolling tape and 4-second updates"><span class="sw" aria-hidden="true"></span><span id="motionlbl">Motion on</span></button>
+  <button id="motion" class="tg" type="button" role="switch" aria-checked="true" title="Animation, the ticker tape and 4-second updates"><span class="sw" aria-hidden="true"></span><span id="motionlbl">Motion on</span></button>
+  <button id="tapebtn" class="tg" type="button" title="How the ticker tape at the bottom changes: flip board, pages or scroll"><span id="tapelbl">Tape: Flip</span></button>
   <button id="explain" class="tg" type="button" role="switch" aria-checked="false" title="Plain-language notes on what the map shows"><span class="sw" aria-hidden="true"></span><span id="explainlbl">Explain off</span></button>
   <button id="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
 </header>
@@ -777,7 +798,7 @@ function projectorBoard() {
   return timelineSection(5) + highlightsSection() + chartSection() +
     `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + (explaining() ? introSection() : "");
 }
-const TOOLS = `<div class="tools"><button class="rbtn" id="proj" type="button">Projector mode</button><a class="rbtn" href="/summary">Save a summary</a></div>`;
+const tools = () => `<div class="tools"><button class="rbtn" id="proj" type="button">Projector mode</button><a class="rbtn" href="/summary">Save a summary</a>${state.organizer ? '<a class="rbtn" href="/health">Overview health</a>' : ""}</div>`;
 
 function board() {
   if (projector()) return projectorBoard();
@@ -788,7 +809,7 @@ function board() {
   const s = state.services;
   const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">No scored services yet</div>`;
   return (explaining() ? introSection() : "") + sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
-    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + (explaining() ? "" : LEGEND) + TOOLS +
+    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + (explaining() ? "" : LEGEND) + tools() +
     `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
 }
 
@@ -870,11 +891,85 @@ function ticker() {
   for (const s of state.services) items.push(`<span class="q ${s.passing ? "up" : "down"}"><span class="s">${esc(s.name.replace(/^range-/, "").toUpperCase())}</span>${icon(s.passing ? "up" : "down")}${s.passing ? "UP" : "DOWN"}</span>`);
   for (const e of ev.slice(-11, -1).reverse()) items.push(`<span class="q ${esc(e.kind)}"><span class="s">${clock(e.ts)}</span>${icon(ARROW[e.kind] || "in")}${esc(e.text)}</span>`);
   const html = items.join("");
-  if (html === tapeKey) return;             // rebuilding restarts the scroll: only when something changed
+  if (html === tapeKey) return;             // repaging starts over at the first set: only when something changed
   tapeKey = html;
-  const t = $("track"); t.innerHTML = html + html;   // two copies: the loop is seamless at -50%
-  requestAnimationFrame(() => t.style.setProperty("--dur", Math.max(30, t.scrollWidth / 2 / 60) + "s"));   // ~60 px/s
+  tapePages(html);
 }
+
+// The tape. Scroll: two copies loop seamlessly at -50%. Flip and pages: split into sets that fit its width,
+// measured with every quote laid out once (as letter tiles for flip, so the tiles' width is counted).
+let TAPE = [], tapeAt = 0, tapeTimer = null;
+const TAPE_HOLD = 7000, TAPE_STYLES = { flip: "Flip", pages: "Pages", scroll: "Scroll" };
+const tapeStyle = () => document.documentElement.dataset.tape;
+function tapePages(html) {
+  const t = $("track"), W = $("tape").clientWidth, style = tapeStyle();
+  clearInterval(tapeTimer); t.classList.remove("out"); TAPE = [];
+  if (style === "scroll") {
+    t.innerHTML = html + html;
+    requestAnimationFrame(() => t.style.setProperty("--dur", Math.max(30, t.scrollWidth / 2 / 60) + "s"));   // ~60 px/s
+    return;
+  }
+  t.innerHTML = style === "flip" ? tiles(html) : html;
+  const kids = [...t.children], pages = [];
+  let start = 0;
+  kids.forEach((k, i) => {
+    if (i > start && k.offsetLeft + k.offsetWidth - kids[start].offsetLeft > W) { pages.push(kids.slice(start, i)); start = i; }
+  });
+  if (kids.length) pages.push(kids.slice(start));
+  TAPE = pages.map(p => p.map(k => k.outerHTML).join(""));
+  tapeAt = 0; tapeShow();
+  if (TAPE.length > 1) tapeTimer = setInterval(tapeNext, TAPE_HOLD);
+}
+function tapeShow() {
+  const t = $("track"); t.innerHTML = TAPE[tapeAt] || "";
+  if (tapeStyle() === "flip" && !still()) flipIn(t);
+}
+function tapeNext() {
+  const t = $("track");
+  // held while the range is paused, while someone points at it, and while motion is off (the tape is hidden then)
+  if (document.body.classList.contains("paused") || t.matches(":hover") || still()) return;
+  tapeAt = (tapeAt + 1) % TAPE.length;
+  if (tapeStyle() === "flip") return tapeShow();
+  t.classList.add("out");
+  setTimeout(() => { tapeShow(); t.classList.remove("out"); }, 300);
+}
+// every letter of the text in its own tile, the way a split-flap board has one flap per letter
+function tiles(html) {
+  const d = document.createElement("div"); d.innerHTML = html;
+  const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), nodes = [];
+  for (let n; (n = w.nextNode());) nodes.push(n);
+  for (const n of nodes) {
+    const f = document.createDocumentFragment();
+    for (const ch of n.textContent) { const c = document.createElement("span"); c.className = "fl"; c.dataset.c = ch; c.textContent = ch; f.appendChild(c); }
+    n.replaceWith(f);
+  }
+  return d.innerHTML;
+}
+// each tile clatters through a few random letters, left to right, then lands on its own with a small bounce
+const FLAPS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-";
+function flipIn(t) {
+  [...t.querySelectorAll(".fl")].forEach((c, i) => {
+    const end = c.dataset.c; let n = 4 + Math.floor(Math.random() * 8), odd = false;
+    const tick = () => {
+      if (!c.isConnected) return;
+      if (n-- > 0) {
+        c.textContent = FLAPS[Math.floor(Math.random() * FLAPS.length)];
+        odd = !odd; c.className = "fl " + (odd ? "f1" : "f2");   // a new animation name restarts the flap without a reflow
+        setTimeout(tick, 90);
+      } else { c.textContent = end; c.className = "fl land"; }
+    };
+    setTimeout(tick, i * 14);
+  });
+}
+function tapeButton() { $("tapelbl").textContent = "Tape: " + TAPE_STYLES[tapeStyle()]; }
+$("tapebtn").addEventListener("click", () => {
+  const order = Object.keys(TAPE_STYLES), v = order[(order.indexOf(tapeStyle()) + 1) % order.length];
+  document.documentElement.dataset.tape = v;
+  try { localStorage.setItem("overview-tape", v); } catch (e) {}
+  tapeButton(); if (tapeKey) tapePages(tapeKey);
+});
+tapeButton();
+addEventListener("resize", () => { if (tapeKey) tapePages(tapeKey); });
 
 function header() {
   const title = state.title || "Spectator overview";
@@ -883,6 +978,8 @@ function header() {
   if (state.delay) { d.className = "badge delay"; d.textContent = Math.floor(state.delay / 60) + ":" + String(state.delay % 60).padStart(2, "0") + " behind"; }
   else { d.className = "badge live"; d.textContent = "Live, for testing"; }
   let sub = "Picture from " + clock(state.ts) + (state.delay ? ", held back so no team can use it" : "");
+  // the organizers' copy (stage 7): live, behind a password, on the scoring box's loopback only
+  if (state.organizer) { d.className = "badge stale"; d.textContent = "Live: organizers only"; sub = "Not delayed. Keep this screen away from players."; }
   const ps = !state.replay && story && story.paused_since;
   if (state.replay) { d.className = "badge live"; d.textContent = "Replay"; sub = "Replaying " + clock(state.ts); }
   if (ps) { d.className = "badge delay"; d.textContent = "Paused"; sub = "Clock stopped at " + clock(ps) + " while the organizers pause the event"; }
