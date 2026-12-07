@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event summary</title>
+<style>
+  /* a one-page summary to keep or share: light, printable, built from the same delayed, scrubbed APIs as the
+     overview (stage 6, docs/spectator-plan.md). Nothing here is newer than the map. */
+  :root { --ink:#17202b; --mute:#5b6878; --line:#d3dbe5; --page:#ffffff; --ok:#13803d; --red:#c62828; --warn:#8a5a00; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#e8edf3; color:var(--ink); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:860px; margin:24px auto; background:var(--page); padding:32px 40px 28px; border-radius:10px; box-shadow:0 2px 14px rgba(0,0,0,.08); }
+  h1 { font-size:26px; margin:0; } h2 { font-size:17px; margin:26px 0 8px; }
+  .sub { color:var(--mute); margin:4px 0 0; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; max-width:860px; margin:24px auto 0; padding:0 4px; }
+  .bar button, .bar a { border:1px solid #b8c4d2; background:#fff; color:var(--ink); border-radius:6px; padding:7px 12px; font:inherit; font-weight:600; cursor:pointer; text-decoration:none; }
+  .bar button:hover, .bar a:hover { background:#f3f6fa; }
+  :focus-visible { outline:2px solid #1d5fd1; outline-offset:2px; }
+  .nums { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-top:20px; }
+  .nums div { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .nums b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
+  .nums span { color:var(--mute); font-size:13px; }
+  .hl { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .hl div { border:1px solid var(--line); border-radius:8px; padding:9px 12px; }
+  .hl b { display:block; color:var(--mute); font-size:13px; font-weight:600; }
+  svg.chart { width:100%; height:auto; display:block; }
+  .chart .sc { fill:none; stroke:var(--ink); stroke-width:2; } .chart .sv { fill:none; stroke:var(--ok); stroke-width:2; stroke-dasharray:5 3; }
+  .chart .ax { stroke:var(--line); } .chart text { font-size:11px; fill:var(--mute); }
+  .key { display:flex; gap:14px; flex-wrap:wrap; color:var(--mute); font-size:13px; margin-top:4px; }
+  .key svg { width:18px; height:10px; vertical-align:middle; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td { padding:6px 6px 6px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  td.t { white-space:nowrap; color:var(--mute); font-variant-numeric:tabular-nums; width:6.5em; }
+  td .why { display:block; color:var(--mute); font-size:13px; }
+  .none { color:var(--mute); }
+  footer { color:var(--mute); font-size:12px; margin-top:22px; }
+  @media print {
+    body { background:#fff; } .bar { display:none; }
+    main { box-shadow:none; margin:0; padding:0; max-width:none; }
+    tr, .hl div, .nums div { break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="bar" role="toolbar" aria-label="Summary">
+  <button id="pdf" type="button">Save as PDF</button>
+  <button id="png" type="button" disabled>Save as image</button>
+  <a href="/">Back to the overview</a>
+  <span id="msg" role="status" class="none"></span>
+</div>
+<main id="sum" aria-busy="true"><p class="none">Putting the summary together…</p></main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clock = ts => new Date(ts * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+const day = ts => new Date(ts * 1000).toLocaleDateString([], {year:"numeric", month:"long", day:"numeric"});
+let S = null;   // everything the summary shows, once, for both the page and the image
+
+async function load() {
+  const j = async u => (await fetch(u, {cache:"no-store"})).json();
+  const st = await j("/api/state");
+  if (st.starting) { $("sum").innerHTML = `<p class="none">The event has not started yet: there is nothing to sum up.</p>`; return; }
+  const [story, feed] = await Promise.all([j("/api/story"), j("/api/feed?since=" + (st.ts - 12 * 3600))]);
+  const svc = st.services || [], pass = svc.filter(x => x.passing).length, nodes = st.nodes || [];
+  const owned = nodes.filter(n => n.zone === "blue" && n.people.some(q => q.role === "red")).length;
+  const sc = st.score || {};
+  S = {title: st.title || "Range overview", ts: st.ts, delay: st.delay || 0, organizer: !!st.organizer, story, feed,
+       nums: [[sc.total && sc.total[0] != null ? Number(sc.total[0]).toLocaleString() : "–", ((sc.labels && sc.labels[0]) || "Blue") + " score"],
+              [svc.length ? pass + " of " + svc.length : "–", "Scored services up"],
+              [nodes.filter(n => n.up).length + " of " + nodes.length, "Boxes up"],
+              [owned + " of " + nodes.filter(n => n.zone === "blue").length, "Blue boxes with Red inside"],
+              [st.round && st.round.number != null ? String(st.round.number) : "–", "Rounds played"]]};
+  S.from = feed.samples.length ? feed.samples[0].ts : st.ts;
+  S.covers = `${day(S.ts)}, ${clock(S.from)} to ${clock(S.ts)}`;
+  page(); $("png").disabled = false;
+}
+
+// the score chart as numbers, shared by the page (SVG) and the image (canvas)
+function chart(W, H) {
+  const P = (S.feed.samples || []).filter(x => x.score != null);
+  if (P.length < 2) return null;
+  const L = 6, R = 6, T = 10, B = 22, t0 = P[0].ts, t1 = S.feed.upto || S.ts;
+  const x = t => L + (W - L - R) * (t - t0) / Math.max(1, t1 - t0);
+  const lo = Math.min(...P.map(v => v.score)), hi = Math.max(...P.map(v => v.score)), span = Math.max(1, hi - lo);
+  const y = v => T + (H - T - B) * (1 - (v - lo) / span), yp = f => T + (H - T - B) * (1 - f);
+  const ev = (S.feed.events || []).filter(e => e.ts >= t0 && (e.act === "red_in" || (e.kind === "down" && !e.svc)));
+  return {W, H, B, t0, t1, score: P.map(v => [x(v.ts), y(v.score)]), svc: P.map(v => [x(v.ts), yp(v.svc_total ? v.svc_up / v.svc_total : 1)]),
+          marks: ev.map(e => ({x: x(e.ts), red: e.act === "red_in", text: clock(e.ts) + " " + e.text})), lo, hi};
+}
+
+function page() {
+  const st = S.story || {}, tl = (st.timeline || []).slice().reverse(), hl = st.highlights || [];
+  const c = chart(760, 170);
+  const path = a => a.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("");
+  const svg = c ? `<svg class="chart" viewBox="0 0 ${c.W} ${c.H}" role="img" aria-label="Score from ${c.lo.toLocaleString()} to ${c.hi.toLocaleString()} between ${clock(c.t0)} and ${clock(c.t1)}, with ${c.marks.filter(m => m.red).length} footholds and ${c.marks.filter(m => !m.red).length} boxes going down marked.">
+      <line class="ax" x1="6" x2="${c.W - 6}" y1="${c.H - c.B}" y2="${c.H - c.B}"/><path class="sv" d="${path(c.svc)}"/><path class="sc" d="${path(c.score)}"/>
+      ${c.marks.map(m => m.red ? `<path d="M${m.x.toFixed(1)} ${c.H - c.B + 3}l5 8h-10z" fill="var(--red)"><title>${esc(m.text)}</title></path>` : `<rect x="${(m.x - 4).toFixed(1)}" y="${c.H - c.B + 4}" width="8" height="8" fill="var(--ink)"><title>${esc(m.text)}</title></rect>`).join("")}
+      <text x="6" y="${c.H - 1}">${esc(clock(c.t0))}</text><text x="${c.W - 6}" y="${c.H - 1}" text-anchor="end">${esc(clock(c.t1))}</text></svg>
+      <div class="key"><span><svg viewBox="0 0 18 10"><path d="M0 5h18" stroke="var(--ink)" stroke-width="2"/></svg> Score</span><span><svg viewBox="0 0 18 10"><path d="M0 5h18" stroke="var(--ok)" stroke-width="2" stroke-dasharray="5 3"/></svg> Services up, %</span><span><svg viewBox="0 0 18 10"><path d="M9 1l4 8h-8z" fill="var(--red)"/></svg> Foothold</span><span><svg viewBox="0 0 18 10"><rect x="5" y="1" width="8" height="8" fill="var(--ink)"/></svg> Box down</span></div>` : `<p class="none">Not enough of the event yet to chart.</p>`;
+  $("sum").innerHTML = `<h1>${esc(S.title)}: event summary</h1>
+    <p class="sub">${esc(S.covers)}.${S.delay ? ` As on the overview, this runs ${Math.round(S.delay / 60)} minutes behind the game.` : ""}${S.organizer ? " Organizers' copy: not delayed. Keep it away from players until the event ends." : ""}</p>
+    <div class="nums">${S.nums.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</div>
+    <h2>Highlights</h2>${hl.length ? `<div class="hl">${hl.map(h => `<div><b>${esc(h.title)}</b>${esc(h.text)}</div>`).join("")}</div>` : `<p class="none">None yet.</p>`}
+    <h2>Score over time</h2>${svg}
+    <h2>What happened${tl.length >= 40 ? ", the last 40 steps" : ""}</h2>
+    ${tl.length ? `<table>${tl.map(e => `<tr><td class="t">${esc(clock(e.ts))}</td><td>${esc(e.text)}${e.why ? `<span class="why">${esc(e.why)}</span>` : ""}</td></tr>`).join("")}</table>` : `<p class="none">Nothing yet: no footholds, no outages.</p>`}
+    <footer>From the spectator overview, run by the organizers. Times are in this browser's time zone.</footer>`;
+  $("sum").removeAttribute("aria-busy");
+  document.title = S.title + ": event summary";
+}
+
+// the same summary drawn on a canvas, saved as a PNG: made in this browser, nothing asked of the server
+function image() {
+  const W = 1200, pad = 56, cv = document.createElement("canvas"), g = cv.getContext("2d");
+  const font = (w, px) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  const tl = ((S.story && S.story.timeline) || []).slice(0, 14), hl = (S.story && S.story.highlights) || [];
+  const H = 330 + Math.ceil(hl.length / 2) * 70 + 260 + 60 + tl.length * 34 + 70;
+  cv.width = W; cv.height = H;
+  const ink = "#17202b", mute = "#5b6878", line = "#d3dbe5";
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.textBaseline = "alphabetic";
+  const text = (t, x, y, f, c = ink, max) => { g.font = f; g.fillStyle = c;
+    let s = String(t); if (max) while (s.length > 3 && g.measureText(s).width > max) s = s.slice(0, -2) + "…"; g.fillText(s, x, y); };
+  const box = (x, y, w, h) => { g.strokeStyle = line; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x, y, w, h, 8); g.stroke(); };
+  let y = pad + 30;
+  text(S.title + ": event summary", pad, y, font(700, 34)); y += 34;
+  text(S.covers + (S.delay ? `, ${Math.round(S.delay / 60)} minutes behind the game` : ""), pad, y, font(400, 18), mute); y += 30;
+  const cw = (W - 2 * pad - 4 * 12) / 5;
+  S.nums.forEach(([v, l], i) => { const x = pad + i * (cw + 12); box(x, y, cw, 84); text(v, x + 14, y + 40, font(700, 28)); text(l, x + 14, y + 66, font(400, 15), mute, cw - 24); });
+  y += 84 + 44;
+  text("Highlights", pad, y, font(700, 21)); y += 14;
+  const hw = (W - 2 * pad - 12) / 2;
+  hl.forEach((h, i) => { const x = pad + (i % 2) * (hw + 12), yy = y + Math.floor(i / 2) * 70; box(x, yy, hw, 58); text(h.title, x + 14, yy + 24, font(600, 15), mute); text(h.text, x + 14, yy + 46, font(400, 18), ink, hw - 28); });
+  if (!hl.length) text("None yet.", pad, y + 24, font(400, 17), mute);
+  y += Math.max(1, Math.ceil(hl.length / 2)) * 70 + 30;
+  text("Score over time", pad, y, font(700, 21)); y += 12;
+  const c = chart(W - 2 * pad, 190);
+  if (c) {
+    g.save(); g.translate(pad, y);
+    g.strokeStyle = line; g.lineWidth = 1; g.beginPath(); g.moveTo(6, c.H - c.B); g.lineTo(c.W - 6, c.H - c.B); g.stroke();
+    const draw = (a, col, dash) => { g.strokeStyle = col; g.lineWidth = 2.5; g.setLineDash(dash); g.beginPath(); a.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.setLineDash([]); };
+    draw(c.svc, "#13803d", [6, 4]); draw(c.score, ink, []);
+    for (const m of c.marks) { g.fillStyle = m.red ? "#c62828" : ink; g.beginPath();
+      if (m.red) { g.moveTo(m.x, c.H - c.B + 3); g.lineTo(m.x + 6, c.H - c.B + 13); g.lineTo(m.x - 6, c.H - c.B + 13); g.fill(); } else g.fillRect(m.x - 5, c.H - c.B + 4, 10, 10); }
+    text(clock(c.t0), 6, c.H + 2, font(400, 14), mute); g.textAlign = "right"; text(clock(c.t1), c.W - 6, c.H + 2, font(400, 14), mute); g.textAlign = "left";
+    g.restore(); y += c.H + 26;
+    text("Black line: score.   Green dashes: services up.   Red triangle: foothold.   Black square: box down.", pad, y, font(400, 14), mute); y += 40;
+  } else { text("Not enough of the event yet to chart.", pad, y + 24, font(400, 17), mute); y += 60; }
+  text("What happened" + (tl.length ? ", newest first" : ""), pad, y, font(700, 21)); y += 10;
+  for (const e of tl) { y += 34; text(clock(e.ts), pad, y, font(400, 16), mute); text(e.text, pad + 110, y, font(400, 18), ink, W - 2 * pad - 110);
+    g.strokeStyle = line; g.beginPath(); g.moveTo(pad, y + 11); g.lineTo(W - pad, y + 11); g.stroke(); }
+  if (!tl.length) { y += 30; text("Nothing yet: no footholds, no outages.", pad, y, font(400, 17), mute); }
+  text("From the spectator overview, run by the organizers.", pad, H - 28, font(400, 14), mute);
+  return cv;
+}
+
+$("pdf").addEventListener("click", () => print());
+$("png").addEventListener("click", () => {
+  if (!S) return;
+  image().toBlob(b => {
+    const a = document.createElement("a"), d = new Date(S.ts * 1000);
+    a.href = URL.createObjectURL(b);
+    a.download = `event-summary-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}.png`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $("msg").textContent = "Saved " + a.download;
+  }, "image/png");
+});
+load().catch(() => { $("sum").innerHTML = `<p class="none">Could not reach the overview. Reload the page to try again.</p>`; });
+</script>
+</body>
+</html>

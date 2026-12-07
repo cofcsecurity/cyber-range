@@ -70,7 +70,23 @@ log "configuring (secrets + cert on first run only)..."
 [ -f "$REPO_DIR/provision/range.env" ] || { echo "[scoring] missing $REPO_DIR/provision/range.env (demo creds); refusing to deploy" >&2; exit 1; }
 # shellcheck disable=SC1091
 . "$REPO_DIR/provision/range.env"
-box "RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+
+# What spectators must never see (scoring/overview/spoilers.py, docs/spectator-plan.md): the setup's and each
+# scenario's spectator-never-show.txt, the range passwords, and the web flaws planted this build.
+never_show() {
+  local s="${RANGE_SETUP:-acme}" sc f
+  echo "# written by scoring/deploy.sh: what the spectator overview never shows"
+  f="$REPO_DIR/setups/$s/spectator-never-show.txt"; [ -f "$f" ] && cat "$f"
+  for sc in ${RANGE_SCENARIOS:-${RANGE_SCENARIO:-baseline}}; do
+    f="$REPO_DIR/setups/$s/scenarios/$sc/spectator-never-show.txt"; [ -f "$f" ] && cat "$f"
+    f="$REPO_DIR/setups/$s/scenarios/$sc/scenario.env"
+    [ -f "$f" ] && (WEB_VULNS=""; . "$f" >/dev/null 2>&1; echo "$WEB_VULNS") | tr ', ' '\n\n' | sed -n 's/^\([a-z0-9]*_[a-z0-9_]*\)$/text: \1/p'
+  done
+  for v in "${RANGE_DB_PASSWORD:-}" "${RANGE_SMB_PASSWORD:-}" "${RANGE_MAIL_PASSWORD:-}"; do [ -n "$v" ] && printf 'text: %s\n' "$v"; done
+  true
+}
+never_show | box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/never-show.txt >/dev/null && sudo chmod 600 /etc/overview/never-show.txt'
+box "RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC SPECTATOR_MOTION=${SPECTATOR_MOTION:-1} TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
 if [ ! -f .env ]; then
@@ -100,6 +116,9 @@ fi
 # password changes to the scoring DB through `docker exec` into the web container.
 # boto3: recover.py sends SSM recovery commands with it
 sudo apt-get install -y -qq python3-flask gunicorn python3-boto3 >/dev/null 2>&1 || sudo apt-get install -y python3-flask gunicorn python3-boto3
+# the spectator overview's still pictures of service pages (scoring/overview/picture.py); without it the
+# page says there is no picture, nothing else breaks
+if [ "${ENABLE_SPECTATOR:-1}" = 1 ]; then sudo apt-get install -y -qq wkhtmltopdf xvfb >/dev/null 2>&1 || echo "[scoring] wkhtmltopdf not installed: spectators get no page pictures"; fi
 id helpdesk >/dev/null 2>&1 || sudo useradd -r -m -s /usr/sbin/nologin helpdesk
 # The helpdesk user may run exactly one root-owned wrapper, with no arguments: it
 # feeds the fixed apply.py (root-owned copy) into the scoring web container.
@@ -201,13 +220,29 @@ if [ "${ENABLE_SPECTATOR:-1}" = 1 ]; then
   id overview >/dev/null 2>&1 || sudo useradd -r -m -d /var/lib/overview -s /usr/sbin/nologin overview
   sudo usermod -c "Range spectator overview - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview
   sudo install -d -o overview -g overview -m 755 /var/lib/overview
+  # the web app (user overview) applies the spoiler list too: readable by root and the overview group only
+  [ -f /etc/overview/never-show.txt ] && sudo chgrp overview /etc/overview/never-show.txt && sudo chmod 640 /etc/overview/never-show.txt
   sudo tee /opt/scoring/overview/README-OUT-OF-SCOPE.txt >/dev/null <<'NOTE'
 Range spectator overview: WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue.
 It shows people watching the range which boxes are up, who is logged in and how busy the network is, a few
 minutes late. It does not change anything on any box. Do not stop, attack or "clean up" it: it is not malware.
 If this box or its services go down, the spectators simply see that. Details: docs/spectator.md
 NOTE
-  printf 'SPECTATOR_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" | sudo tee /etc/overview.env >/dev/null
+  printf 'SPECTATOR_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
+  # The organizers' copy (docs/spectator-plan.md, stage 7): live, behind a password, on 127.0.0.1:8091 only, run as
+  # its own user. The collector writes the live files into a directory only that user's group can read; the public
+  # app's user (overview) cannot. The password is made for this page alone and only its hash stays on the box.
+  id overview-org >/dev/null 2>&1 || sudo useradd -r -M -d /nonexistent -s /usr/sbin/nologin overview-org
+  sudo usermod -a -G overview -c "Range overview, organizers' copy - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview-org
+  sudo install -d -o root -g overview-org -m 750 /var/lib/overview-org
+  if [ ! -s /etc/overview/organizers.hash ] || [ "$RESET_DB" = 1 ]; then
+    OP=$(openssl rand -hex 12)
+    printf '%s' "$OP" | python3 -c 'import sys; from werkzeug.security import generate_password_hash as g; print(g(sys.stdin.read()))' \
+      | sudo tee /etc/overview/organizers.hash >/dev/null
+    sed -i '/^overview-organizers/d' credentials.txt
+    printf 'overview-organizers(user organizers; scripts/range-ssh.sh scoring -L 8091:localhost:8091, then http://localhost:8091):%s\n' "$OP" >> credentials.txt
+  fi
+  sudo chgrp overview-org /etc/overview/organizers.hash && sudo chmod 640 /etc/overview/organizers.hash
   sudo tee /etc/systemd/system/overview-collector.service >/dev/null <<UNIT
 [Unit]
 Description=Range spectator overview collector (WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue: not malware, do not touch)
@@ -242,11 +277,32 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+  sudo tee /etc/systemd/system/overview-organizers.service >/dev/null <<UNIT
+[Unit]
+Description=Range overview, organizers' live copy on 127.0.0.1:8091 (WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target
+
+[Service]
+User=overview-org
+EnvironmentFile=/etc/overview.env
+Environment=OVERVIEW_ORGANIZERS=1
+WorkingDirectory=/opt/scoring/overview
+# one worker, so the wrong-password lockout is shared; loopback only, reached through an SSH tunnel
+ExecStart=/usr/bin/gunicorn -w 1 -b 127.0.0.1:8091 app:app
+Restart=always
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
   sudo systemctl daemon-reload
-  sudo systemctl enable overview-collector overview-web >/dev/null 2>&1
-  sudo systemctl restart overview-collector overview-web
+  sudo systemctl enable overview-collector overview-web overview-organizers >/dev/null 2>&1
+  sudo systemctl restart overview-collector overview-web overview-organizers
 else
-  sudo systemctl disable --now overview-collector overview-web >/dev/null 2>&1 || true
+  sudo systemctl disable --now overview-collector overview-web overview-organizers >/dev/null 2>&1 || true
 fi
 export COMPOSE_PROFILES=db
 DC="sudo -E docker compose -f docker-compose.yml --env-file .env"
