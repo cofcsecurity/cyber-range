@@ -56,11 +56,10 @@ resource "aws_vpn_connection_route" "onprem" {
 }
 
 resource "aws_vpn_gateway_route_propagation" "onprem" {
-  for_each = local.onprem_enabled ? {
+  for_each = local.onprem_enabled ? merge({
     bastion = aws_route_table.bastion_routes.id
-    blue    = aws_route_table.blue_routes.id
     red     = aws_route_table.red_routes.id
-  } : {}
+  }, { for id, m in module.blue_team : "blue${id}" => m.route_table_id }) : {}
   vpn_gateway_id = aws_vpn_gateway.onprem[0].id
   route_table_id = each.value
 }

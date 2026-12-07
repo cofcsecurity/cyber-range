@@ -30,3 +30,4 @@ handout/
 !.env.example
 .pytest_cache/
 presets/local/
+.teams/
