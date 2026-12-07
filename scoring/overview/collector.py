@@ -16,7 +16,7 @@ import base64, json, os, re, socket, ssl, sys, time, urllib.request
 from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import feed, spoilers  # noqa: E402  (siblings: the shared feed and spoiler control)
+import feed, health, picture, spoilers  # noqa: E402  (siblings: the shared feed, health, pictures, spoiler control)
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
 TELEMETRY_SEC = int(os.environ.get("TELEMETRY_SEC", "60"))
@@ -24,6 +24,8 @@ TELEMETRY_SEC = int(os.environ.get("TELEMETRY_SEC", "60"))
 # page as a live look at the other side. 0 = live (testing only).
 DELAY_SEC = int(os.environ.get("SPECTATOR_DELAY_SEC", "300"))
 CYCLE_SEC = int(os.environ.get("CYCLE_SEC", "10"))
+# motion off (no animation, no tape, fewer updates) as the default for every visitor; each can still turn it on
+MOTION_DEFAULT = "off" if os.environ.get("SPECTATOR_MOTION", "1") == "0" else "on"
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 SCORING = os.environ.get("SCORING_URL", "https://localhost")
 # The traffic view (traffic.py, docs/spectator.md "Traffic"): off unless the build made a flow log group for it.
@@ -33,6 +35,9 @@ TRAFFIC_WINDOW_SEC = int(os.environ.get("TRAFFIC_WINDOW_SEC", "120"))
 # flow logs reach CloudWatch a few minutes after the fact, so the window ends at least this long ago, and
 # never less than the spectator delay
 TRAFFIC_LAG_SEC = int(os.environ.get("TRAFFIC_LAG_SEC", "420"))
+# The organizers' live view and health page (stage 7): written here only when the directory exists, and only the
+# organizer app's user can read it (deploy.sh makes it 750 root:overview-org). Never read by the public app.
+ORG_DIR = os.environ.get("OVERVIEW_ORG_DIR", "/var/lib/overview-org")
 
 # The boxes come from the setup: /etc/overview/boxes.tsv (deploy.sh copies setups/<setup>/overview-boxes.tsv),
 # one line per box:  id|label|ip|zone|os|kind|port:name,port:name|snapshot path
@@ -113,11 +118,22 @@ def http(url, timeout=6, limit=600_000):
     return r.read(limit), r.headers.get("Content-Type", "")
 
 
-def jget(path):
+def jget(path, errors=None):
     try:
         return json.loads(http(SCORING + path)[0])
-    except Exception:
+    except Exception as e:
+        if errors is not None: errors.append("%s: %s" % (path, e))
         return None
+
+
+def write_private(name, obj):
+    """A file in ORG_DIR that only the organizer app's group can read."""
+    tmp = os.path.join(ORG_DIR, name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    with os.fdopen(fd, "w") as f: f.write(json.dumps(obj))
+    try: os.chown(tmp, -1, os.stat(ORG_DIR).st_gid)
+    except OSError: pass
+    os.replace(tmp, os.path.join(ORG_DIR, name))
 
 
 def probe(ip, port, t=1.5):
@@ -184,22 +200,22 @@ class Clean(HTMLParser):
 
 
 def snapshot(name, ip, port, path):
+    """Fetch the page once, strip it, and keep only a still picture of it. -> (ts, None) or (None, reason)."""
     url = "http://%s:%d%s" % (ip, port, path)
     try:
         body, _ = http(url, 6, 800_000)
-        c = Clean(url); c.feed(body.decode("utf8", "ignore"))
-        html = "<!doctype html><meta charset=utf-8><style>body{margin:8px}</style>" + spoilers.load().text("".join(c.out))
-        ts = int(time.time())
-        # one file per picture, so the page can show the one that matches the DELAYED state (a live
-        # snapshot would let a player watch the other side's site in real time)
-        tmp = os.path.join(DATA, "snap-%s-%d.html.tmp" % (name, ts))
-        open(tmp, "w").write(html); os.replace(tmp, os.path.join(DATA, "snap-%s-%d.html" % (name, ts)))
-        for f in os.listdir(DATA):   # keep the delay plus some slack
-            m = re.fullmatch(r"snap-[a-z0-9_-]+-(\d+)\.html", f)
-            if m and int(m.group(1)) < ts - DELAY_SEC - 600: os.remove(os.path.join(DATA, f))
-        return ts
     except Exception:
-        return None
+        return None, "the page did not answer"
+    c = Clean(url); c.feed(body.decode("utf8", "ignore"))
+    html = "<!doctype html><meta charset=utf-8><style>body{margin:8px;background:#fff}</style>" + spoilers.load().text("".join(c.out))
+    ts = int(time.time())
+    # one file per picture, so the page can show the one that matches the DELAYED state (a live
+    # picture would let a player watch the other side's site in real time)
+    why = picture.render(html, os.path.join(DATA, "snap-%s-%d.png" % (name, ts)))
+    for f in os.listdir(DATA):   # keep the delay plus some slack; old HTML snapshots from earlier builds go too
+        m = re.fullmatch(r"snap-[a-z0-9_-]+-(\d+)\.(png|html)", f)
+        if m and (m.group(2) == "html" or int(m.group(1)) < ts - DELAY_SEC - 600): os.remove(os.path.join(DATA, f))
+    return (None, why) if why else (ts, None)
 
 
 # ---- AWS SSM telemetry --------------------------------------------------------------------
@@ -309,24 +325,27 @@ def main():
         import traffic as tr
         logs = boto3.client("logs", region_name=REGION)
     prev, prev_net, events, cache = {}, {}, [], {"ips": {}, "round": None}
-    snaps, history = {}, []
+    snaps, snap_why, history = {}, {}, []
+    hl = health.Health()
     while True:
         t0 = time.time()
         if t0 - last_tele >= TELEMETRY_SEC:
-            try: tele = telemetry(ssm, ec2, cache)
-            except Exception as e: print("telemetry failed:", e, file=sys.stderr)
+            try: tele = telemetry(ssm, ec2, cache); hl.ok("telemetry")
+            except Exception as e: print("telemetry failed:", e, file=sys.stderr); hl.fail("telemetry", e)
             last_tele = time.time()
         if t0 - last_snap >= 30:
             for n, (_, ip, port, path) in SNAPS.items():
-                if n in spoilers.load().nosnap: snaps.pop(n, None); continue
-                ts = snapshot(n, ip, port, path)
-                if ts: snaps[n] = ts
+                if n in spoilers.load().nosnap:
+                    snaps.pop(n, None); snap_why[n] = "the organizers do not show this page"; continue
+                ts, why = snapshot(n, ip, port, path)
+                if ts: snaps[n] = ts; snap_why.pop(n, None); hl.ok("pictures")
+                else: snap_why[n] = why; hl.fail("pictures", "%s: %s" % (n, why))
             last_snap = time.time()
         bastion_ip = cache.get("bastion_ip")   # its address is DHCP: found by its Name tag
         if logs and t0 - last_traffic >= TRAFFIC_SEC:
             end = int(t0 - max(DELAY_SEC, TRAFFIC_LAG_SEC)); start = end - TRAFFIC_WINDOW_SEC
-            try: traffic = tr.summarize(tr.fetch(logs, TRAFFIC_GROUP, start, end), BOXES, bastion_ip, start, end, t0); traffic_err = False
-            except Exception as e: print("traffic failed:", e, file=sys.stderr); traffic_err = True
+            try: traffic = tr.summarize(tr.fetch(logs, TRAFFIC_GROUP, start, end), BOXES, bastion_ip, start, end, t0); traffic_err = False; hl.ok("traffic")
+            except Exception as e: print("traffic failed:", e, file=sys.stderr); traffic_err = True; hl.fail("traffic", e)
             last_traffic = time.time()
         nodes, ip2id = [], {}
         for bid, label, ip, zone, osn, kind, ports in BOXES:
@@ -399,9 +418,12 @@ def main():
                         events.append({"ts": int(t0), "kind": "left", "box": n["id"], "role": q["role"], "text": "%s %s left %s" % (q["role"].capitalize(), q["user"], n["label"])})
             prev[n["id"]] = n
         events = events[-60:]
-        overview = jget("/api/overview/data") or {}
-        rnd = jget("/api/overview/get_round_data") or {}
-        bar = jget("/api/scoreboard/get_bar_data") or {}
+        api_err = []
+        overview = jget("/api/overview/data", api_err) or {}
+        rnd = jget("/api/overview/get_round_data", api_err) or {}
+        bar = jget("/api/scoreboard/get_bar_data", api_err) or {}
+        if api_err: hl.fail("scoring", "; ".join(api_err))
+        else: hl.ok("scoring")
         svc_rows = [{"team": team, "name": name, **v} for team, d in overview.items() if isinstance(d, dict) for name, v in d.items() if isinstance(v, dict)]
         rd = rnd.get("number") if isinstance(rnd, dict) else None
         if rd is not None and cache.get("round") is not None and rd != cache["round"] and rd % 5 == 0:
@@ -415,7 +437,7 @@ def main():
         state = {"ts": int(t0), "title": TITLE, "round": rnd, "score": {"labels": bar.get("labels", []), "service": bar.get("service_scores", []),
                  "inject": bar.get("inject_scores", []), "total": bar.get("adjusted_scores", [])},
                  "services": svc_rows, "nodes": nodes, "edges": [{"a": a, "b": b, "n": n} for (a, b), n in edges.items()],
-                 "vpn": vpn, "events": events, "snaps": snaps, "telemetry_age": int(t0 - last_tele)}
+                 "vpn": vpn, "events": events, "snaps": dict(snaps), "snap_why": dict(snap_why), "telemetry_age": int(t0 - last_tele)}
         rules = spoilers.load()
         state = rules.scrub(state)
         new_ev = [e for e in state["events"] if e["ts"] > cache.get("fed", 0)]
@@ -431,6 +453,7 @@ def main():
         del history[:max(0, len(history) - (DELAY_SEC // CYCLE_SEC + 12))]
         out = dict(shown) if shown else {"starting": True, "delay": DELAY_SEC, "wait": int(DELAY_SEC - (t0 - history[0]["ts"]))}
         out["delay"] = DELAY_SEC
+        out["motion_default"] = MOTION_DEFAULT
         # already older than the delay (its window ends TRAFFIC_LAG_SEC or more ago), so it is added as it is
         if shown and logs:
             # the page says why a list is empty: not read yet, or the last read failed
@@ -438,6 +461,16 @@ def main():
             else: out["traffic"] = {"rows": [], "boxes": {}, "waiting": not traffic_err, "error": traffic_err}
         tmp = os.path.join(DATA, "state.json.tmp")
         open(tmp, "w").write(json.dumps(spoilers.load().scrub(out))); os.replace(tmp, os.path.join(DATA, "state.json"))
+        if os.path.isdir(ORG_DIR):
+            # the organizers' view: the newest state, no delay; still scrubbed, in case it is on a screen in the room
+            live = dict(state, delay=0, organizer=True, motion_default=MOTION_DEFAULT)
+            if logs: live["traffic"] = dict(traffic, error=traffic_err) if traffic else {"rows": [], "boxes": {}, "waiting": not traffic_err, "error": traffic_err}
+            try:
+                write_private("live.json", rules.scrub(live))
+                write_private("health.json", rules.scrub(health.report(
+                    hl, t0, time.time() - t0, CYCLE_SEC, DELAY_SEC, shown["ts"] if shown else None, nodes,
+                    set(SNAPS), snaps, snap_why, traffic if logs else None, DATA)))
+            except OSError as e: print("organizer files failed:", e, file=sys.stderr)
         time.sleep(max(1, CYCLE_SEC - (time.time() - t0)))
 
 

@@ -25,7 +25,7 @@ def test_chips_are_measured_and_kept_within_the_card():
 
 
 def test_header_title_gets_its_own_row_when_narrow():
-    m = re.search(r"@media \(min-width: 901px\) and \(max-width: 1439px\) \{(.*?)\n  \}", HTML, re.S)
+    m = re.search(r"@media \(min-width: 901px\) and \(max-width: 1599px\) \{(.*?)\n  \}", HTML, re.S)
     assert m, "laptop-width header rule"
     rule = m.group(1)
     assert "header { flex-wrap:wrap" in rule
