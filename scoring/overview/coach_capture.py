@@ -4,12 +4,15 @@ the shell output its staff logins produced since the last ask (provision/whitete
 /var/log/whiteteam), clears it on the box, strips the terminal escapes and appends it, with the time, to
 /var/lib/overview-coach/shell/<box id>.jsonl. The coach page serves it no newer than the coach delay allows.
 Read-only on the range: the only command sent reads and empties the whiteteam log files."""
-import base64, json, os, re, sys, time
+import base64, json, os, re, subprocess, sys, time
 
 DIR = os.environ.get("COACH_DIR", "/var/lib/overview-coach")
 BOXES_FILE = os.environ.get("OVERVIEW_BOXES", "/etc/overview/boxes.tsv")
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 EVERY, KEEP_SEC, MAX_CHUNK = 20, 3 * 3600, 16000
+INTERACTIVE = os.environ.get("ENABLE_COACH_INTERACTIVE") == "1"
+KEYS = os.path.join(DIR, "keys")     # one key per box, private half only here (user overview-coach, mode 700)
+ENROLL_EVERY = 600
 
 PULL = r'''# WHITE TEAM coach view: read and empty the shell logs (docs/coach-view.md)
 for f in /var/log/whiteteam/*.log; do
@@ -67,6 +70,36 @@ def blue_linux_boxes():
     return out
 
 
+def box_key(box):
+    """(private key path, public key text) for one box, made on first use."""
+    os.makedirs(KEYS, mode=0o700, exist_ok=True)
+    p = os.path.join(KEYS, box)
+    if not os.path.exists(p):
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "whiteteam-coach-" + box, "-f", p], check=True)
+    return p, open(p + ".pub").read().strip()
+
+
+def enroll_script(pub):
+    """Installs the box's own key for wt-coach, allowed to run the attach script and nothing else."""
+    line = 'restrict,pty,command="/opt/whiteteam/coach-attach" ' + pub
+    return ("id wt-coach >/dev/null 2>&1 || exit 0\n"
+            "install -d -m 700 -o wt-coach -g wt-coach /home/wt-coach/.ssh\n"
+            "printf '%s\\n' '" + line + "' > /home/wt-coach/.ssh/authorized_keys\n"
+            "chown wt-coach:wt-coach /home/wt-coach/.ssh/authorized_keys; chmod 600 /home/wt-coach/.ssh/authorized_keys\n")
+
+
+def enroll(ssm, ids, done):
+    for iid, box in ids.items():
+        if time.time() - done.get(iid, 0) < ENROLL_EVERY: continue
+        try:
+            _, pub = box_key(box)
+            ssm.send_command(InstanceIds=[iid], DocumentName="AWS-RunShellScript", Parameters={"commands": [enroll_script(pub)]},
+                             TimeoutSeconds=30, Comment="whiteteam coach view: install the coach key")
+            done[iid] = time.time()
+        except Exception as e:
+            print("coach enroll failed:", box, e, file=sys.stderr)
+
+
 def append(box, user, text, ts):
     d = os.path.join(DIR, "shell"); os.makedirs(d, exist_ok=True)
     p = os.path.join(d, box + ".jsonl")
@@ -82,6 +115,7 @@ def append(box, user, text, ts):
 def main():
     import boto3
     ssm, ec2 = boto3.client("ssm", region_name=REGION), boto3.client("ec2", region_name=REGION)
+    enrolled = {}
     while True:
         t0 = time.time()
         try:
@@ -94,6 +128,7 @@ def main():
             for page in ssm.get_paginator("describe_instance_information").paginate(Filters=[{"Key": "PingStatus", "Values": ["Online"]}]):
                 online |= {i["InstanceId"] for i in page["InstanceInformationList"]}
             ids = {i: b for i, b in ids.items() if i in online}
+            if ids and INTERACTIVE: enroll(ssm, ids, enrolled)
             if ids:
                 cid = ssm.send_command(InstanceIds=list(ids), DocumentName="AWS-RunShellScript", Parameters={"commands": [PULL]}, TimeoutSeconds=30,
                                        Comment="whiteteam coach view: read shell logs")["Command"]["CommandId"]

@@ -29,7 +29,7 @@ BASTION_USER="${BASTION_USER:-ubuntu}"
 SCORING_USER="${SCORING_USER:-ubuntu}"
 ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}"; ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
 ENABLE_SPECTATOR="${ENABLE_SPECTATOR:-1}"; SPECTATOR_DELAY_SEC="${SPECTATOR_DELAY_SEC:-300}"
-ENABLE_COACH="${ENABLE_COACH:-0}"; COACH_DELAY_SEC="${COACH_DELAY_SEC:-$SPECTATOR_DELAY_SEC}"   # docs/coach-view.md
+ENABLE_COACH="${ENABLE_COACH:-0}"; ENABLE_COACH_INTERACTIVE="${ENABLE_COACH_INTERACTIVE:-0}"; COACH_DELAY_SEC="${COACH_DELAY_SEC:-$SPECTATOR_DELAY_SEC}"   # docs/coach-view.md
 # the traffic view's flow log group (spectator-traffic.tf); empty when ENABLE_SPECTATOR_TRAFFIC is off
 TRAFFIC_LOG_GROUP="$(terraform output -raw spectator_traffic_log_group 2>/dev/null || true)"
 case "$TRAFFIC_LOG_GROUP" in /cyber-range/*) ;; *) TRAFFIC_LOG_GROUP="";; esac
@@ -121,7 +121,7 @@ never_show() {
   true
 }
 never_show | box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/never-show.txt >/dev/null && sudo chmod 600 /etc/overview/never-show.txt'
-box "BLUE_TEAM_COUNT=$BLUE_TEAM_COUNT HD_TEAMS=$HD_TEAMS RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC ENABLE_COACH=$ENABLE_COACH COACH_DELAY_SEC=$COACH_DELAY_SEC SPECTATOR_MOTION=${SPECTATOR_MOTION:-1} TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+box "BLUE_TEAM_COUNT=$BLUE_TEAM_COUNT HD_TEAMS=$HD_TEAMS RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC ENABLE_COACH=$ENABLE_COACH ENABLE_COACH_INTERACTIVE=$ENABLE_COACH_INTERACTIVE COACH_DELAY_SEC=$COACH_DELAY_SEC SPECTATOR_MOTION=${SPECTATOR_MOTION:-1} TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
 if [ ! -f .env ]; then
@@ -289,7 +289,7 @@ It shows people watching the range which boxes are up, who is logged in and how 
 minutes late. It does not change anything on any box. Do not stop, attack or "clean up" it: it is not malware.
 If this box or its services go down, the spectators simply see that. Details: docs/spectator.md
 NOTE
-  printf 'SPECTATOR_DELAY_SEC=%s\nENABLE_COACH=%s\nCOACH_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${ENABLE_COACH:-0}" "${COACH_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
+  printf 'SPECTATOR_DELAY_SEC=%s\nENABLE_COACH=%s\nENABLE_COACH_INTERACTIVE=%s\nCOACH_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${ENABLE_COACH:-0}" "${ENABLE_COACH_INTERACTIVE:-0}" "${COACH_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
   # The organizers' copy (docs/spectator-plan.md, stage 7): live, behind a password, on 127.0.0.1:8091 only, run as
   # its own user. The collector writes the live files into a directory only that user's group can read; the public
   # app's user (overview) cannot. The password is made for this page alone and only its hash stays on the box.
@@ -385,10 +385,11 @@ After=network-online.target
 User=overview-coach
 EnvironmentFile=/etc/overview.env
 WorkingDirectory=/opt/scoring/overview
-ExecStart=/usr/bin/gunicorn -w 1 -b 127.0.0.1:8092 coach:app
+ExecStart=/usr/bin/gunicorn -w 1 -k gthread --threads 16 --timeout 0 -b 127.0.0.1:8092 coach:app
 Restart=always
 NoNewPrivileges=true
 ProtectSystem=strict
+ReadWritePaths=/var/lib/overview-coach
 ProtectHome=true
 PrivateTmp=true
 
@@ -415,6 +416,36 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+    if [ "$ENABLE_COACH_INTERACTIVE" = 1 ]; then
+      # live terminals in the coach page need websockets; the sites are proxied per box (docs/coach-view.md)
+      python3 -c 'import flask_sock' 2>/dev/null || sudo apt-get install -y -qq python3-flask-sock >/dev/null 2>&1 \
+        || { sudo apt-get install -y -qq python3-pip >/dev/null 2>&1; sudo pip3 install --break-system-packages -q flask-sock >/dev/null 2>&1 || sudo pip3 install -q flask-sock; }
+      sudo tee /etc/systemd/system/overview-coach-proxy.service >/dev/null <<UNIT
+[Unit]
+Description=Range coach view, sites of the Blue web and mail boxes on 127.0.0.1:8100 and up (WHITE TEAM, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target
+
+[Service]
+User=overview-coach
+EnvironmentFile=/etc/overview.env
+ExecStart=/usr/bin/python3 /opt/scoring/overview/coach_proxy.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/overview-coach
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+      sudo systemctl daemon-reload
+      sudo systemctl enable overview-coach-proxy >/dev/null 2>&1
+      sudo systemctl restart overview-coach-proxy
+    else
+      sudo systemctl disable --now overview-coach-proxy >/dev/null 2>&1 || true
+    fi
     sudo systemctl daemon-reload
     sudo systemctl enable overview-coach overview-coach-capture >/dev/null 2>&1
     sudo systemctl restart overview-coach overview-coach-capture

@@ -3,12 +3,16 @@
 reached through an SSH tunnel). A coach sees only their own team's boxes: the box list, the site pictures and the
 shell sessions of the staff logins on the Linux boxes, no newer than the coach delay allows (COACH_DELAY_SEC, 0 = live).
 Another team's box answers 404. The public page (8090) never has any of this."""
-import hashlib, json, os, re, sys, time
+import fcntl, hashlib, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time
 from flask import Flask, Response, abort, request, send_from_directory
 from werkzeug.security import check_password_hash
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import spoilers  # noqa: E402
+try:
+    from flask_sock import Sock
+except ImportError:    # only the interactive part needs it
+    Sock = None
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")                      # the page snapshots (png)
 ORG_DIR = os.environ.get("OVERVIEW_ORG_DIR", "/var/lib/overview-org")           # coach.json
@@ -16,6 +20,9 @@ COACH_DIR = os.environ.get("COACH_DIR", "/var/lib/overview-coach")              
 USERS = os.environ.get("COACH_USERS", "/etc/overview/coach.json")               # {"coach": {"team": "1", "hash": "..."}}
 BOXES_FILE = os.environ.get("OVERVIEW_BOXES", "/etc/overview/boxes.tsv")
 DELAY = int(os.environ.get("COACH_DELAY_SEC", "300"))
+INTERACTIVE = os.environ.get("ENABLE_COACH_INTERACTIVE") == "1"   # live attach to the players' shared terminals (docs/coach-view.md)
+KEYS = os.path.join(COACH_DIR, "keys")
+AUDIT = os.path.join(COACH_DIR, "audit.jsonl")
 HERE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, static_folder=None)
 
@@ -78,8 +85,17 @@ def team_boxes(team):
     for l in lines:
         f = [x.strip() for x in l.split("|")] + ["-"] * 9
         if not l.strip() or l.lstrip().startswith("#") or f[3] != "blue": continue
-        if (f[8] if f[8] not in ("", "-") else "1") == team: out[f[0]] = (f[1], f[4])
+        if (f[8] if f[8] not in ("", "-") else "1") == team: out[f[0]] = (f[1], f[4], f[2])
     return out
+
+
+def sites_for(team):
+    """{box id: local port} of the coach sites (coach_proxy.py) for this team's boxes, only while interactive coaching is on."""
+    if not INTERACTIVE: return {}
+    try: m = json.load(open(os.path.join(COACH_DIR, "sites.json")))
+    except (OSError, ValueError): return {}
+    mine = team_boxes(team)
+    return {b: p for b, p in m.items() if b in mine}
 
 
 def picture():
@@ -96,7 +112,7 @@ def index():
 def api_me():
     name, team = me()
     boxes = team_boxes(team)
-    return Response(json.dumps({"user": name, "team": team, "delay": DELAY, "live": DELAY == 0, "now": int(time.time()),
+    return Response(json.dumps({"user": name, "team": team, "delay": DELAY, "live": DELAY == 0, "interactive": INTERACTIVE, "sites": sites_for(team), "now": int(time.time()),
                                 "boxes": [{"id": b, "label": v[0], "os": v[1]} for b, v in boxes.items()]}), mimetype="application/json")
 
 
@@ -143,6 +159,103 @@ def api_snapshot(name, ts):
     r = send_from_directory(DATA, "snap-%s-%d.png" % (name, ts), mimetype="image/png", max_age=0)
     r.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     return r
+
+
+# ---- interactive coaching (ENABLE_COACH_INTERACTIVE) --------------------------------------------------------------
+VENDOR = {"xterm.js": "text/javascript", "xterm.css": "text/css", "addon-fit.js": "text/javascript"}
+
+
+@app.route("/vendor/<name>")
+def vendor(name):
+    if name not in VENDOR: abort(404)
+    r = send_from_directory(os.path.join(HERE, "static", "vendor"), name, mimetype=VENDOR[name])
+    r.headers["Cache-Control"] = "max-age=3600"
+    return r
+
+
+def audit(coach, team, event, **kw):
+    """One line per coach action, for the organizers' record (never on the public feed)."""
+    try:
+        with open(AUDIT, "a") as f: f.write(json.dumps({"ts": int(time.time()), "coach": coach, "team": team, "event": event, **kw}) + "\n")
+    except OSError: pass
+
+
+def ssh_cmd(box, ip, arg):
+    key = os.path.join(KEYS, box)
+    return ["ssh", "-tt", "-i", key, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+            "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15", "wt-coach@" + ip, arg]
+
+
+def coach_box(box):
+    """The coach's own box (else 404), only while interactive coaching is on."""
+    name, team = me()
+    b = team_boxes(team).get(box)
+    if not INTERACTIVE or b is None or b[1] != "linux" or not b[2] or b[2] == "-" or not os.path.exists(os.path.join(KEYS, box)): abort(404)
+    return name, team, b[2]
+
+
+@app.route("/api/sessions/<box>")
+def api_sessions(box):
+    """Which ordinary accounts have a shared terminal open on the box right now."""
+    name, team, ip = coach_box(box)
+    try:
+        out = subprocess.run([a for a in ssh_cmd(box, ip, "list") if a != "-tt"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    users_ = sorted({l.strip() for l in out.splitlines() if re.fullmatch(r"[a-z_][a-z0-9_.-]{0,31}", l.strip())})
+    return Response(json.dumps({"box": box, "users": users_}), mimetype="application/json")
+
+
+if Sock is not None:
+    sock = Sock(app)
+
+    @sock.route("/ws/attach/<box>/<user>/<mode>")
+    def ws_attach(ws, box, user, mode):
+        """A web terminal onto one player's shared tmux session: mode ro = watch, rw = take over. Everything typed is logged."""
+        name, team, ip = coach_box(box)
+        if not re.fullmatch(r"[a-z_][a-z0-9_.-]{0,31}", user) or mode not in ("ro", "rw"): abort(404)
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execvp("ssh", ssh_cmd(box, ip, "%s %s" % (user, mode)))
+        def size(cols, rows):
+            try: fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", int(rows), int(cols), 0, 0))
+            except (OSError, ValueError): pass
+        size(100, 30)
+        audit(name, team, "attach", box=box, user=user, mode=mode)
+        alive = {"v": True}
+        def pump():
+            while alive["v"]:
+                r, _, _ = select.select([fd], [], [], 0.5)
+                if fd in r:
+                    try: data = os.read(fd, 4096)
+                    except OSError: break
+                    if not data: break
+                    try: ws.send(data.decode("utf-8", "replace"))
+                    except Exception: break
+            alive["v"] = False
+        t = threading.Thread(target=pump, daemon=True); t.start()
+        buf, last = "", time.time()
+        try:
+            while alive["v"]:
+                try: msg = ws.receive(timeout=1)
+                except Exception: break
+                if msg is None:
+                    if time.time() - last > 2 and buf: audit(name, team, "typed", box=box, user=user, text=buf); buf = ""
+                    continue
+                try: m = json.loads(msg)
+                except ValueError: continue
+                if m.get("t") == "resize": size(m.get("cols", 100), m.get("rows", 30))
+                elif m.get("t") == "in" and mode == "rw":      # a watching coach cannot type, whatever the browser sends
+                    d = str(m.get("d", ""))[:4096]
+                    os.write(fd, d.encode()); buf += d
+                    if "\r" in d or len(buf) > 200: audit(name, team, "typed", box=box, user=user, text=buf); buf = ""
+                    last = time.time()
+        finally:
+            alive["v"] = False
+            if buf: audit(name, team, "typed", box=box, user=user, text=buf)
+            audit(name, team, "detach", box=box, user=user, mode=mode)
+            try: os.kill(pid, signal.SIGHUP); os.waitpid(pid, 0)
+            except OSError: pass
 
 
 @app.errorhandler(405)

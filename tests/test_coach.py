@@ -126,3 +126,57 @@ def test_selector_warns_when_the_public_page_is_live():
 def test_wrapper_scripts_parse():
     for f in ("provision/whiteteam-shell.sh", "scoring/deploy.sh", "scripts/provision-range.sh"):
         assert subprocess.run(["bash", "-n", REPO + "/" + f]).returncode == 0
+
+
+def test_interactive_is_off_by_default(env):
+    c, _ = env
+    assert c.get("/api/me", headers=auth("coach", "pw1")).get_json()["interactive"] is False
+    assert c.get("/api/sessions/web", headers=auth("coach", "pw1")).status_code == 404
+
+
+def test_interactive_needs_the_coachs_own_linux_box(tmp_path, monkeypatch, env):
+    c0, d = env
+    (d["coach"] / "keys").mkdir()
+    for b in ("web", "web-t2"): (d["coach"] / "keys" / b).write_text("k")
+    monkeypatch.setenv("ENABLE_COACH_INTERACTIVE", "1")
+    c = load("scoring/overview/coach.py", "coach_app_inter").app.test_client()
+    assert c.get("/api/me", headers=auth("coach", "pw1")).get_json()["interactive"] is True
+    assert c.get("/api/sessions/web-t2", headers=auth("coach", "pw1")).status_code == 404     # another team's box
+    assert c.get("/api/sessions/kali", headers=auth("coach", "pw1")).status_code == 404      # not a Blue box
+
+
+def test_vendor_files_are_whitelisted(env):
+    c, _ = env
+    assert c.get("/vendor/xterm.js", headers=auth("coach", "pw1")).status_code == 200
+    assert c.get("/vendor/../coach.py", headers=auth("coach", "pw1")).status_code == 404
+    assert c.get("/vendor/xterm-LICENSE.txt", headers=auth("coach", "pw1")).status_code == 404
+
+
+def test_site_proxy_is_per_team_and_strips_the_login(tmp_path, monkeypatch, env):
+    import http.server, threading
+    seen = {}
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen["auth"] = self.headers.get("Authorization"); seen["path"] = self.path
+            self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"hi")
+        def log_message(self, *a): pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Site); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    _, d = env
+    monkeypatch.setenv("COACH_DIR", str(d["coach"]))
+    px = load("scoring/overview/coach_proxy.py", "coach_proxy")
+    H = px.make_handler("web", "1", "127.0.0.1", srv.server_address[1], 8100)
+    ps = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=ps.serve_forever, daemon=True).start()
+    import urllib.request, urllib.error
+    url = "http://127.0.0.1:%d/page?x=1" % ps.server_address[1]
+    for who in (None, ("coach2", "pw2"), ("coach", "bad")):                                  # no login, other team, wrong password
+        req = urllib.request.Request(url)
+        if who: req.add_header("Authorization", auth(*who)["Authorization"])
+        try: urllib.request.urlopen(req); assert False
+        except urllib.error.HTTPError as e: assert e.code == 401
+    req = urllib.request.Request(url); req.add_header("Authorization", auth("coach", "pw1")["Authorization"])
+    assert urllib.request.urlopen(req).read() == b"hi"
+    assert seen["auth"] is None and seen["path"] == "/page?x=1"                              # the coach login never reaches the site
+    log = (d["coach"] / "audit.jsonl").read_text()
+    assert '"event": "site"' in log and "x=1" not in log                                     # path only, no query, no body
+    srv.shutdown(); ps.shutdown()
