@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# MySQL box (10.0.10.20, CentOS Stream 9, t3.micro): app database + seeded rows.
-# mysqld is already installed and listening; this adds swap (1 GB RAM box hung
-# under load), makes sure root is usable, and seeds appdb.
+# MySQL box (10.0.10.20, CentOS Stream 9, t3.small): app database + seeded rows.
+# mysqld is already installed and listening; this makes sure swap is on (the
+# box's user_data adds it at first boot), makes sure root is usable, and seeds appdb.
 set -euo pipefail
 . /tmp/range.env
 
