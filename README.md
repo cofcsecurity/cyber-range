@@ -158,11 +158,15 @@ zone per team with its players, network size and difficulty. See [docs/multi-tea
 
 An optional, login-gated view per Blue team (one login per team, loopback only, reached through an SSH tunnel). It shows that
 team's shell sessions and site pictures, delayed like the public page and read-only. Any box tile expands to full size. See
-[docs/coach-view.md](docs/coach-view.md). Interactive coaching is planned and not built yet.
+[docs/coach-view.md](docs/coach-view.md). Optional interactive coaching lets a coach watch or take over a player's shared terminal (a banner, a notice to the player and an audit log), and open the web and mail sites through the coach login.
 
 ![Coach view for Blue team 2](docs/screenshots/coach-team2.png)
 
 ![A box expanded to full size, with its Back button](docs/screenshots/coach-expanded.png)
+
+![Interactive coaching: red banner, a live terminal taken over](docs/screenshots/coach-interactive.png)
+
+![The taken-over terminal expanded to full size](docs/screenshots/coach-interactive-expanded.png)
 
 ## Reaching the boxes
 

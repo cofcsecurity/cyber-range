@@ -48,4 +48,4 @@ def test_coach_login_is_not_forced_into_the_player_shell():
     s = open("provision/whiteteam-shell.sh").read()
     assert "!redplayer,!wt-coach" in s
     u = open("provision/users.sh").read()
-    assert "range-player-jail add" in u and "nmap" in u.split('= dns ]')[1].split("\nfi")[0]
+    assert "range-player-jail add" in u and "nmap" not in u.replace("nmap on", "")

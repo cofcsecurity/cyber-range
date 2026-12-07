@@ -151,7 +151,12 @@ async function refresh(){
         const rows=t._rows||[];
         setBody(t,rows.length?"<pre>"+rows.map(r=>'<span class="t">'+hhmm(r.ts)+'</span> <span class="u">'+esc(r.user)+"</span>\n"+esc(r.text)).join("\n\n")+"</pre>":'<p class="empty">No shell activity yet'+(ME.live?"":" (delayed)")+".</p>");
       }else{
-        setBody(t,'<p class="empty">Windows desktops are not part of this view yet.</p>');
+        const w=await j("/api/win/"+b.id).catch(()=>({shots:[]}));
+        let h=w.shots.length?w.shots.map(x=>'<figure style="margin:0 0 8px"><img alt="Desktop of '+esc(x.user)+' on '+esc(b.label)+', '+hhmm(x.ts)+'" style="max-width:100%" src="/api/winshot/'+b.id+"/"+encodeURIComponent(x.user)+"/"+x.ts+'"><figcaption class="t">'+esc(x.user)+" "+hhmm(x.ts)+'</figcaption></figure>').join(""):'<p class="empty">No one is on a desktop here'+(ME.live?"":" (or not yet inside the delay)")+'.</p>';
+        if(ME.interactive)h+='<p><button class="rbtn" data-shadow="'+b.id+'" type="button">How to shadow</button></p><div class="shadow" id="sh-'+b.id+'"></div>';
+        setBody(t,h);
+        const sb=t.querySelector("[data-shadow]");
+        if(sb)sb.onclick=async()=>{const c=await j("/api/wincred/"+b.id);t.querySelector(".shadow").innerHTML='<p>From a Windows machine that can reach '+esc(c.ip)+': <code>mstsc /v:'+esc(c.ip)+' /shadow:&lt;session id&gt; /control</code> (drop <code>/control</code> to only watch), signing in as <code>'+esc(c.user)+'</code> with password <code>'+esc(c.password)+'</code>. The player is asked first and can say no. Find the session id with <code>query user /server:'+esc(c.ip)+'</code>. This view was logged.</p>'};
       }
       const ts=STATE.snaps&&STATE.snaps[b.id];
       if(ts){const bd=t.querySelector(".body");const im=document.createElement("div");im.innerHTML='<hr><img alt="'+esc(b.label)+' site, '+hhmm(ts)+'" src="/api/snapshot/'+b.id+"/"+ts+'">';bd.appendChild(im)}

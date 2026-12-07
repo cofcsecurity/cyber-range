@@ -59,6 +59,8 @@ if [ "${ENABLE_COACH_INTERACTIVE:-0}" = 1 ]; then
 set -u
 cmd="${1:-}"; u="${2:-}"; mode="${3:-ro}"
 tm() { runuser -u "$u" -- tmux -L whiteteam "$@"; }
+note() { tm set-option -t "wt-$u" display-time "$2" >/dev/null 2>&1; tm display-message -t "wt-$u" "$1" 2>/dev/null; }
+[ -n "${TERM:-}" ] && [ "$TERM" != unknown ] && [ "$TERM" != dumb ] || export TERM=xterm-256color
 case "$cmd" in
   list)
     for s in /tmp/tmux-*/whiteteam; do
@@ -71,11 +73,11 @@ case "$cmd" in
     [[ "$u" =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] && [ "$u" != root ] && [ "$u" != wt-coach ] || { echo "no such session"; exit 1; }
     [ "$mode" = rw ] || mode=ro
     tm has-session -t "wt-$u" 2>/dev/null || { echo "$u has no shared terminal session open"; exit 1; }
-    logger -t whiteteam "coach attached to $u ($mode) from ${SSH_CLIENT%% *}"
-    if [ "$mode" = rw ]; then tm display-message -d 8000 -t "wt-$u" "[WHITE TEAM] a coach is in this terminal and can type (live)"
-    else tm display-message -d 8000 -t "wt-$u" "[WHITE TEAM] a coach is watching this terminal (live, read-only)"; fi
+    logger -t whiteteam "coach attached to $u ($mode) as $(logname 2>/dev/null || echo wt-coach)"
+    if [ "$mode" = rw ]; then note "[WHITE TEAM] a coach is in this terminal and can type (live)" 8000
+    else note "[WHITE TEAM] a coach is watching this terminal (live, read-only)" 8000; fi
     if [ "$mode" = rw ]; then tm attach-session -t "wt-$u"; else tm attach-session -r -t "wt-$u"; fi
-    tm display-message -d 5000 -t "wt-$u" "[WHITE TEAM] the coach left" 2>/dev/null
+    note "[WHITE TEAM] the coach left" 5000
     logger -t whiteteam "coach left $u"; exit 0;;
 esac
 echo "usage: list | attach <user> <ro|rw>"; exit 2

@@ -49,12 +49,6 @@ echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pas
   [ "$admin" = yes ] && usermod -aG "$ADMINGRP" "$user"
   echo "users: $user ($([ "$admin" = yes ] && echo admin || echo standard))"
 done
-if [ "${USERS_BOX:-}" = dns ]; then
-  # players scan from the first box in their network, not from the jump box. The VPC resolver is this box, which may
-  # not answer yet: retry instead of failing once.
-  for _ in 1 2 3 4 5 6; do command -v nmap >/dev/null && break; apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq nmap >/dev/null 2>&1 || sleep 10; done
-  echo "users: nmap $(command -v nmap)"
-fi
 if [ "${USERS_BOX:-}" = bastion ]; then
   rm -f /etc/ssh/sshd_config.d/10-player.conf
   # Tunnels (ssh -L) are held to the role's part of the range with PermitOpen, the same split as the
