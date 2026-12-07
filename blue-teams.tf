@@ -3,7 +3,7 @@
 # Red (Kali, Caldera) and the scoring box reach all of them.
 #
 # var.blue_teams is "people:network" per team, e.g. "4:mini,4:mini" or "8:full,8:full". Empty = one full team, which
-# is the range as it always was (10.0.10.0/24, no name suffix). Team k>=2 lives in 10.0.<10+k>.0/24 with the same last
+# is the range as it always was (10.0.10.0/24, no name suffix). Team k>=2 lives in 10.0.<9+k>.0/24 with the same last
 # octets as team 1 (.5 dns, .10 web, ...).
 #
 # Networks (a team's boxes; enable_windows = false drops the Windows boxes from any of them):

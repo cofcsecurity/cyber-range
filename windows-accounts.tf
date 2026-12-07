@@ -11,8 +11,9 @@
 locals {
   # Team 1 reads setups/acme/users.csv and provision/range.env as always; team k>=2 reads its own generated pair
   # (.teams/team-<k>/users.csv and range.env, made by scripts/range-teams.sh), so no login or password repeats across teams.
-  users_file = { for id, t in local.teams : id => id == "1" ? "${path.module}/setups/acme/users.csv" : "${path.module}/.teams/team-${id}/users.csv" }
-  env_file   = { for id, t in local.teams : id => id == "1" ? "${path.module}/provision/range.env" : "${path.module}/.teams/team-${id}/range.env" }
+  team_root  = { for id, t in local.teams : id => id == "1" ? path.module : "${path.module}/.teams/team-${id}" }
+  users_file = { for id, r in local.team_root : id => "${r}/setups/acme/users.csv" }
+  env_file   = { for id, r in local.team_root : id => "${r}/provision/range.env" }
 
   accounts     = { for id, f in local.users_file : id => csvdecode(file(f)) }
   domain_users = { for id, a in local.accounts : id => [for r in a : merge(r, { home = trimprefix(r.box, "domain:") }) if startswith(r.box, "domain:")] }
@@ -41,8 +42,8 @@ locals {
     for box in ["dc", "fs", "ws1", "ws2"] :
     box => replace(join("\n", [
       for s in local.scenario_list :
-      "try {\n${file("${path.module}/setups/acme/scenarios/${s}/windows/${box}.ps1")}\n} catch { Write-Output \"[scenario ${s}/${box} plant failed] $_\" }"
-      if fileexists("${path.module}/setups/acme/scenarios/${s}/windows/${box}.ps1")
+      "try {\n${file("${local.team_root[id]}/setups/acme/scenarios/${s}/windows/${box}.ps1")}\n} catch { Write-Output \"[scenario ${s}/${box} plant failed] $_\" }"
+      if fileexists("${local.team_root[id]}/setups/acme/scenarios/${s}/windows/${box}.ps1")
     ]), "10.0.10.", "${t.prefix}.")
   } }
   scen_ps1 = { for id, m in local.scen_ps1_src : id => { for box, src in m : box => src == "" ? "" : base64gzip(src) } }

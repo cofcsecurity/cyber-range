@@ -1,5 +1,5 @@
 # One Blue team's network and boxes (bluenet.tf's old content, made repeatable). Team 1 keeps the
-# addresses and names it always had (prefix 10.0.10, no suffix); team k gets 10.0.<10+k> and a suffix.
+# addresses and names it always had (prefix 10.0.10, no suffix); team k gets 10.0.<9+k> and a suffix.
 variable "prefix" {
   description = "First three octets of the team's /24, e.g. 10.0.10"
   type        = string

@@ -56,12 +56,21 @@ if [ "${USERS_BOX:-}" = bastion ]; then
   # Tunnels (ssh -L) are held to the role's part of the range with PermitOpen, the same split as the
   # VPN (provision/vpn.sh): `player` is Blue, `redplayer` is Red. The Match blocks must come last in
   # the main file; an older one is replaced.
-  BLUE_IPS="10.0.10.5:* 10.0.10.10:* 10.0.10.15:* 10.0.10.20:* 10.0.10.25:* 10.0.10.30:* 10.0.10.40:* 10.0.10.50:* 10.0.10.60:* 10.0.10.80:*"
-  sed -i '/^Match User player/,$d' /etc/ssh/sshd_config
-  sed -i '/^Match User redplayer/,$d' /etc/ssh/sshd_config
+  # TEAM_PREFIX / PLAYER_USER / ALL_BLUE_PREFIXES come from provision-range.sh: team 1 is `player` on 10.0.10, team k is
+  # `player<k>` on its own subnet. One Match block per login, replaced on its own so a later team's run keeps the others.
+  TEAM_PREFIX="${TEAM_PREFIX:-10.0.10}"; PLAYER_USER="${PLAYER_USER:-player}"; ALL_BLUE_PREFIXES="${ALL_BLUE_PREFIXES:-10.0.10}"
+  ips_of() { local out="" p o; for p in "$@"; do for o in 5 10 15 20 25 30 40 50 60 80; do out="$out $p.$o:*"; done; done; echo "${out# }"; }
+  BLUE_IPS="$(ips_of "$TEAM_PREFIX")"; ALL_BLUE_IPS="$(ips_of $ALL_BLUE_PREFIXES)"
+  drop_match() { sed -i "/^Match User $1\$/,/^\$/d" /etc/ssh/sshd_config; }
+  # older builds: one block each for player and redplayer written without a blank line at the end
+  drop_match "$PLAYER_USER"
+  if [ "$PLAYER_USER" = player ]; then
+    drop_match redplayer
+  fi
+  # player, redplayer and player<k> must be the last blocks in the file: Match runs to the end of the file
   cat >> /etc/ssh/sshd_config <<SSHD
 
-Match User player
+Match User $PLAYER_USER
     PasswordAuthentication yes
     AllowTcpForwarding local
     PermitOpen $BLUE_IPS 10.0.20.10:80 10.0.20.10:443 10.0.20.10:8080
@@ -70,15 +79,21 @@ Match User player
     X11Forwarding no
     AllowAgentForwarding no
 
+SSHD
+  if [ "$PLAYER_USER" = player ]; then
+    cat >> /etc/ssh/sshd_config <<SSHD
+
 Match User redplayer
     PasswordAuthentication yes
     AllowTcpForwarding local
-    PermitOpen $BLUE_IPS 10.0.30.10:* 10.0.30.20:* 10.0.20.10:80 10.0.20.10:443
+    PermitOpen $ALL_BLUE_IPS 10.0.30.10:* 10.0.30.20:* 10.0.20.10:80 10.0.20.10:443
     GatewayPorts no
     PermitTunnel no
     X11Forwarding no
     AllowAgentForwarding no
+
 SSHD
+  fi
   # the organizer account's files (VPN configs, keys) stay out of the player's reach
   chmod 700 /home/ubuntu 2>/dev/null || true
   if sshd -t; then systemctl reload ssh 2>/dev/null || systemctl reload sshd; else echo "users: sshd config test failed, not reloaded" >&2; fi
