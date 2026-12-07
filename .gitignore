@@ -33,3 +33,4 @@ CLAUDE.local.md
 !.env.example
 .pytest_cache/
 presets/local/
+.teams/
