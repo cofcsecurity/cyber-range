@@ -15,6 +15,9 @@ printf 'nameserver 10.0.0.2\n' > /etc/resolv.conf   # VPC resolver for the box i
 
 dpkg -s dnsmasq >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq dnsmasq; }
 
+# the image ships a dnsmasq.conf bound to team 1's addresses; point it at this team's subnet
+[ "$P" = 10.0.10 ] || sed -i "s/10\.0\.10\./${P}./g" /etc/dnsmasq.conf
+
 cat > /etc/dnsmasq.d/range.conf <<CONF
 listen-address=${P}.5
 bind-interfaces

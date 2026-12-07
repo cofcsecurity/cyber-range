@@ -366,6 +366,16 @@ else
 fi
 export COMPOSE_PROFILES=db
 DC="sudo -E docker compose -f docker-compose.yml --env-file .env"
+if [ "$BLUE_TEAM_COUNT" -gt 1 ]; then
+  # ScoringEngine insists every Blue team has the very same services, but a mini network has no samba/Windows boxes.
+  # Teams are different sizes here, so check each team against its own services when the competition loads.
+  IMG_TAG="$(sed -n 's/^SCORINGENGINE_IMAGE_TAG=//p' .env | tail -1)"
+  sudo docker run --rm --entrypoint cat "ghcr.io/scoringengine/scoringengine/bootstrap:${IMG_TAG:-3.1.0}" /app/scoring_engine/competition.py > /tmp/competition.py
+  grep -q 'if self.required_services is None:' /tmp/competition.py || { echo "[scoring] cannot patch competition.py for several teams" >&2; exit 1; }
+  sed 's/if self.required_services is None:/if True:  # multi-team: each team is checked against its own services/' /tmp/competition.py | sudo tee competition_multi.py >/dev/null
+  printf 'services:\n  bootstrap:\n    volumes:\n      - ./competition_multi.py:/app/scoring_engine/competition.py:ro\n' | sudo tee docker-compose.multi.yml >/dev/null
+  DC="sudo -E docker compose -f docker-compose.yml -f docker-compose.multi.yml --env-file .env"
+fi
 if [ "$RESET_DB" = 1 ]; then
   # bootstrap's own --overwrite-db deadlocks on its metadata locks, so drop the
   # database instead and let a normal bootstrap load competition.yaml.
