@@ -76,7 +76,7 @@ def player_password():
                 return r["password"]
     except OSError:
         pass
-    return "(given by the organizers)"
+    return "(given by the White Team)"
 
 
 def blue_boxes():
@@ -136,7 +136,7 @@ def build():
     bl = blue_boxes()
     scen = ", ".join(SEL.get("RANGE_SCENARIOS", "").split()) or "baseline"
     sched = [("Range built and opened to Blue", "Before hands on keyboard"),
-             ("Hands on keyboard begins", "T0 (the organizers announce it)")]
+             ("Hands on keyboard begins", "T0 (the White Team announces it)")]
     if ATTACKS and GRACE:
         sched.append(("Red Team activity may begin", "T0 + %s" % hm(GRACE)))
     if PRACTICE:
@@ -154,17 +154,17 @@ def build():
              "anvil and rocket supplier. Everything on the network is live and scored. Find out what you own, secure it, and keep the services up. "
              "The important moments are below.</p>%s%s</section>" % (
                  table(["Event", "When"], [[E(a), E(b)] for a, b in sched], "Table 1: High-Level Schedule"),
-                 "<ul><li><b>Length</b>: %s</li></ul>" % (E(hm(PRACTICE)) if PRACTICE else "set by the organizers")))
+                 "<ul><li><b>Length</b>: %s</li></ul>" % (E(hm(PRACTICE)) if PRACTICE else "set by the White Team")))
     s.append("""<section id=s2><h2>2&nbsp;&nbsp;Competition Rules</h2>
 <p>The range tests each team's ability to secure and administer a networked business while keeping it running. Your team inherits a set of
 identically configured systems and must keep the public services up, find and fix vulnerabilities and misconfigurations, and control any unauthorized access.</p>
 <h3>2.1&nbsp;&nbsp;Roles</h3><ul>
-<li><b>Gold Team</b>: the organizers who run the event, answer your Help Desk tickets and score injects.</li>
+<li><b>Gold Team</b>: the White Team staff who run the event, answer your Help Desk tickets and score injects.</li>
 <li><b>Red Team</b>: simulated attackers. Their activity is part of the event and may come from inside the network.</li>
 <li><b>Blue Team</b>: you, the defenders of ACMEE Corporation.</li>
 <li><b>Team Captain</b>: the Blue player who is the main contact for the Gold Team.</li></ul>
 <h3>2.2&nbsp;&nbsp;Conduct</h3><ol>
-<li>Behave professionally toward other players, organizers and Red Team members.</li>
+<li>Behave professionally toward other players, White Team staff and Red Team members.</li>
 <li>Operate only on the systems assigned to you. Tampering with anything else is prohibited.</li>
 <li>Do not remove malware samples, indicators of compromise or other technical material from the range. This includes uploading it to sites such as VirusTotal.</li>
 <li>Do not use personal accounts, social media or outside communication platforms for the competition network.</li></ol>
@@ -196,20 +196,18 @@ Each report must contain:</p><ul>
 <li><b>Remediation Steps</b> taken and any impact on business operations.</li>
 <li><b>Evidence Appendix</b>: screenshots that support the report.</li></ul></section>""" % (
         total, table(["Service", "How it is checked", "Points per round"], sr, "Table 2: Scored Services")))
-    vpn = ("<p>You may also connect with <b>WireGuard</b>. Your organizer will send you your own config file in a direct message. Do not share it. "
+    vpn = ("<p>You may also connect with <b>WireGuard</b>. The White Team will send you your own config file in a direct message. Do not share it. "
            "In WireGuard choose <i>Import tunnel from file</i>, select it and <i>Activate</i>. Check with <code>ping %s.5</code>. "
            "You can then reach the boxes, the scoreboard and the Help Desk directly.</p>") % PREFIX if VPN else ""
     s.append("""<section id=s4><h2>4&nbsp;&nbsp;Initial Connection Information</h2>
-<p>The jump box is your way into the network. Log in with SSH, then map and reach the rest of the network from there. The organizers will tell you
+<p>The jump box is your way into the network. Log in with SSH, then connect to the first box in your network, <code>%s.5</code>. The White Team will tell you
 which team member uses the jump box.</p>
 <pre>ssh %s@%s\nPassword: %s</pre>
-<p>The jump box has <code>nmap</code>. Plain ping misses most boxes, so scan with TCP probes:</p>
-<pre>nmap -sn -PS22,80,445,3389 %s.0/24\nnmap -sV -T4 %s.&lt;host&gt;</pre>
 <p><b>Windows (RDP).</b> Forward a port through the jump box, then point an RDP client at it:</p>
 <pre>ssh -L 50000:%s.&lt;host&gt;:3389 %s@%s\nRDP client: localhost:50000</pre>
 <p><b>Accounts.</b> A list of every login the IT department knows about, with its password, is attached to the announcement (<code>player-credentials.txt</code>). It
 does not say which system each belongs to. Assume the attackers have the same list. The company brief and the staff roster are attached too.</p>%s</section>""" % (
-        E(PLAYER), E(JUMP), E(player_password()), PREFIX, PREFIX, PREFIX, E(PLAYER), E(JUMP), vpn))
+        PREFIX, E(PLAYER), E(JUMP), E(player_password()), PREFIX, E(PLAYER), E(JUMP), vpn))
     rows = [[E(b["label"]), E(b["os"].capitalize() if b["os"] != "linux" else "Linux"), E(", ".join(p.split(":")[1] for p in b["ports"].split(",") if ":" in p))] for b in bl]
     s.append("""<section id=s5><h2>5&nbsp;&nbsp;Competition Network Information</h2>
 %s<p>Here are the machines on your network, <b>%s.0/24</b>. Your team is responsible for auditing every host on it. The boxes are named but not numbered:

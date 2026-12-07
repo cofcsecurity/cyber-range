@@ -49,11 +49,7 @@ Servers you are responsible for:
 - Windows file server
 - Two Windows employee workstations
 
-The network is `10.0.10.0/24`. The jump box has `nmap`, so map it:
-```
-nmap -sn -PS22,80,445,3389 10.0.10.0/24   # who is up (plain ping misses most boxes)
-nmap -sV -T4 10.0.10.<host>               # what a host runs
-```
+The network is `10.0.10.0/24`. Log in to the jump box, then connect to the first box in the network, `10.0.10.5`.
 
 **Accounts**
 `player-credentials.txt` (attached) lists every login IT knows about, with its
@@ -77,7 +73,7 @@ You will get your own WireGuard config file in a direct message. Do not share it
 3. Check it: `ping 10.0.10.5` answers. Only range traffic goes through the tunnel.
 You can then reach the boxes directly (`ssh webdev@10.0.10.10`, RDP to `10.0.10.15:3389`),
 the scoreboard and the Help Desk. Step by step for every system: the VPN guide your
-organizer links, or ask in this channel.
+White Team links, or ask in this channel.
 <!-- /vpn -->
 
 **Scoreboard, Help Desk{{SPECTATOR_AND}}**

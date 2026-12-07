@@ -32,3 +32,20 @@ def test_cadence_clamped():
 
 def test_windows_off_drops_boxes():
     assert lib("8:full", "team_boxes 1", "ENABLE_WINDOWS=0") == "6"
+
+
+def test_player_logins_are_jailed_to_their_own_network(tmp_path):
+    import subprocess, os
+    conf = tmp_path / "jail.conf"
+    conf.write_text("root 10.0.11.0/24 80,443\n")
+    out = subprocess.run(["bash", "provision/player-jail.sh", "print"], capture_output=True, text=True,
+                         env=dict(os.environ, JAIL_CONF=str(conf), JAIL_DEST="iptables")).stdout
+    assert "-d 10.0.11.0/24 -j ACCEPT" in out and "-j REJECT" in out and "--uid-owner 0" in out
+    assert "10.0.12.0" not in out
+
+
+def test_coach_login_is_not_forced_into_the_player_shell():
+    s = open("provision/whiteteam-shell.sh").read()
+    assert "!redplayer,!wt-coach" in s
+    u = open("provision/users.sh").read()
+    assert "range-player-jail add" in u and "nmap" in u.split('USERS_BOX:-}" = dns')[1].split("fi")[0]
