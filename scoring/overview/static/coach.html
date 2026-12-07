@@ -145,6 +145,7 @@ async function refresh(){
     for(const b of ME.boxes){
       const t=tileFor(b),n=byId[b.id];
       t.classList.toggle("up",!!n&&n.up!==false&&n.state!=="down");t.classList.toggle("down",!!n&&(n.up===false||n.state==="down"));
+      if(b.os!=="linux"&&t.querySelector(".shadow iframe"))continue;   // a shadow session is open: leave it alone
       if(b.os==="linux"){
         const d=await j("/api/shell/"+b.id+"?since="+(last[b.id]||0));
         if(d.rows.length){last[b.id]=d.rows[d.rows.length-1].ts;t._rows=(t._rows||[]).concat(d.rows).slice(-300)}
@@ -153,10 +154,15 @@ async function refresh(){
       }else{
         const w=await j("/api/win/"+b.id).catch(()=>({shots:[]}));
         let h=w.shots.length?w.shots.map(x=>'<figure style="margin:0 0 8px"><img alt="Desktop of '+esc(x.user)+' on '+esc(b.label)+', '+hhmm(x.ts)+'" style="max-width:100%" src="/api/winshot/'+b.id+"/"+encodeURIComponent(x.user)+"/"+x.ts+'"><figcaption class="t">'+esc(x.user)+" "+hhmm(x.ts)+'</figcaption></figure>').join(""):'<p class="empty">No one is on a desktop here'+(ME.live?"":" (or not yet inside the delay)")+'.</p>';
-        if(ME.interactive)h+='<p><button class="rbtn" data-shadow="'+b.id+'" type="button">How to shadow</button></p><div class="shadow" id="sh-'+b.id+'"></div>';
+        const g=(ME.guac||{})[b.id];
+        if(g)h+='<p><button class="rbtn" data-shadow="view" type="button">Shadow (watch)</button> <button class="rbtn danger" data-shadow="control" type="button">Shadow (control)</button></p><div class="shadow"></div>';
         setBody(t,h);
-        const sb=t.querySelector("[data-shadow]");
-        if(sb)sb.onclick=async()=>{const c=await j("/api/wincred/"+b.id);t.querySelector(".shadow").innerHTML='<p>From a Windows machine that can reach '+esc(c.ip)+': <code>mstsc /v:'+esc(c.ip)+' /shadow:&lt;session id&gt; /control</code> (drop <code>/control</code> to only watch), signing in as <code>'+esc(c.user)+'</code> with password <code>'+esc(c.password)+'</code>. The player is asked first and can say no. Find the session id with <code>query user /server:'+esc(c.ip)+'</code>. This view was logged.</p>'};
+        t.querySelectorAll("[data-shadow]").forEach(sb=>sb.onclick=()=>{
+          if(sb.dataset.shadow==="control"&&!confirm("Take control of the player's desktop on "+b.label+"? The player is asked first, what you do is logged, and they see it."))return;
+          const box=t.querySelector(".shadow");
+          box.innerHTML='<p class="empty">Windows asks the player to allow this. Sign in to Guacamole with this coach login. White team infrastructure, not part of the game.</p><iframe title="Shadow of '+esc(b.label)+'" style="width:100%;height:60vh;min-height:360px;border:1px solid var(--line,#333);background:#000" src="'+location.protocol+"//"+location.hostname+':8095/guacamole/#/client/'+g[sb.dataset.shadow]+'"></iframe>';
+          fetch(location.origin+"/api/shadow/"+b.id+"/"+sb.dataset.shadow,{method:"POST"}).catch(()=>{});
+        });
       }
       const ts=STATE.snaps&&STATE.snaps[b.id];
       if(ts){const bd=t.querySelector(".body");const im=document.createElement("div");im.innerHTML='<hr><img alt="'+esc(b.label)+' site, '+hhmm(ts)+'" src="/api/snapshot/'+b.id+"/"+ts+'">';bd.appendChild(im)}

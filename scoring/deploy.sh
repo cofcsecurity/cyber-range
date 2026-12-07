@@ -370,8 +370,8 @@ UNIT
       for k in $(seq 1 "$BLUE_TEAM_COUNT"); do
         CU="coach"; [ "$k" -gt 1 ] && CU="coach$k"
         CP=$(openssl rand -hex 12)
-        CJ=$(printf '%s' "$CP" | CJ="$CJ" CU="$CU" CK="$k" python3 -c 'import sys, os, json; from werkzeug.security import generate_password_hash as g; d = json.loads(os.environ["CJ"]); d[os.environ["CU"]] = {"team": os.environ["CK"], "hash": g(sys.stdin.read())}; print(json.dumps(d))')
-        printf 'overview-coach(team %s: user %s; scripts/range-ssh.sh scoring -L 8092:localhost:8092, then http://localhost:8092):%s\n' "$k" "$CU" "$CP" >> credentials.txt
+        CJ=$(printf '%s' "$CP" | CJ="$CJ" CU="$CU" CK="$k" python3 -c 'import sys, os, json; from werkzeug.security import generate_password_hash as g; d = json.loads(os.environ["CJ"]); pw = sys.stdin.read(); import hashlib; d[os.environ["CU"]] = {"team": os.environ["CK"], "hash": g(pw), "sha256": hashlib.sha256(pw.encode()).hexdigest()}; print(json.dumps(d))')
+        printf 'overview-coach(team %s: user %s; scripts/range-ssh.sh scoring -L 8092:localhost:8092, then http://localhost:8092; Windows shadowing, interactive only: add -L 8095:localhost:8095):%s\n' "$k" "$CU" "$CP" >> credentials.txt
       done
       printf '%s' "$CJ" | sudo tee /etc/overview/coach.json >/dev/null
     fi
@@ -445,6 +445,39 @@ UNIT
       sudo systemctl restart overview-coach-proxy
     else
       sudo systemctl disable --now overview-coach-proxy >/dev/null 2>&1 || true
+    fi
+    # Shadowing Windows players in the browser: Apache Guacamole on this box (docker, loopback 127.0.0.1:8095 only, WHITE TEAM)
+    if [ "$ENABLE_COACH_INTERACTIVE" = 1 ]; then
+      sudo install -d -o overview-coach -g overview-coach -m 755 /var/lib/overview-coach/guac
+      sudo -u overview-coach COACH_DIR=/var/lib/overview-coach python3 /opt/scoring/overview/coach_guac.py >/dev/null 2>&1 || true
+      [ -s /var/lib/overview-coach/guac/user-mapping.xml ] || echo '<user-mapping/>' | sudo -u overview-coach tee /var/lib/overview-coach/guac/user-mapping.xml >/dev/null
+      sudo chmod 644 /var/lib/overview-coach/guac/user-mapping.xml
+      sudo docker rm -f whiteteam-guacamole whiteteam-guacd >/dev/null 2>&1 || true
+      sudo docker network create whiteteam-guac >/dev/null 2>&1 || true
+      sudo docker run -d --restart unless-stopped --name whiteteam-guacd --network whiteteam-guac --label whiteteam=coach-view \
+        guacamole/guacd:1.5.5 >/dev/null
+      sudo docker run -d --restart unless-stopped --name whiteteam-guacamole --network whiteteam-guac --label whiteteam=coach-view \
+        -e GUACD_HOSTNAME=whiteteam-guacd -e GUACAMOLE_HOME=/etc/guac-home -p 127.0.0.1:8095:8080 \
+        -v /var/lib/overview-coach/guac:/etc/guac-home:ro guacamole/guacamole:1.5.5 >/dev/null
+      # the container copies its home at start, so a changed login file restarts it
+      sudo tee /etc/systemd/system/whiteteam-guac-reload.path >/dev/null <<'UNIT'
+[Unit]
+Description=WHITE TEAM coach view: Guacamole login file changed
+[Path]
+PathChanged=/var/lib/overview-coach/guac/user-mapping.xml
+[Install]
+WantedBy=multi-user.target
+UNIT
+      sudo tee /etc/systemd/system/whiteteam-guac-reload.service >/dev/null <<'UNIT'
+[Unit]
+Description=WHITE TEAM coach view: restart Guacamole to read its login file
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker restart whiteteam-guacamole
+UNIT
+      sudo systemctl daemon-reload; sudo systemctl enable --now whiteteam-guac-reload.path >/dev/null 2>&1
+    else
+      sudo docker rm -f whiteteam-guacamole whiteteam-guacd >/dev/null 2>&1 || true
     fi
     sudo systemctl daemon-reload
     sudo systemctl enable overview-coach overview-coach-capture >/dev/null 2>&1

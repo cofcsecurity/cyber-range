@@ -9,6 +9,7 @@ from werkzeug.security import check_password_hash
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import spoilers  # noqa: E402
+import coach_guac  # noqa: E402
 try:
     from flask_sock import Sock
 except ImportError:    # only the interactive part needs it
@@ -33,7 +34,7 @@ def headers(r):
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Referrer-Policy"] = "no-referrer"
     if r.mimetype == "text/html":
-        r.headers.setdefault("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'none'; connect-src 'self'; script-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'")
+        r.headers.setdefault("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src " + ("http://localhost:8095 http://127.0.0.1:8095" if INTERACTIVE else "'none'") + "; connect-src 'self'; script-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'")
     return r
 
 
@@ -108,11 +109,28 @@ def index():
     return send_from_directory(os.path.join(HERE, "static"), "coach.html")
 
 
+def guac_for(team):
+    """{box id: {"view": client id, "control": client id}} for this team's Windows boxes, while interactive coaching is on: the
+    entries of coach_guac.py in Guacamole (127.0.0.1:8095, opened in the coach's browser through the SSH tunnel)."""
+    if not INTERACTIVE: return {}
+    return {b: {m: coach_guac.client_id("%s (%s)" % (v[0], m)) for m in ("view", "control")}
+            for b, v in team_boxes(team).items() if v[1] == "windows" and os.path.isfile(os.path.join(COACH_DIR, "winpw", b))}
+
+
+@app.route("/api/shadow/<box>/<mode>", methods=["POST"])
+def api_shadow(box, mode):
+    """The coach opened a shadow session on a Windows box of their team: logged (the session itself runs in Guacamole)."""
+    name, team = me()
+    if not INTERACTIVE or mode not in ("view", "control") or box not in guac_for(team): abort(404)
+    audit(name, team, "shadow", box=box, mode=mode)
+    return Response("{}", mimetype="application/json")
+
+
 @app.route("/api/me")
 def api_me():
     name, team = me()
     boxes = team_boxes(team)
-    return Response(json.dumps({"user": name, "team": team, "delay": DELAY, "live": DELAY == 0, "interactive": INTERACTIVE, "sites": sites_for(team), "now": int(time.time()),
+    return Response(json.dumps({"user": name, "team": team, "delay": DELAY, "live": DELAY == 0, "interactive": INTERACTIVE, "sites": sites_for(team), "guac": guac_for(team), "now": int(time.time()),
                                 "boxes": [{"id": b, "label": v[0], "os": v[1]} for b, v in boxes.items()]}), mimetype="application/json")
 
 
@@ -187,19 +205,6 @@ def api_winshot(box, user, ts):
     r = send_file(p, mimetype="image/jpeg", max_age=0)
     r.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     return r
-
-
-@app.route("/api/wincred/<box>")
-def api_wincred(box):
-    """How to shadow a player on one Windows box of the coach's team: the box's own wt-coach password. Interactive coaching only, and logged."""
-    name, team = me()
-    mine = team_boxes(team)
-    if not INTERACTIVE or box not in mine or mine[box][1] != "windows" or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", box): abort(404)
-    try: pw = open(os.path.join(COACH_DIR, "winpw", box)).read().strip()
-    except OSError: abort(404)
-    audit(name, team, "windows-credential", box=box)
-    return Response(json.dumps({"box": box, "ip": mine[box][2], "user": "wt-coach", "password": pw}), mimetype="application/json",
-                    headers={"Cache-Control": "no-store"})
 
 
 # ---- interactive coaching (ENABLE_COACH_INTERACTIVE) --------------------------------------------------------------

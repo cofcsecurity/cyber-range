@@ -94,17 +94,32 @@ Off unless `ENABLE_COACH_INTERACTIVE` is on; until then every coach view is read
   spectators; the players' shell log also records what a coach typed into their session.
 - **Scoring and Red:** unchanged. Changes a coach makes count like any other change on the box. Red's cadence is not touched.
 - **Limits:** a shared tmux window is as small as the smallest client, so a coach with a larger window sees a dotted border while the player is attached (tmux 3.0 has no way around it). A web terminal
-  is text only; Windows boxes have none until B2b.
+  is text only; Windows boxes are shadowed through Guacamole (below).
+
+## Windows boxes (B2b)
+
+- **Pictures (always, with the coach view):** a small program started at each logon on each Windows box saves a small picture of every signed-in desktop every
+  10 s. The capture service pulls the newest over SSM and the coach page shows them, delayed like everything else (read-only).
+- **Shadowing (interactive only):** the coach opens a Windows box's **Shadow (watch)** or **Shadow (control)** in the tile. It is Apache
+  Guacamole, running in docker on the scoring box (no extra machine, containers `whiteteam-guacd` and `whiteteam-guacamole`, loopback
+  `127.0.0.1:8095` only, reached with `-L 8095:localhost:8095` like the coach page). Guacamole opens an RDP session as the box's own
+  `wt-coach` (watch) or `wt-coach-ctl` (control) account; a logon task for that account runs `mstsc /shadow` on the player's session, so **Windows asks the player to allow it, every
+  time** (policy Shadow = 1; the silent modes 2 and 4 are never set). Watch is read-only; control asks the coach to confirm.
+- **Who can reach what:** each coach login (the same name and password as the coach page, stored only as a hash) sees the Windows boxes
+  of its own team and no others. Every `wt-coach` has its own random password, kept on the scoring box, never shown to anyone and never
+  on two boxes. Blue and Red cannot reach port 8095, and the public spectator page never mentions it. Opening a shadow is logged in the audit log.
+- **Expand:** the shadow view is inside the tile, so Expand makes it full size.
+- **Limits:** only RDP sessions can be shadowed, not a console session; nobody signed in means nothing to shadow. The player has to answer the prompt in time or the coach sees "the operator or administrator has refused the request". The Windows evaluation image on the boxes shuts itself down about an hour after its licence runs out (the desktop says "Windows License is expired"); start the boxes again from the AWS console or `aws ec2 start-instances`. The coach signs in to Guacamole once inside the tile (same login as the coach page).
 
 ## Cost
 
-Negligible: tmux and the log reads cost nothing, two small services run on the scoring box that is already there. The
+Negligible: tmux and the log reads cost nothing, two small services run on the scoring box that is already there, and Guacamole's two containers (about 600 MB of memory, only with interactive coaching on) run there too. No extra machine. The
 logs are tens of MB an hour at most.
 
 ## Limits (B1)
 
 - Read-only unless interactive coaching is on.
-- No Windows desktops (phase B2: a coach station and RDP shadowing).
+- Windows desktops are delayed pictures; shadowing needs interactive coaching.
 - The coach page shows shell text, not a replay of the terminal. A full-screen program (vim, top) comes out as its last text.
 - The player's own browser cannot be seen; the coach sees the site pictures.
 - An existing range is not changed by turning the option on: build with it on.

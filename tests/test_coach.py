@@ -198,16 +198,35 @@ def test_windows_pictures_are_per_team_and_delayed(env):
     assert c.get("/api/wincred/ws1", headers=auth("coach", "pw1")).status_code == 404  # interactive is off
 
 
-def test_windows_credential_is_per_team_and_logged(tmp_path, monkeypatch, env):
+def test_shadow_entries_are_per_team_and_logged(tmp_path, monkeypatch, env):
     c0, d = env
     (d["coach"] / "winpw").mkdir()
     (d["coach"] / "winpw" / "ws1").write_text("pw-ws1"); (d["coach"] / "winpw" / "ws1-t2").write_text("pw-ws1-t2")
     monkeypatch.setenv("ENABLE_COACH_INTERACTIVE", "1")
     c = load("scoring/overview/coach.py", "coach_app_win").app.test_client()
-    r = c.get("/api/wincred/ws1", headers=auth("coach", "pw1")).get_json()
-    assert r["user"] == "wt-coach" and r["password"] == "pw-ws1"
-    assert c.get("/api/wincred/ws1-t2", headers=auth("coach", "pw1")).status_code == 404
-    assert "windows-credential" in (d["coach"] / "audit.jsonl").read_text()
+    me = c.get("/api/me", headers=auth("coach", "pw1")).get_json()
+    assert list(me["guac"]) == ["ws1"] and set(me["guac"]["ws1"]) == {"view", "control"}
+    assert "ws1-t2" not in me["guac"]
+    assert c.post("/api/shadow/ws1-t2/view", headers=auth("coach", "pw1")).status_code == 404   # another team's box
+    assert c.post("/api/shadow/ws1/view", headers=auth("coach", "pw1")).status_code == 200
+    assert '"event": "shadow"' in (d["coach"] / "audit.jsonl").read_text()
+
+
+def test_guacamole_login_file_is_per_team_and_has_no_password_in_the_clear_for_coaches(tmp_path, monkeypatch, env):
+    import hashlib
+    c0, d = env
+    (d["coach"] / "winpw").mkdir()
+    (d["coach"] / "winpw" / "ws1").write_text("pw-ws1"); (d["coach"] / "winpw" / "ws1-t2").write_text("pw-ws1-t2")
+    users = {"coach": {"team": "1", "hash": "x", "sha256": hashlib.sha256(b"pw1").hexdigest()},
+             "coach2": {"team": "2", "hash": "x", "sha256": hashlib.sha256(b"pw2").hexdigest()}}
+    (tmp_path / "coach.json").write_text(json.dumps(users))
+    monkeypatch.setenv("GUAC_MAPPING", str(tmp_path / "map.xml"))
+    g = load("scoring/overview/coach_guac.py", "guac_test")
+    assert g.write()
+    xml = (tmp_path / "map.xml").read_text()
+    t1, t2 = xml.split('<authorize username="coach2"')
+    assert "10.0.10.50" in t1 and "10.0.11.50" not in t1 and "10.0.11.50" in t2 and "10.0.10.50" not in t2
+    assert "pw-ws1-t2" not in t1 and 'name="read-only">true' in t1 and "pw1" not in xml
 
 
 def test_windows_script_only_allows_consented_shadowing():
