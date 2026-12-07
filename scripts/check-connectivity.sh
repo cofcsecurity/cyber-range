@@ -18,7 +18,7 @@
 # as the graph changes.
 set -uo pipefail
 export AWS_PAGER=""
-RANGE_DNS="${RANGE_DNS:-10.0.10.5}"
+RANGE_DNS="${RANGE_DNS:-${BLUE_PREFIX:-10.0.10}.5}"
 
 port_open() {
   local ip="$1" p="$2"
@@ -51,40 +51,40 @@ dedge() { # $1=label $2=name
 
 echo "=== intended inter-box edges (vantage: $(hostname 2>/dev/null || echo '?')) ==="
 # web -> its databases
-edge "web->mysql"     10.0.10.20 3306
-edge "web->mssql"     10.0.10.50 1433
-edge "web->mongo"     10.0.10.80 27017
-edge "mail->webmail"  10.0.10.40 80
+edge "web->mysql"     ${BLUE_PREFIX:-10.0.10}.20 3306
+edge "web->mssql"     ${BLUE_PREFIX:-10.0.10}.50 1433
+edge "web->mongo"     ${BLUE_PREFIX:-10.0.10}.80 27017
+edge "mail->webmail"  ${BLUE_PREFIX:-10.0.10}.40 80
 edge "helpdesk"       10.0.20.10 8080
 # every consumer -> the range DNS box (resolver)
-edge "web->dns"       10.0.10.5 53
-edge "mail->dns"      10.0.10.5 53
-edge "mongo->dns"     10.0.10.5 53
-edge "samba->dns"     10.0.10.5 53
-edge "mysql->dns"     10.0.10.5 53
+edge "web->dns"       ${BLUE_PREFIX:-10.0.10}.5 53
+edge "mail->dns"      ${BLUE_PREFIX:-10.0.10}.5 53
+edge "mongo->dns"     ${BLUE_PREFIX:-10.0.10}.5 53
+edge "samba->dns"     ${BLUE_PREFIX:-10.0.10}.5 53
+edge "mysql->dns"     ${BLUE_PREFIX:-10.0.10}.5 53
 # windows -> AD (domain join and auth)
-edge "win1->ad-ldap"  10.0.10.60 389
-edge "win1->ad-dns"   10.0.10.60 53
-edge "win2->ad-ldap"  10.0.10.60 389
-edge "wdb->ad-ldap"   10.0.10.60 389
+edge "win1->ad-ldap"  ${BLUE_PREFIX:-10.0.10}.60 389
+edge "win1->ad-dns"   ${BLUE_PREFIX:-10.0.10}.60 53
+edge "win2->ad-ldap"  ${BLUE_PREFIX:-10.0.10}.60 389
+edge "wdb->ad-ldap"   ${BLUE_PREFIX:-10.0.10}.60 389
 
 echo "=== service ports reachable from the vantage (mirrors the scoring vantage) ==="
-edge "dns"            10.0.10.5 53
-edge "web-http"       10.0.10.10 80
-edge "web-https"      10.0.10.10 443
-edge "mysql"          10.0.10.20 3306
-edge "smb"            10.0.10.30 445
-edge "mail-smtp"      10.0.10.40 25
-edge "mail-imap"      10.0.10.40 143
-edge "mssql"          10.0.10.50 1433
-edge "ad-ldap"        10.0.10.60 389
-edge "ad-dns"         10.0.10.60 53
-edge "mongo"          10.0.10.80 27017
+edge "dns"            ${BLUE_PREFIX:-10.0.10}.5 53
+edge "web-http"       ${BLUE_PREFIX:-10.0.10}.10 80
+edge "web-https"      ${BLUE_PREFIX:-10.0.10}.10 443
+edge "mysql"          ${BLUE_PREFIX:-10.0.10}.20 3306
+edge "smb"            ${BLUE_PREFIX:-10.0.10}.30 445
+edge "mail-smtp"      ${BLUE_PREFIX:-10.0.10}.40 25
+edge "mail-imap"      ${BLUE_PREFIX:-10.0.10}.40 143
+edge "mssql"          ${BLUE_PREFIX:-10.0.10}.50 1433
+edge "ad-ldap"        ${BLUE_PREFIX:-10.0.10}.60 389
+edge "ad-dns"         ${BLUE_PREFIX:-10.0.10}.60 53
+edge "mongo"          ${BLUE_PREFIX:-10.0.10}.80 27017
 edge "caldera-c2"     10.0.30.20 8888   # agents beacon here (sandcat)
-edge "win1-smb"       10.0.10.15 445
-edge "win1-rdp"       10.0.10.15 3389
-edge "win2-smb"       10.0.10.25 445
-edge "win2-rdp"       10.0.10.25 3389
+edge "win1-smb"       ${BLUE_PREFIX:-10.0.10}.15 445
+edge "win1-rdp"       ${BLUE_PREFIX:-10.0.10}.15 3389
+edge "win2-smb"       ${BLUE_PREFIX:-10.0.10}.25 445
+edge "win2-rdp"       ${BLUE_PREFIX:-10.0.10}.25 3389
 
 echo "=== name resolution via $RANGE_DNS ==="
 dedge "blue_dns"       blue_dns

@@ -23,11 +23,11 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 box="${1:-}"; acct="${2:-}"
 case "$box" in
-  web) ip=10.0.10.10 os=linux def=webdev;;     mail) ip=10.0.10.40 os=linux def=mailadmin;;
-  mysql) ip=10.0.10.20 os=linux def=dbadmin;;  samba) ip=10.0.10.30 os=linux def=fsops;;
-  dns) ip=10.0.10.5 os=linux def=netadmin;;    mongo) ip=10.0.10.80 os=linux def=mongoadmin;;
-  dc|ad) ip=10.0.10.60 os=windows def=Administrator;;  fs) ip=10.0.10.50 os=windows def=Administrator;;
-  ws1) ip=10.0.10.15 os=windows def=Administrator;;    ws2) ip=10.0.10.25 os=windows def=Administrator;;
+  web) ip=${BLUE_PREFIX:-10.0.10}.10 os=linux def=webdev;;     mail) ip=${BLUE_PREFIX:-10.0.10}.40 os=linux def=mailadmin;;
+  mysql) ip=${BLUE_PREFIX:-10.0.10}.20 os=linux def=dbadmin;;  samba) ip=${BLUE_PREFIX:-10.0.10}.30 os=linux def=fsops;;
+  dns) ip=${BLUE_PREFIX:-10.0.10}.5 os=linux def=netadmin;;    mongo) ip=${BLUE_PREFIX:-10.0.10}.80 os=linux def=mongoadmin;;
+  dc|ad) ip=${BLUE_PREFIX:-10.0.10}.60 os=windows def=Administrator;;  fs) ip=${BLUE_PREFIX:-10.0.10}.50 os=windows def=Administrator;;
+  ws1) ip=${BLUE_PREFIX:-10.0.10}.15 os=windows def=Administrator;;    ws2) ip=${BLUE_PREFIX:-10.0.10}.25 os=windows def=Administrator;;
   *) sed -n 2,16p "$0"; echo; echo "boxes: web mail mysql samba dns mongo dc fs ws1 ws2" >&2; exit 2;;
 esac
 [ "$acct" = --check ] && { acct=""; CHECK=1; } || CHECK=0
