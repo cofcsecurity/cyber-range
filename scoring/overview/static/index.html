@@ -13,7 +13,16 @@
     // motion: the visitor's saved choice, else off when the system asks for reduced motion
     var m = null; try { m = localStorage.getItem("overview-motion"); } catch (e) {}
     var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.documentElement.dataset.motion = m === "on" || m === "off" ? m : (still ? "off" : "on"); })();
+    document.documentElement.dataset.motion = m === "on" || m === "off" ? m : (still ? "off" : "on");
+    // explain mode: off unless this browser turned it on. Projector mode: /?projector, for a wall screen
+    var x = null; try { x = localStorage.getItem("overview-explain"); } catch (e) {}
+    // /?explain opens it with explain on for this visit (a link for newcomers), without remembering it
+    document.documentElement.dataset.explain = x === "on" || /[?&]explain(=|&|$)/.test(location.search) ? "on" : "off";
+    document.documentElement.dataset.projector = /[?&]projector(=|&|$)/.test(location.search) ? "on" : "off";
+    // the ticker tape: a flip board unless this browser chose pages or scroll; /?tape=scroll picks one for this visit
+    var tp = null; try { tp = localStorage.getItem("overview-tape"); } catch (e) {}
+    var tq = (location.search.match(/[?&]tape=(flip|pages|scroll)/) || [])[1];
+    document.documentElement.dataset.tape = tq || (/^(flip|pages|scroll)$/.test(tp) ? tp : "flip"); })();
 </script>
 <style>
   /* Two themes over one set of roles. The header and ticker are broadcast chrome and stay dark in both. */
@@ -61,7 +70,7 @@
   .title { flex:1 1 auto; min-width:0; }
   .title h1 { font-size:19px; margin:0; font-weight:700; }
   .title .sub { color:var(--dim); font-size:13px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .badge { display:inline-block; font-size:12px; font-weight:700; padding:3px 9px; border-radius:4px; margin-right:8px; font-variant-numeric:tabular-nums; }
+  .badge { display:inline-block; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px; margin-right:8px; font-variant-numeric:tabular-nums; }
   .badge.delay { background:#3a2e0c; color:#ffd666; border:1px solid #6b5412; }
   .badge.live { background:#10263f; color:#9cc4ff; border:1px solid #24466e; }
   .badge.stale { background:#3b0b0b; color:#ffb0b0; border:1px solid #6b1212; }
@@ -107,7 +116,7 @@
   .alert.red { background:color-mix(in srgb, var(--disc-red) 14%, var(--panel)); color:var(--red); }
   .alert.warn { background:color-mix(in srgb, var(--warn-bg) 16%, var(--panel)); color:var(--warn); }
   .alert.down { background:color-mix(in srgb, var(--ink) 10%, var(--panel)); color:var(--ink); }
-  .pill { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:10px; font-size:12px; margin:0 4px 4px 0; color:#fff; }
+  .pill { display:inline-flex; align-items:center; gap:5px; padding:4px 11px; border-radius:10px; font-size:12px; margin:0 4px 4px 0; color:#fff; }
   .pill.up { background:var(--ok); } .pill.down { background:var(--fail); }
   [data-theme="dark"] .pill.up { color:#05210f; } [data-theme="dark"] .pill.down { color:#0d131a; }
   .pill.down .nm { text-decoration:line-through; }
@@ -141,14 +150,30 @@
   /* stock-market ticker: the newest event pops in on the left, everything scrolls past on the right */
   footer { --fh:clamp(46px, 3vw, 60px); height:var(--fh); background:var(--tape); color:#d7e2ee; display:flex; align-items:stretch; overflow:hidden; border-top:2px solid #233042; }
   #latest { flex:none; display:flex; align-items:center; gap:10px; min-width:380px; max-width:46vw; padding:0 16px; background:#0c131c; border-right:2px solid #233042; font-size:clamp(14px, 1vw, 19px); font-weight:600; line-height:1.2; }
-  #latest .tag { flex:none; font-size:12px; font-weight:800; color:#05080c; background:#ffd666; padding:3px 8px; border-radius:3px; }
+  #latest .tag { flex:none; font-size:12px; font-weight:800; color:#05080c; background:#ffd666; padding:5px 9px; border-radius:4px; }
   #latest .q { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin:0; }
   #latest.pop { animation:pop 1.2s cubic-bezier(.2,.8,.2,1); }
   @keyframes pop { 0% { transform:translateY(100%); background:#3a2e0c; } 18% { transform:translateY(0); } 60% { background:#3a2e0c; } 100% { background:#0c131c; } }
   /* the tape is tabular market data, so it is set in monospace like a real ticker */
   #tape { flex:1; overflow:hidden; position:relative; font:600 clamp(14px, .95vw, 18px)/var(--fh) "SF Mono", Menlo, Consolas, "Roboto Mono", monospace; }
-  #track { position:absolute; white-space:nowrap; will-change:transform; animation:tape var(--dur, 60s) linear infinite; }
+  /* the tape has three styles, picked with the Tape button. Flip and pages show the quotes that fit, hold them,
+     then change to the next set: flip turns every letter over like a station departures board, pages fades.
+     Scroll is the classic ticker that moves right to left without stopping. */
+  #track { position:absolute; left:0; white-space:nowrap; transition:opacity .3s ease; }
+  #track.out { opacity:0; }
+  [data-tape="scroll"] #track { will-change:transform; animation:tape var(--dur, 60s) linear infinite; transition:none; }
   @keyframes tape { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+  [data-tape="flip"] #tape .q { font-size:1.12em; gap:8px; }
+  .fl { display:inline-block; min-width:1ch; padding:0 .18em; margin:0 1px; line-height:1.7; border-radius:3px; text-align:center; vertical-align:middle;
+        background:linear-gradient(#253243, #1a2430 48%, #000 48%, #000 53%, #151e29 53%, #0f1720);
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 2px 3px rgba(0,0,0,.7); }
+  .fl.f1 { animation:flapA 90ms linear; } .fl.f2 { animation:flapB 90ms linear; }
+  .fl.land { animation:land .35s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes flapA { 0% { transform:perspective(200px) rotateX(0); filter:brightness(1); } 49% { transform:perspective(200px) rotateX(-90deg); filter:brightness(.35); }
+                     51% { transform:perspective(200px) rotateX(90deg); filter:brightness(.35); } 100% { transform:perspective(200px) rotateX(0); filter:brightness(1); } }
+  @keyframes flapB { 0% { transform:perspective(200px) rotateX(0); filter:brightness(1); } 49% { transform:perspective(200px) rotateX(-90deg); filter:brightness(.35); }
+                     51% { transform:perspective(200px) rotateX(90deg); filter:brightness(.35); } 100% { transform:perspective(200px) rotateX(0); filter:brightness(1); } }
+  @keyframes land { 0% { transform:perspective(200px) rotateX(-35deg); } 60% { transform:perspective(200px) rotateX(12deg); } 100% { transform:perspective(200px) rotateX(0); } }
   .q { margin:0 26px 0 0; display:inline-flex; align-items:center; gap:6px; } .q .s { color:#8696a8; }
   .q.up { color:#4ade80; } .q.down { color:#ff7b7b; } .q.blue { color:#9cc0ff; } .q.red { color:#ff9a9a; } .q.gold { color:#ffd666; }
   .q.left, .q.round, .q.info { color:#cbd6e2; }
@@ -201,7 +226,7 @@
   .title h1 { white-space:nowrap; }
   /* too narrow for the title and every number on one line: the title takes a row of its own, with the
      delay and the picture time beside it, so neither is squeezed to an ellipsis */
-  @media (min-width: 901px) and (max-width: 1439px) {
+  @media (min-width: 901px) and (max-width: 1599px) {
     header { flex-wrap:wrap; row-gap:6px; padding:8px 20px; }
     .title { flex:1 0 100%; display:flex; align-items:baseline; gap:14px; }
     .title .sub { margin-top:0; min-width:0; }
@@ -218,7 +243,7 @@
     aside { width:auto; max-width:none; border-left:0; border-top:1px solid var(--panel-line); }
     header { flex-wrap:wrap; gap:8px 16px; padding:10px 14px; } .title { flex-basis:calc(100% - 50px); } .who-on { border-left:0; padding-left:0; }
     #theme { order:-1; margin-left:auto; position:absolute; right:14px; top:10px; } header { position:relative; }
-    .title .sub { white-space:normal; }
+    .title .sub { white-space:normal; line-height:1.7; }
     footer { position:sticky; bottom:0; flex-direction:column; height:auto; }
     #latest { min-width:0; max-width:none; border-right:0; border-bottom:1px solid #233042; padding:8px 14px; }
     #tape { height:38px; line-height:38px; font-size:14px; }
@@ -226,7 +251,7 @@
   /* motion off (the header switch; off by default when the system asks for reduced motion): nothing moves,
      the tape is hidden (the latest headline stays), and the page updates every 30 seconds */
   [data-motion="off"] .flow, [data-motion="off"] #track, [data-motion="off"] #latest.pop { animation:none; }
-  [data-motion="off"] #tape { display:none; } [data-motion="off"] #latest { max-width:none; flex:1; border-right:0; }
+  [data-motion="off"] #tape, [data-motion="off"] #tapebtn { display:none; } [data-motion="off"] #latest { max-width:none; flex:1; border-right:0; }
   .tg { height:34px; padding:0 10px 0 8px; border-radius:8px; border:1px solid #2f3d4e; background:var(--night2); color:#dfe7f0; cursor:pointer; font:600 13px/1 inherit; font-family:inherit; display:inline-flex; align-items:center; gap:8px; flex:none; }
   .tg:hover { background:#223041; }
   .tg .sw { width:30px; height:18px; border-radius:9px; background:#3d4b5c; position:relative; flex:none; transition:background .15s; }
@@ -239,12 +264,48 @@
              border:1px solid var(--panel-line); border-radius:8px; padding:8px 14px; font-size:14px; font-weight:600; box-shadow:0 2px 10px rgba(0,0,0,.12); }
   .caption:empty { display:none; }
   #pause { display:none; background:#3a2e0c; color:#ffe08a; border-bottom:2px solid #6b5412; padding:8px 20px; font-weight:700; font-size:15px; align-items:center; gap:10px; }
-  body.paused #pause { display:flex; } body.paused #track { animation-play-state:paused; }
+  body.paused #pause { display:flex; }
   .tl .dot { background:var(--line); } .tl.k-red .dot { background:var(--disc-red); } .tl.k-up .dot { background:var(--ok); } .tl.k-down .dot { background:var(--ink); } .tl.k-blue .dot { background:var(--disc-blue); }
   .tl .when { color:var(--mute); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; margin-left:auto; }
   .hl { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .hl div { border:1px solid var(--panel-line); border-radius:6px; padding:7px 9px; font-size:13px; }
   .hl b { display:block; font-size:12px; color:var(--mute); font-weight:600; margin-bottom:2px; }
+  /* replay (stage 5): a bar under the map, a small chart on the board */
+  .replay { flex:none; display:flex; justify-content:center; gap:8px; align-items:center; flex-wrap:wrap; margin:0 16px 8px; font-size:13px; }
+  .rbtn { border:1px solid var(--panel-line); background:var(--panel); color:var(--ink); border-radius:6px; padding:5px 10px; font:inherit; font-weight:600; cursor:pointer; }
+  .rbtn:hover { background:var(--hover); } .rbtn[aria-pressed="true"] { background:var(--ink); color:var(--panel); }
+  #rp-range { width:min(420px, 40vw); accent-color:var(--ink); }
+  #rp-time { font-weight:700; font-variant-numeric:tabular-nums; min-width:7em; }
+  #rp-link { width:16em; font:12px/1.2 "SF Mono", Menlo, Consolas, monospace; padding:4px 6px; border:1px solid var(--panel-line); border-radius:4px; background:var(--page); color:var(--ink); }
+  body.replaying #map { outline:3px solid var(--warn-bg); outline-offset:-3px; }
+  .chart svg { width:100%; height:auto; display:block; cursor:pointer; }
+  .chart .sc { fill:none; stroke:var(--ink); stroke-width:2; } .chart .sv { fill:none; stroke:var(--ok); stroke-width:2; stroke-dasharray:5 3; }
+  .chart .ax { stroke:var(--row-line); } .chart text { font-size:10px; fill:var(--mute); }
+  .chart .mk-red { fill:var(--disc-red); } .chart .mk-down { fill:var(--ink); } .chart .cur { stroke:var(--warn-bg); stroke-width:2; }
+  .chart .key { display:flex; gap:12px; font-size:12px; color:var(--mute); margin-top:4px; flex-wrap:wrap; }
+  .chart .key svg { width:18px; height:10px; display:inline-block; vertical-align:middle; cursor:default; }
+  /* explain mode (stage 6): plain words for people new to this */
+  .tr .why { display:block; color:var(--mute); font-size:12px; margin-top:2px; white-space:normal; }
+  .intro p { margin:0 0 8px; font-size:13px; line-height:1.5; }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+  a.rbtn { text-decoration:none; display:inline-block; }
+  /* projector mode (stage 6): what reads from across a room, in larger type; nothing to click */
+  #leave { display:none; position:fixed; top:12px; right:12px; z-index:6; box-shadow:0 2px 10px rgba(0,0,0,.3); }
+  [data-projector="on"] body.awake #leave, [data-projector="on"] #leave:focus { display:block; }
+  [data-projector="on"] body:not(.awake) { cursor:none; }
+  [data-projector="on"] #motion, [data-projector="on"] #explain, [data-projector="on"] #theme,
+  [data-projector="on"] #replay, [data-projector="on"] .tools { display:none; }
+  [data-projector="on"] .card { cursor:default; }
+  [data-projector="on"] aside { width:min(560px, 34vw); max-width:none; font-size:18px; }
+  [data-projector="on"] aside h2 { font-size:21px; margin-top:22px; } [data-projector="on"] aside h2 .n { font-size:16px; }
+  [data-projector="on"] .tr { font-size:18px; padding:7px 0; } [data-projector="on"] .tl .when { font-size:15px; }
+  [data-projector="on"] .tr .why { font-size:15px; }
+  [data-projector="on"] .intro p, [data-projector="on"] .legend { font-size:16px; }
+  [data-projector="on"] .hl div { font-size:17px; } [data-projector="on"] .hl b { font-size:14px; }
+  [data-projector="on"] .svcgrid { font-size:17px; } [data-projector="on"] .chart .key { font-size:15px; }
+  [data-projector="on"] .caption { font-size:21px; max-width:1100px; }
+  [data-projector="on"] .title h1 { font-size:26px; } [data-projector="on"] .title .sub { font-size:16px; }
+  [data-projector="on"] .stat b { font-size:clamp(24px, 2.2vw, 40px); } [data-projector="on"] .stat span { font-size:14px; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
   .skip { position:absolute; left:8px; top:-40px; z-index:5; background:#fff; color:#0f1720; padding:6px 12px; border-radius:6px; font-weight:700; }
   .skip:focus { top:8px; }
@@ -265,6 +326,7 @@
   <symbol id="i-moon" viewBox="0 0 20 20"><path d="M16.2 12.6A6.8 6.8 0 0 1 7.4 3.8a6.8 6.8 0 1 0 8.8 8.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
 </svg>
 <a class="skip" href="#panel">Skip to the board</a>
+<button id="leave" class="rbtn" type="button">Leave projector mode</button>
 <header>
   <div class="title">
     <h1 id="title">Spectator overview</h1>
@@ -280,13 +342,26 @@
     <div class="stat"><b id="pred" class="red">0</b><span>Red on</span></div>
     <div class="stat"><b id="pgold" class="gold">0</b><span>Gold on</span></div>
   </div>
-  <button id="motion" class="tg" type="button" role="switch" aria-checked="true" title="Animation, the scrolling tape and 4-second updates"><span class="sw" aria-hidden="true"></span><span id="motionlbl">Motion on</span></button>
+  <button id="motion" class="tg" type="button" role="switch" aria-checked="true" title="Animation, the ticker tape and 4-second updates"><span class="sw" aria-hidden="true"></span><span id="motionlbl">Motion on</span></button>
+  <button id="tapebtn" class="tg" type="button" title="How the ticker tape at the bottom changes: flip board, pages or scroll"><span id="tapelbl">Tape: Flip</span></button>
+  <button id="explain" class="tg" type="button" role="switch" aria-checked="false" title="Plain-language notes on what the map shows"><span class="sw" aria-hidden="true"></span><span id="explainlbl">Explain off</span></button>
   <button id="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
 </header>
 <div id="pause" role="status"><svg class="i" aria-hidden="true" style="width:14px;height:14px"><use href="#i-round"/></svg><span id="pausetext">Paused by the organizers</span></div>
 <main>
   <div id="stage"><svg id="map" viewBox="0 0 1280 780" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Network map of the range. Each box is a button that opens its detail."></svg>
     <div id="offline"><p>Lost the connection to the overview. This picture is out of date; retrying.</p></div>
+    <div id="replay" class="replay">
+      <button id="rp-open" class="rbtn" type="button">Replay the last 2 hours</button>
+      <span id="rp-ctl" hidden style="display:contents">
+        <button id="rp-play" class="rbtn" type="button" aria-pressed="false">Play</button>
+        <input id="rp-range" type="range" step="10" aria-label="Replay time">
+        <span id="rp-time"></span>
+        <label class="sr" for="rp-link">Link to this moment</label><input id="rp-link" readonly>
+        <button id="rp-copy" class="rbtn" type="button">Copy link</button>
+        <button id="rp-live" class="rbtn" type="button">Back to live</button>
+      </span>
+    </div>
     <p id="caption" class="caption"></p></div>
   <aside id="panel" aria-live="off" tabindex="-1" aria-label="Board"></aside>
   <div id="say" class="sr" aria-live="polite" aria-atomic="true"></div>
@@ -309,7 +384,12 @@ const ICON = {
   gateway: '<circle cx="0" cy="-6" r="16"/><path d="M-9 -6h18M5 -11l5 5-5 5M-5 -1l-5-5 5-5" class="hw-ink" stroke-width="2"/>'
 };
 const CW = 150, CH = 96, GAPX = 24, ROWH = 158;   // card size, gap between cards, row pitch (room for the status tab and chips)
-let state = null, selected = (location.hash || "").slice(1) || null;   // /#web opens the web box's detail
+let state = null, selected = null, replayTs = null;   // /#web opens the web box's detail; /#t=<time> replays that moment
+function readHash() {
+  const h = (location.hash || "").slice(1), m = h.match(/^t=(\d+)$/);
+  if (m) { replayTs = +m[1]; selected = null; } else selected = h || null;
+}
+readHash();
 let POS = {}, ZONEOF = {}, lastEventKey = null, tapeKey = "", layoutKey = "", flowKey = "", panelKey = "";
 
 const still = () => document.documentElement.dataset.motion === "off";
@@ -593,11 +673,97 @@ async function loadStory() {
   if (!state || state.starting || storyFor === state.ts) return;
   try { story = await (await fetch("/api/story", {cache:"no-store"})).json(); storyFor = state.ts; render(); } catch (e) {}
 }
-function timelineSection() {
-  const t = (story && story.timeline) || [];
+// ---- replay, score chart and moment links (stage 5): all from /api/feed, never newer than the delayed picture
+let feedData = null, feedAt = 0;
+async function loadFeed() {
+  if (!state || state.starting || (feedData && Date.now() - feedAt < 60000 && !(replayTs && !feedData.samples.length))) return;
+  feedAt = Date.now();
+  try { feedData = await (await fetch("/api/feed?since=" + (state.ts - 7200), {cache:"no-store"})).json(); render(); } catch (e) {}
+}
+function sampleAt(ts) {
+  const S = feedData.samples; let best = S[0];
+  for (const x of S) { if (x.ts <= ts) best = x; else break; }
+  return best;
+}
+function replayed(live, ts) {
+  const s = sampleAt(ts), cap = r => r[0].toUpperCase() + r.slice(1);
+  const nodes = live.nodes.map(n => {
+    const b = (s.box || {})[n.id] || {}, fail = new Set(b.failing || []), up = b.up !== false;
+    const people = Object.entries(b.people || {}).flatMap(([r, c]) => Array.from({length:c}, (_, i) => ({user: cap(r) + " player" + (c > 1 ? " " + (i + 1) : ""), role:r, from:"", ip:""})));
+    return {...n, up, svcs: n.svcs.map(x => ({...x, up: up && !fail.has(x.name), ms:null})), people, conns:{}, telemetry:false, rate:{}};
+  });
+  const services = live.services.map(x => { const n = nodes.find(m => m.ip === x.host), sv = n && n.svcs.find(v => +v.port === +x.port); return {...x, passing: !!(n && n.up && (!sv || sv.up))}; });
+  return {...live, ts: s.ts, replay: true, nodes, services, edges: [], traffic: undefined, snaps: {}, snap_why: {}, vpn: {}, telemetry_age: 0,
+          score: {...(live.score || {}), total: [s.score]}, round: {number: s.round, engine_paused: s.paused},
+          events: feedData.events.filter(e => e.ts <= s.ts).slice(-60)};
+}
+function setReplay(ts) {
+  if (ts == null) { replayTs = null; history.replaceState(null, "", selected ? "#" + selected : location.pathname); }
+  else { replayTs = Math.min(ts, feedData ? feedData.upto : ts); history.replaceState(null, "", "#t=" + replayTs); }
+  tapeKey = ""; flowKey = ""; render();
+}
+function replayBar() {
+  const on = replayTs != null, S = feedData ? feedData.samples : [];
+  document.body.classList.toggle("replaying", on);
+  $("rp-open").hidden = on || S.length < 2; $("rp-ctl").hidden = !on;
+  if (S.length > 1) { const m = Math.round((feedData.upto - S[0].ts) / 60); $("rp-open").textContent = "Replay the last " + (m >= 90 ? Math.round(m / 60) + " hours" : m + " min"); }
+  $("rp-ctl").style.display = on ? "contents" : "none";
+  if (!on || !S.length) return;
+  const r = $("rp-range"); r.min = S[0].ts; r.max = feedData.upto;
+  if (+r.value !== replayTs) r.value = replayTs;
+  r.setAttribute("aria-valuetext", clock(replayTs));
+  $("rp-time").textContent = clock(replayTs);
+  $("rp-link").value = location.origin + location.pathname + "#t=" + replayTs;
+}
+let playTimer = null;
+function stopPlay() { clearInterval(playTimer); playTimer = null; $("rp-play").setAttribute("aria-pressed", "false"); $("rp-play").textContent = "Play"; }
+$("rp-open").addEventListener("click", () => { if (feedData && feedData.samples.length) { setReplay(feedData.samples[0].ts); $("rp-range").focus(); } });
+$("rp-range").addEventListener("input", e => { stopPlay(); setReplay(+e.target.value); });
+$("rp-live").addEventListener("click", () => { stopPlay(); setReplay(null); $("rp-open").focus(); });
+$("rp-play").addEventListener("click", () => {
+  if (playTimer) return stopPlay();
+  $("rp-play").setAttribute("aria-pressed", "true"); $("rp-play").textContent = "Pause";
+  playTimer = setInterval(() => { if (replayTs >= feedData.upto) return stopPlay(); setReplay(replayTs + 30); }, 400);
+});
+$("rp-copy").addEventListener("click", () => {
+  const l = $("rp-link"), done = () => { $("rp-copy").textContent = "Copied"; setTimeout(() => $("rp-copy").textContent = "Copy link", 1500); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(l.value).then(done, () => l.select());
+  else { l.focus(); l.select(); try { document.execCommand("copy") && done(); } catch (e) {} }
+});
+function chartSection() {
+  const S = feedData ? feedData.samples.filter(x => x.score != null) : [];
+  if (S.length < 2) return "";
+  const W = 300, H = 110, L = 4, R = 4, T = 8, B = 18, t0 = S[0].ts, t1 = feedData.upto;
+  const x = t => L + (W - L - R) * (t - t0) / Math.max(1, t1 - t0);
+  const lo = Math.min(...S.map(v => v.score)), hi = Math.max(...S.map(v => v.score)), span = Math.max(1, hi - lo);
+  const ys = v => T + (H - T - B) * (1 - (v - lo) / span), yp = p => T + (H - T - B) * (1 - p);
+  const sc = S.map((v, i) => (i ? "L" : "M") + x(v.ts).toFixed(1) + " " + ys(v.score).toFixed(1)).join("");
+  const sv = S.map((v, i) => (i ? "L" : "M") + x(v.ts).toFixed(1) + " " + yp(v.svc_total ? v.svc_up / v.svc_total : 1).toFixed(1)).join("");
+  const ev = (feedData.events || []).filter(e => e.ts >= t0 && (e.act === "red_in" || (e.kind === "down" && !e.svc)));
+  const mk = ev.map(e => e.act === "red_in" ? `<path class="mk-red" d="M${x(e.ts).toFixed(1)} ${H - B + 2}l4 7h-8z"><title>${esc(clock(e.ts) + " " + e.text)}</title></path>`
+                                            : `<rect class="mk-down" x="${(x(e.ts) - 3).toFixed(1)}" y="${H - B + 3}" width="6" height="6"><title>${esc(clock(e.ts) + " " + e.text)}</title></rect>`).join("");
+  const cur = replayTs ? `<line class="cur" x1="${x(replayTs)}" x2="${x(replayTs)}" y1="${T}" y2="${H - B}"/>` : "";
+  const pct = v => Math.round(100 * (v.svc_total ? v.svc_up / v.svc_total : 1));
+  const minP = Math.min(...S.map(pct));
+  const label = `Score from ${S[0].score.toLocaleString()} to ${S[S.length - 1].score.toLocaleString()} between ${clock(t0)} and ${clock(t1)}; scored services up never below ${minP}%; ${ev.filter(e => e.act === "red_in").length} footholds and ${ev.filter(e => e.act !== "red_in").length} boxes down marked. Use Replay under the map to go to a moment.`;
+  return `<h2>Score over time<span class="n">last ${Math.round((t1 - t0) / 60)} min</span></h2><div class="chart">
+    <svg id="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><line class="ax" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/>
+    <path class="sv" d="${sv}"/><path class="sc" d="${sc}"/>${mk}${cur}
+    <text x="${L}" y="${H - 2}">${esc(clock(t0).replace(/:\d\d(?= |$)/, ""))}</text><text x="${W - R}" y="${H - 2}" text-anchor="end">${esc(clock(t1).replace(/:\d\d(?= |$)/, ""))}</text></svg>
+    <div class="key"><span><svg viewBox="0 0 18 10"><path d="M0 5h18" stroke="var(--ink)" stroke-width="2"/></svg> Score</span><span><svg viewBox="0 0 18 10"><path d="M0 5h18" stroke="var(--ok)" stroke-width="2" stroke-dasharray="5 3"/></svg> Services up, %</span><span><svg viewBox="0 0 18 10"><path d="M9 1l4 8h-8z" fill="var(--disc-red)"/></svg> Foothold</span><span><svg viewBox="0 0 18 10"><rect x="6" y="2" width="6" height="6" fill="var(--ink)"/></svg> Box down</span></div></div>`;
+}
+// a click on the chart replays that moment
+$("panel").addEventListener("click", e => {
+  const c = e.target.closest("#chart"); if (!c || !feedData) return;
+  const r = c.getBoundingClientRect(), S = feedData.samples, f = (e.clientX - r.left) / r.width;
+  setReplay(Math.round(S[0].ts + f * (feedData.upto - S[0].ts)));
+});
+
+function timelineSection(limit = 6) {
+  const t = ((story && story.timeline) || []).filter(e => !state.replay || e.ts <= state.ts), why = explaining();
   if (!t.length) return `<h2>What Red did</h2><div class="none">Nothing yet: no footholds, no outages.</div>`;
-  return `<h2>What Red did<span class="n">${t.length > 6 ? "newest 6 of " + t.length : ""}</span></h2>` +
-    t.slice(0, 6).map(e => `<div class="tr tl k-${esc(e.kind)}"><span class="dot"></span><span class="t">${esc(e.text)}</span><span class="when">${clock(e.ts).replace(/:\d\d(?= |$)/, "")}</span></div>`).join("");
+  return `<h2>What Red did<span class="n">${t.length > limit ? "newest " + limit + " of " + t.length : ""}</span></h2>` +
+    t.slice(0, limit).map(e => `<div class="tr tl k-${esc(e.kind)}"><span class="dot"></span><span class="t">${esc(e.text)}${why && e.why ? `<span class="why">${esc(e.why)}</span>` : ""}</span><span class="when">${clock(e.ts).replace(/:\d\d(?= |$)/, "")}</span></div>`).join("");
 }
 function highlightsSection() {
   const h = (story && story.highlights) || [];
@@ -606,20 +772,44 @@ function highlightsSection() {
 }
 function storyChrome() {
   const p = story && story.paused_since;
-  $("caption").textContent = story && story.caption && !p ? story.caption : "";   // the banner says it while paused
-  document.body.classList.toggle("paused", !!p);
+  const at = replayTs && feedData ? ((story && story.timeline) || []).find(e => e.ts <= replayTs) : null;
+  $("caption").textContent = replayTs ? (at ? "At " + clock(replayTs) + ": " + at.text + " (" + clock(at.ts) + ")." : "At " + clock(replayTs) + ".")
+                           : story && story.caption && !p ? story.caption : "";   // the banner says it while paused
+  document.body.classList.toggle("paused", !!p && !replayTs);
   $("pausetext").textContent = p ? "Paused by the organizers since " + clock(p) + ". The clock has stopped and nothing is scored until it starts again." : "";
 }
 
+// explain mode: what this is, in a few sentences built on the numbers on screen
+function introSection() {
+  const s = state.services, pass = s.filter(x => x.passing).length;
+  const blues = state.nodes.filter(n => n.zone === "blue").length, own = state.nodes.filter(owned).length;
+  const late = state.delay ? Math.round(state.delay / 60) : 0;
+  return `<h2>What you are looking at</h2><div class="intro">
+    <p>This is a cyber defense competition. The Blue team runs a small company's network: the ${blues} computers in the blue area of the map. Their job is to keep its services working and to keep attackers out.</p>
+    <p>The Red team attacks those computers. A Blue box with a red outline is one Red has signed in on. ${own ? `Right now Red is inside ${own} of them.` : "Right now Red is not inside any of them."}</p>
+    <p>Every round, a scoring engine checks each scored service, such as a website or email, and Blue earns points for each one that answers: ${s.length ? `${pass} of ${s.length} right now` : "none are listed yet"}. The Gold team is the organizers, who run the event.</p>
+    ${late ? `<p>Everything here is ${late} minute${late === 1 ? "" : "s"} behind the game, so no team can use this page while it plays.</p>` : ""}</div>` + LEGEND;
+}
+// projector mode: the story in large type, nothing to open
+function projectorBoard() {
+  const s = state.services;
+  const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : "";
+  // the story first, so a wall screen never scrolls it away; with explain on, the introduction follows
+  return timelineSection(5) + highlightsSection() + chartSection() +
+    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + (explaining() ? introSection() : "");
+}
+const tools = () => `<div class="tools"><button class="rbtn" id="proj" type="button">Projector mode</button><a class="rbtn" href="/summary">Save a summary</a>${state.organizer ? '<a class="rbtn" href="/health">Overview health</a>' : ""}</div>`;
+
 function board() {
+  if (projector()) return projectorBoard();
   const P = presence();
   const sec = (r, label) => `<h2><span class="swatch ${r}"></span>${label}<span class="n">${P[r].length}</span></h2>` +
     (P[r].length ? P[r].map(q => `<div class="who"${q.id ? ` data-id="${esc(q.id)}" tabindex="0" role="button" aria-label="${esc(q.user)} on ${esc(q.box)}. Open its detail."` : ""}><span class="u ${r}">${esc(q.user)}</span><span>${esc(q.box)}</span><span class="f">${esc(src(q))}${q.ip && q.from !== q.ip && q.from !== "via jump box" ? "<br>" + esc(q.from) : ""}</span></div>`).join("")
                  : `<div class="none">Nobody signed in</div>`);
   const s = state.services;
   const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">No scored services yet</div>`;
-  return sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
-    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + highlightsSection() + trafficSection(null) + LEGEND +
+  return (explaining() ? introSection() : "") + sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team (organizers)") +
+    `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + (explaining() ? "" : LEGEND) + tools() +
     `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
 }
 
@@ -636,6 +826,11 @@ function detail(n) {
   const snap = dead && (st || /http|web/.test(n.svcs.map(s => s.name).join())) ? `<h3>What its site looks like</h3><div class="tv"><canvas id="tv" width="320" height="200"></canvas><span>NO SIGNAL</span></div>`
              : st ? `<h3>What its site looks like<span class="n">${clock(st)}</span></h3><img class="snap" draggable="false" alt="Picture of the ${esc(n.label)} page at ${clock(st)}" src="/api/snapshot/${esc(n.id)}/${st}"><div class="cap">A still picture taken by the organizers, as late as the rest of the page. Nothing on it can be clicked.</div>`
              : why ? `<h3>What its site looks like</h3><div class="none">No picture: ${esc(why)}.</div>` : "";
+  if (state.replay) return `<button class="back" id="back" type="button">${icon("back")}Everyone on the range</button>
+    <h2 class="box" tabindex="-1">${esc(n.label)}</h2><div class="ip">${esc(n.ip || "")}, at ${clock(state.ts)}, ${n.up ? '<span class="up-t">up</span>' : '<span class="down-t">down</span>'}</div>${alerts}
+    <h3>Services</h3><div>${n.svcs.map(s => { const up = svcUp(n, s); return `<span class="pill ${up ? "up" : "down"}">${icon(up ? "ok" : "no")}<span class="nm">${esc(svcName(n, s))}</span> :${s.port}</span>`; }).join("")}</div>
+    <h3>Who was on it</h3>${n.people.length ? `<table>${n.people.map(q => `<tr><td>${esc(q.user)}</td><td></td></tr>`).join("")}</table>` : '<div class="none">Nobody signed in</div>'}
+    <p class="none">Replay keeps who was where by team, which boxes and services were up, and the events. Health, traffic and site pictures are only shown live.</p>`;
   const health = n.telemetry && n.up ? `<h3>Health</h3><table><tr><td>Load</td><td>${n.load ?? "–"}${n.os === "windows" && n.load != null ? " %" : ""}</td></tr><tr><td>Memory used</td><td>${n.mem ?? "–"}${n.mem != null ? " %" : ""}</td></tr><tr><td>Uptime</td><td>${fmtUp(n.uptime)}</td></tr><tr><td>Network in / out</td><td>${fmtRate(n.rate.rx)} / ${fmtRate(n.rate.tx)}</td></tr>${+n.failed ? `<tr><td>Failed system services</td><td>${n.failed}</td></tr>` : ""}</table>`
              : n.up ? `<h3>Health</h3><div class="none">This box reports no health data.</div>` : "";
   return `<button class="back" id="back" type="button">${icon("back")}Everyone on the range</button>
@@ -656,7 +851,7 @@ function noise(c) {
 }
 
 function panel() {
-  const n = selected && state.nodes.find(x => x.id === selected);
+  const n = !projector() && selected && state.nodes.find(x => x.id === selected);
   const html = n ? detail(n) : board();
   if (html === panelKey) return;          // unchanged: keep the picture loaded and the focus where it is
   panelKey = html;
@@ -678,12 +873,15 @@ const ARROW = {up:"up", down:"down", left:"out", round:"round", blue:"in", red:"
 function ticker() {
   const ev = state.events || [];
   const newest = ev[ev.length - 1];
-  const key = newest ? newest.ts + newest.text : "";
-  if (newest && key !== lastEventKey) {
-    if (lastEventKey !== null) announce(newest);
+  // in a replay the slot shows the newest event up to that moment, quietly: no pop, nothing read out
+  const rp = !!state.replay, key = (rp ? "R" : "") + (newest ? newest.ts + newest.text : "");
+  if ((newest || rp) && key !== lastEventKey) {
+    const fresh = lastEventKey !== null && !rp && !String(lastEventKey).startsWith("R");
+    if (fresh) announce(newest);
     const l = $("latest");
-    l.innerHTML = `<span class="tag">Latest</span><span class="q ${esc(newest.kind)}">${esc(clock(newest.ts))} ${esc(newest.text)}</span>`;
-    if (lastEventKey !== null && !still()) { l.classList.remove("pop"); void l.offsetWidth; l.classList.add("pop"); }
+    l.innerHTML = newest ? `<span class="tag">Latest</span><span class="q ${esc(newest.kind)}">${esc(clock(newest.ts))} ${esc(newest.text)}</span>`
+                         : `<span class="tag">Latest</span><span class="q info">Nothing had happened yet</span>`;
+    if (fresh && !still()) { l.classList.remove("pop"); void l.offsetWidth; l.classList.add("pop"); }
     lastEventKey = key;
   }
   // the tape: every scored service like a stock quote, the score, then the events before the latest one
@@ -693,11 +891,85 @@ function ticker() {
   for (const s of state.services) items.push(`<span class="q ${s.passing ? "up" : "down"}"><span class="s">${esc(s.name.replace(/^range-/, "").toUpperCase())}</span>${icon(s.passing ? "up" : "down")}${s.passing ? "UP" : "DOWN"}</span>`);
   for (const e of ev.slice(-11, -1).reverse()) items.push(`<span class="q ${esc(e.kind)}"><span class="s">${clock(e.ts)}</span>${icon(ARROW[e.kind] || "in")}${esc(e.text)}</span>`);
   const html = items.join("");
-  if (html === tapeKey) return;             // rebuilding restarts the scroll: only when something changed
+  if (html === tapeKey) return;             // repaging starts over at the first set: only when something changed
   tapeKey = html;
-  const t = $("track"); t.innerHTML = html + html;   // two copies: the loop is seamless at -50%
-  requestAnimationFrame(() => t.style.setProperty("--dur", Math.max(30, t.scrollWidth / 2 / 60) + "s"));   // ~60 px/s
+  tapePages(html);
 }
+
+// The tape. Scroll: two copies loop seamlessly at -50%. Flip and pages: split into sets that fit its width,
+// measured with every quote laid out once (as letter tiles for flip, so the tiles' width is counted).
+let TAPE = [], tapeAt = 0, tapeTimer = null;
+const TAPE_HOLD = 7000, TAPE_STYLES = { flip: "Flip", pages: "Pages", scroll: "Scroll" };
+const tapeStyle = () => document.documentElement.dataset.tape;
+function tapePages(html) {
+  const t = $("track"), W = $("tape").clientWidth, style = tapeStyle();
+  clearInterval(tapeTimer); t.classList.remove("out"); TAPE = [];
+  if (style === "scroll") {
+    t.innerHTML = html + html;
+    requestAnimationFrame(() => t.style.setProperty("--dur", Math.max(30, t.scrollWidth / 2 / 60) + "s"));   // ~60 px/s
+    return;
+  }
+  t.innerHTML = style === "flip" ? tiles(html) : html;
+  const kids = [...t.children], pages = [];
+  let start = 0;
+  kids.forEach((k, i) => {
+    if (i > start && k.offsetLeft + k.offsetWidth - kids[start].offsetLeft > W) { pages.push(kids.slice(start, i)); start = i; }
+  });
+  if (kids.length) pages.push(kids.slice(start));
+  TAPE = pages.map(p => p.map(k => k.outerHTML).join(""));
+  tapeAt = 0; tapeShow();
+  if (TAPE.length > 1) tapeTimer = setInterval(tapeNext, TAPE_HOLD);
+}
+function tapeShow() {
+  const t = $("track"); t.innerHTML = TAPE[tapeAt] || "";
+  if (tapeStyle() === "flip" && !still()) flipIn(t);
+}
+function tapeNext() {
+  const t = $("track");
+  // held while the range is paused, while someone points at it, and while motion is off (the tape is hidden then)
+  if (document.body.classList.contains("paused") || t.matches(":hover") || still()) return;
+  tapeAt = (tapeAt + 1) % TAPE.length;
+  if (tapeStyle() === "flip") return tapeShow();
+  t.classList.add("out");
+  setTimeout(() => { tapeShow(); t.classList.remove("out"); }, 300);
+}
+// every letter of the text in its own tile, the way a split-flap board has one flap per letter
+function tiles(html) {
+  const d = document.createElement("div"); d.innerHTML = html;
+  const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), nodes = [];
+  for (let n; (n = w.nextNode());) nodes.push(n);
+  for (const n of nodes) {
+    const f = document.createDocumentFragment();
+    for (const ch of n.textContent) { const c = document.createElement("span"); c.className = "fl"; c.dataset.c = ch; c.textContent = ch; f.appendChild(c); }
+    n.replaceWith(f);
+  }
+  return d.innerHTML;
+}
+// each tile clatters through a few random letters, left to right, then lands on its own with a small bounce
+const FLAPS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-";
+function flipIn(t) {
+  [...t.querySelectorAll(".fl")].forEach((c, i) => {
+    const end = c.dataset.c; let n = 4 + Math.floor(Math.random() * 8), odd = false;
+    const tick = () => {
+      if (!c.isConnected) return;
+      if (n-- > 0) {
+        c.textContent = FLAPS[Math.floor(Math.random() * FLAPS.length)];
+        odd = !odd; c.className = "fl " + (odd ? "f1" : "f2");   // a new animation name restarts the flap without a reflow
+        setTimeout(tick, 90);
+      } else { c.textContent = end; c.className = "fl land"; }
+    };
+    setTimeout(tick, i * 14);
+  });
+}
+function tapeButton() { $("tapelbl").textContent = "Tape: " + TAPE_STYLES[tapeStyle()]; }
+$("tapebtn").addEventListener("click", () => {
+  const order = Object.keys(TAPE_STYLES), v = order[(order.indexOf(tapeStyle()) + 1) % order.length];
+  document.documentElement.dataset.tape = v;
+  try { localStorage.setItem("overview-tape", v); } catch (e) {}
+  tapeButton(); if (tapeKey) tapePages(tapeKey);
+});
+tapeButton();
+addEventListener("resize", () => { if (tapeKey) tapePages(tapeKey); });
 
 function header() {
   const title = state.title || "Spectator overview";
@@ -706,7 +978,10 @@ function header() {
   if (state.delay) { d.className = "badge delay"; d.textContent = Math.floor(state.delay / 60) + ":" + String(state.delay % 60).padStart(2, "0") + " behind"; }
   else { d.className = "badge live"; d.textContent = "Live, for testing"; }
   let sub = "Picture from " + clock(state.ts) + (state.delay ? ", held back so no team can use it" : "");
-  const ps = story && story.paused_since;
+  // the organizers' copy (stage 7): live, behind a password, on the scoring box's loopback only
+  if (state.organizer) { d.className = "badge stale"; d.textContent = "Live: organizers only"; sub = "Not delayed. Keep this screen away from players."; }
+  const ps = !state.replay && story && story.paused_since;
+  if (state.replay) { d.className = "badge live"; d.textContent = "Replay"; sub = "Replaying " + clock(state.ts); }
   if (ps) { d.className = "badge delay"; d.textContent = "Paused"; sub = "Clock stopped at " + clock(ps) + " while the organizers pause the event"; }
   if (state.telemetry_age > 240) sub = "Box health is " + Math.round(state.telemetry_age / 60) + " minutes old. " + sub;
   $("sub").textContent = sub;
@@ -727,6 +1002,12 @@ function header() {
 
 function render() {
   if (!state) return;
+  const live = state;
+  if (replayTs && feedData && !state.starting && feedData.samples.length) state = replayed(live, replayTs);
+  try { draw(); } finally { state = live; }
+  replayBar();
+}
+function draw() {
   if (state.starting) {
     $("delay").className = "badge delay"; $("delay").textContent = "Starting";
     $("sub").textContent = "Delayed broadcast: the first picture comes in about " + Math.max(0, state.wait || 0) + " seconds";
@@ -752,12 +1033,13 @@ function pick(id, moveFocus) {
   // keyboard and screen-reader users land on what they opened
   if (moveFocus) { const h = $("panel").querySelector("h2.box") || $("panel"); h.focus({preventScroll: innerWidth > 900}); }
 }
-addEventListener("popstate", () => { selected = (location.hash || "").slice(1) || null; render(); });
-addEventListener("hashchange", () => { selected = (location.hash || "").slice(1) || null; render(); });
-svg.addEventListener("click", e => { const c = e.target.closest(".card"); if (c) pick(c.dataset.id); });
-svg.addEventListener("keydown", e => { const c = e.target.closest(".card"); if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(c.dataset.id, true); } });
+addEventListener("popstate", () => { readHash(); render(); });
+addEventListener("hashchange", () => { readHash(); render(); });
+svg.addEventListener("click", e => { const c = e.target.closest(".card"); if (c && !projector()) pick(c.dataset.id); });
+svg.addEventListener("keydown", e => { const c = e.target.closest(".card"); if (c && !projector() && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(c.dataset.id, true); } });
 $("panel").addEventListener("click", e => {
   if (e.target.closest("#back")) return pick(null);
+  if (e.target.closest("#proj")) return setProjector(true);
   const w = e.target.closest(".who[data-id]"); if (w) pick(w.dataset.id);
 });
 $("panel").addEventListener("keydown", e => {
@@ -765,7 +1047,38 @@ $("panel").addEventListener("keydown", e => {
   if (w && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(w.dataset.id, true); }
   if (e.target.closest("#back") && (e.key === "Enter" || e.key === " ")) setTimeout(() => $("panel").focus(), 0);
 });
-addEventListener("keydown", e => { if (e.key === "Escape" && selected) pick(null); });
+addEventListener("keydown", e => { if (e.key !== "Escape") return; if (projector()) setProjector(false); else if (selected) pick(null); });
+
+// ---- projector mode (stage 6): /?projector, full screen when the browser allows it ------------------
+function projector() { return document.documentElement.dataset.projector === "on"; }
+function setProjector(on) {
+  document.documentElement.dataset.projector = on ? "on" : "off";
+  const q = new URLSearchParams(location.search); if (on) q.set("projector", ""); else q.delete("projector");
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q.toString().replace(/=(&|$)/g, "$1") : ""));
+  if (on) { selected = null; if (replayTs) setReplay(null); const r = document.documentElement.requestFullscreen; if (r) document.documentElement.requestFullscreen().catch(() => {}); }
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  layoutKey = ""; render(); $("panel").scrollTop = 0; scrollTo(0, 0); wake();
+}
+$("leave").addEventListener("click", () => setProjector(false));
+// the Leave button and the pointer show while someone is moving the mouse or pressing keys, then hide
+let awakeT = null;
+function wake() {
+  document.body.classList.add("awake"); clearTimeout(awakeT);
+  awakeT = setTimeout(() => { if (document.activeElement !== $("leave")) document.body.classList.remove("awake"); }, 3000);
+}
+addEventListener("mousemove", wake); addEventListener("keydown", wake, true);
+
+// ---- explain mode (stage 6): one switch, remembered in this browser ----------------------------------
+function explaining() { return document.documentElement.dataset.explain === "on"; }
+function explainButton() {
+  const on = explaining(); $("explain").setAttribute("aria-checked", on); $("explainlbl").textContent = on ? "Explain on" : "Explain off";
+}
+$("explain").addEventListener("click", () => {
+  const v = explaining() ? "off" : "on"; document.documentElement.dataset.explain = v;
+  try { localStorage.setItem("overview-explain", v); } catch (e) {}
+  explainButton(); render();
+});
+explainButton();
 
 // ---- theme ----
 function themeButton() {
@@ -809,7 +1122,7 @@ async function tick() {
     const body = await (await fetch("/api/state", {cache:"no-store"})).text();
     document.body.classList.remove("offline");
     if (body === lastBody) return;          // nothing new: no redraw
-    lastBody = body; state = JSON.parse(body); serverDefault(); render(); loadStory();
+    lastBody = body; state = JSON.parse(body); serverDefault(); render(); loadStory(); loadFeed();
   }
   catch (e) { document.body.classList.add("offline"); $("delay").className = "badge stale"; $("delay").textContent = "Offline"; $("sub").textContent = "Lost the connection to the overview, retrying"; }
 }
