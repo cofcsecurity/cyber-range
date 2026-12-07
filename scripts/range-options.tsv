@@ -4,6 +4,7 @@ ENABLE_KALI|1|Kali box (red toolkit)|Kali Linux on the red subnet for people on 
 ENABLE_SCORING|1|Scoring and help desk|The scoreboard, injects and the help desk. Off = not built (saves money): no scores, no tickets, no Run recovery button; Gold recovers by hand with scripts/gold-revive.sh.|
 ENABLE_WINDOWS|1|Windows boxes|The domain controller, file server and two workstations: the most expensive part of the range. Off = not built. Scenarios with Windows plants turn it back on.|
 ENABLE_SPECTATOR|1|Spectator overview|A read-only network map for people watching: boxes, services, who is where, scores. Shown a few minutes late, closed to Red and Blue. Needs the scoring box.|ENABLE_SCORING
+ENABLE_SPECTATOR_TRAFFIC|0|Spectator traffic view|Adds who is talking to whom to the spectator overview: SSH from Red, scoring checks, Caldera beacons, port scans. Read from AWS flow logs (connection records only, never contents), so nothing runs on the boxes. Costs a little for the log storage.|ENABLE_SPECTATOR
 ENABLE_CALDERA|1|Caldera server|Red-team automation server on the red subnet.|
 ENABLE_BEACONS|1|Beacons (agents)|Caldera foothold agents on web, mail and mongo.|ENABLE_CALDERA
 ENABLE_ATTACKS|1|Scheduled attacks|Caldera starts the next attack on a timer. Off = Caldera only acts when someone on red tells it to.|ENABLE_BEACONS
