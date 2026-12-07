@@ -33,11 +33,15 @@ exec tmux -L whiteteam new-session -A -s "wt-$(id -un)" \; \
 WRAP
 chmod 755 /opt/whiteteam/shell
 install -d -m 1733 /var/log/whiteteam
-cat > /etc/ssh/sshd_config.d/20-whiteteam.conf <<'CONF'
-# WHITE TEAM coach view: staff logins run in a labeled tmux session (docs/coach-view.md)
+# Appended at the end of the main file (a Match block runs to the end of its file) and between markers so a re-run replaces it.
+# The Include lines are left as they are: some boxes deliberately do not load sshd_config.d.
+rm -f /etc/ssh/sshd_config.d/20-whiteteam.conf
+sed -i '/^# BEGIN WHITE TEAM coach view/,/^# END WHITE TEAM coach view/d' /etc/ssh/sshd_config
+cat >> /etc/ssh/sshd_config <<'CONF'
+
+# BEGIN WHITE TEAM coach view (docs/coach-view.md): staff logins run in a labeled tmux session
 Match User *,!root,!ubuntu,!admin,!ec2-user,!ssm-user,!player,!redplayer
     ForceCommand /opt/whiteteam/shell
+# END WHITE TEAM coach view
 CONF
-# Match blocks in the main file would swallow a later Include: make sure the include is first
-grep -q '^Include /etc/ssh/sshd_config.d' /etc/ssh/sshd_config || sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
-if sshd -t 2>/dev/null; then systemctl reload ssh 2>/dev/null || systemctl reload sshd; echo "whiteteam-shell: logins wrapped"; else rm -f /etc/ssh/sshd_config.d/20-whiteteam.conf; echo "whiteteam-shell: sshd test failed, left plain"; fi
+if sshd -t 2>/dev/null; then systemctl reload ssh 2>/dev/null || systemctl reload sshd; echo "whiteteam-shell: logins wrapped"; else sed -i '/^# BEGIN WHITE TEAM coach view/,/^# END WHITE TEAM coach view/d' /etc/ssh/sshd_config; echo "whiteteam-shell: sshd test failed, left plain"; fi

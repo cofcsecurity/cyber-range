@@ -16,7 +16,7 @@ for f in /var/log/whiteteam/*.log; do
   [ -s "$f" ] || continue
   u=$(basename "$f" .log)
   d=$(tail -c 16000 "$f" | base64 -w0 2>/dev/null || tail -c 16000 "$f" | base64 | tr -d '\n')
-  : > "$f"
+  truncate -c -s 0 "$f"
   echo "@@$u:$d"
 done
 true
@@ -104,7 +104,7 @@ def main():
                         try: r = ssm.get_command_invocation(CommandId=cid, InstanceId=iid)
                         except Exception: still.append(iid); continue
                         if r["Status"] in ("Pending", "InProgress", "Delayed"): still.append(iid); continue
-                        if r["Status"] == "Success":
+                        if r["Status"] in ("Success", "Failed"):  # output of the files that could be read still counts
                             for u, t in parse(r.get("StandardOutputContent", "")): append(ids[iid], u, t, int(time.time()))
                     pending = still
         except Exception as e:
