@@ -1,297 +1,43 @@
 #!/usr/bin/env python
-"""Durable inject-board export -- vendored for the cyber-range.
+"""Inject-board export: a thin CLI over upstream ScoringEngine's export module.
 
-This is a self-contained copy of the ScoringEngine fork's durable export
-(`scoring_engine/export_injects.py` + `bin/export_injects.py`), written to run
-INSIDE the prebuilt ScoringEngine **web** container (via `docker exec`), where
-the `scoring_engine` package, the DB, and the inject models are all available.
-
-The whole reason it lives here (bound into the container) instead of relying on
-the image is that the range deploys the PREBUILT `ghcr.io/scoringengine/...`
-images -- the fork's export module is not baked into them. The range-down hook
-runs this script in the web container and copies the artifact off the box
-BEFORE `terraform destroy`, so the competition-level inject board survives the
-ephemeral teardown.
+ScoringEngine 3.1.0 ships `scoring_engine/export_injects.py` in the web image
+(`build_board`, `board_to_json`, `board_to_csv`, `board_to_markdown`), but not
+its `bin/export_injects.py` CLI: the image copies only `scoring_engine/`. This
+script is that CLI, bound into the web container at /opt/injects/ and run there
+with `docker exec` by `export-preserve.sh` before the range is destroyed.
 
 Usage (inside the web container):
     python /opt/injects/export_injects.py --format json --out /var/uploads/injects_export.json
     python /opt/injects/export_injects.py --format md  --out /var/uploads/board.md
     python /opt/injects/export_injects.py --format csv --out -            # to stdout
     python /opt/injects/export_injects.py --format json --include-files /var/uploads/files
+
+Exit codes: 0 written, 2 bad --format, 3 the image has no export module
+(older than 3.1.0). export-preserve.sh treats any failure as "skip".
 """
 
 import argparse
-import csv
-import io
-import json
 import os
 import shutil
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 
-# The `scoring_engine` package (db, models, app factory) is provided by the web
-# container image. The inject models exist only if the image ships the injects
-# portal -- degrade gracefully if not (the range-down hook treats a nonzero exit
-# as "skip", never as a fatal destroy blocker).
 try:
-    from sqlalchemy.orm import joinedload
-
     from scoring_engine.config import config
-    from scoring_engine.datetime_utils import ensure_utc_aware
-    from scoring_engine.db import db
-    from scoring_engine.models.inject import (
-        Inject,
-        InjectComment,
-        InjectFile,
-        InjectRubricScore,
-        RubricItem,
-        Template,
+    from scoring_engine.export_injects import (
+        board_to_csv,
+        board_to_json,
+        board_to_markdown,
+        build_board,
+        normalize_format,
     )
-    from scoring_engine.models.user import User
-    from scoring_engine.web import create_app
 
-    _MODELS_OK = True
     _IMPORT_ERR = None
 except Exception as _err:  # pragma: no cover - depends on the running image
-    _MODELS_OK = False
     _IMPORT_ERR = _err
 
-
-# Supported serialized formats (normalized by normalize_format).
-FORMATS = ("json", "md", "csv")
-
-# Flat CSV header, one row per inject across all templates.
-CSV_HEADER = [
-    "template_id",
-    "template_title",
-    "team",
-    "inject_id",
-    "status",
-    "score",
-    "max_score",
-    "submitted",
-    "graded",
-    "file_count",
-    "comment_count",
-]
-
-
-def normalize_format(fmt):
-    """Map a requested format to one of ``FORMATS`` (``markdown`` is an alias for
-    ``md``); return None for anything unsupported. Case-insensitive."""
-    fmt = (fmt or "").lower()
-    if fmt == "markdown":
-        return "md"
-    if fmt in FORMATS:
-        return fmt
-    return None
-
-
-def _iso(dt):
-    """Render a datetime as ISO-8601 UTC, or None when the value is None.
-
-    Naive datetimes (the fork stores these) are assumed UTC and converted to
-    aware UTC before ``isoformat()`` -- same guard the fork's API view uses.
-    """
-    if dt is None:
-        return None
-    return ensure_utc_aware(dt).isoformat()
-
-
-def build_board():
-    """Build the full inject board as a plain dict (run in an app context).
-
-    Exact shape: top-level export metadata + one entry per template (with its
-    rubric and its per-team injects). Orphaned injects (no team or no template)
-    are skipped, mirroring the fork's ungraded endpoint.
-    """
-    templates = (
-        db.session.query(Template)
-        .options(
-            joinedload(Template.injects).joinedload(Inject.team),
-            joinedload(Template.injects)
-            .joinedload(Inject.rubric_scores)
-            .joinedload(InjectRubricScore.rubric_item),
-            joinedload(Template.injects)
-            .joinedload(Inject.comments)
-            .joinedload(InjectComment.user)
-            .joinedload(User.team),
-            joinedload(Template.injects).joinedload(Inject.files),
-        )
-        .all()
-    )
-    templates = sorted(templates, key=lambda t: (ensure_utc_aware(t.start_time), t.id))
-
-    template_out = []
-    inject_count = 0
-    for template in templates:
-        rubric_items = [
-            {
-                "id": item.id,
-                "title": item.title,
-                "description": item.description,
-                "points": item.points,
-                "order": item.order,
-            }
-            for item in sorted(template.rubric_items, key=lambda i: (i.order, i.id))
-        ]
-
-        injects = [inj for inj in template.injects if inj.team is not None and inj.template is not None]
-        injects = sorted(injects, key=lambda inj: (inj.team.name, inj.id))
-
-        inject_out = []
-        for inj in injects:
-            rubric_scores = [
-                {
-                    "rubric_item_id": rs.rubric_item_id,
-                    "rubric_item_title": rs.rubric_item.title,
-                    "points": rs.rubric_item.points,
-                    "score": rs.score,
-                }
-                for rs in inj.rubric_scores
-            ]
-            comments = [
-                {
-                    "author": c.user.username,
-                    "team": c.user.team.name,
-                    "at": _iso(c.created),
-                    "text": c.content,
-                }
-                for c in sorted(inj.comments, key=lambda c: (ensure_utc_aware(c.created), c.id))
-            ]
-            files = [
-                {
-                    "name": f.filename,
-                    "original_filename": f.original_filename,
-                    "uploaded": _iso(f.uploaded),
-                }
-                for f in inj.files
-            ]
-            inject_out.append(
-                {
-                    "id": inj.id,
-                    "team": inj.team.name,
-                    "status": inj.status,
-                    "enabled": inj.enabled,
-                    "submitted": _iso(inj.submitted),
-                    "graded": _iso(inj.graded),
-                    "score": inj.score,
-                    "max_score": inj.template.max_score,
-                    "rubric_scores": rubric_scores,
-                    "comments": comments,
-                    "files": files,
-                }
-            )
-
-        inject_count += len(inject_out)
-        template_out.append(
-            {
-                "id": template.id,
-                "title": template.title,
-                "scenario": template.scenario,
-                "deliverable": template.deliverable,
-                "category": template.category,
-                "start_time": _iso(template.start_time),
-                "end_time": _iso(template.end_time),
-                "enabled": template.enabled,
-                "max_score": template.max_score,
-                "rubric_items": rubric_items,
-                "injects": inject_out,
-            }
-        )
-
-    return {
-        "exported_at": datetime.now(timezone.utc).isoformat(),
-        "template_count": len(template_out),
-        "inject_count": inject_count,
-        "templates": template_out,
-    }
-
-
-def board_to_json(board):
-    """Serialize the board dict to a JSON string (2-space indent, key order kept)."""
-    return json.dumps(board, indent=2, sort_keys=False)
-
-
-def board_to_csv(board):
-    """Serialize the board to flat CSV, one row per inject across all templates."""
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    writer.writerow(CSV_HEADER)
-    for template in board["templates"]:
-        for inject in template["injects"]:
-            writer.writerow(
-                [
-                    template["id"],
-                    template["title"],
-                    inject["team"],
-                    inject["id"],
-                    inject["status"],
-                    inject["score"],
-                    inject["max_score"],
-                    inject["submitted"],
-                    inject["graded"],
-                    len(inject["files"]),
-                    len(inject["comments"]),
-                ]
-            )
-    return buf.getvalue().rstrip("\r\n")
-
-
-def board_to_markdown(board):
-    """Render a human-readable Markdown board report."""
-    lines = []
-    lines.append("# Inject Board Export")
-    lines.append("")
-    lines.append(f"Exported: {board['exported_at']}")
-    lines.append(f"Templates: {board['template_count']}  |  Injects: {board['inject_count']}")
-    lines.append("")
-
-    for n, template in enumerate(board["templates"], start=1):
-        lines.append(f"## {n}. {template['title']}")
-        lines.append("")
-        category = template['category'] if template['category'] is not None else '\u2014'
-        lines.append(f"- Category: {category}")
-        lines.append(f"- Window: {template['start_time']} \u2192 {template['end_time']}")
-        lines.append(f"- Max score: {template['max_score']}")
-        lines.append(f"- Enabled: {'Yes' if template['enabled'] else 'No'}")
-        lines.append("")
-
-        lines.append("| Item | Points |")
-        lines.append("| --- | --- |")
-        for item in template["rubric_items"]:
-            lines.append(f"| {_md_cell(item['title'])} | {item['points']} |")
-        lines.append("")
-
-        lines.append("| Team | Status | Score | Max | Submitted | Graded | Files | Comments |")
-        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
-        for inject in template["injects"]:
-            lines.append(
-                "| "
-                + " | ".join(
-                    [
-                        _md_cell(inject["team"]),
-                        _md_cell(inject["status"]),
-                        str(inject["score"]),
-                        str(inject["max_score"]),
-                        _md_cell(inject["submitted"] or "\u2014"),
-                        _md_cell(inject["graded"] or "\u2014"),
-                        str(len(inject["files"])),
-                        str(len(inject["comments"])),
-                    ]
-                )
-                + " |"
-            )
-        lines.append("")
-
-    return "\n".join(lines).rstrip() + "\n"
-
-
-def _md_cell(value):
-    """Escape a value for use inside a Markdown table cell (pipes break tables)."""
-    if value is None:
-        return "\u2014"
-    return str(value).replace("|", "\\|").replace("\n", " ")
+EXT = {"json": "json", "md": "md", "csv": "csv"}
 
 
 def _serialize(board, fmt):
@@ -322,9 +68,7 @@ def _copy_upload_tree(dest_dir):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(
-        description="Export the entire inject board to JSON, CSV, or Markdown (durable, pre-destroy)."
-    )
+    parser = argparse.ArgumentParser(description="Export the entire inject board to JSON, CSV, or Markdown.")
     parser.add_argument("--format", dest="format", default="json", help="json, md, or csv (alias: markdown).")
     parser.add_argument(
         "--out",
@@ -340,28 +84,29 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    fmt = normalize_format(args.format)
-    if fmt is None:
-        print(f"error: unsupported format {args.format!r} (expected json, md, or csv)", file=sys.stderr)
-        return 2
-
-    if not _MODELS_OK:
+    if _IMPORT_ERR is not None:
         print(
-            "error: the inject models are not available in this ScoringEngine image.\n"
-            "       The durable export requires an image that ships the injects portal.\n"
+            "error: this ScoringEngine image has no scoring_engine.export_injects module.\n"
+            "       The inject-board export needs ScoringEngine 3.1.0 or later\n"
+            "       (set SCORINGENGINE_IMAGE_TAG in /opt/scoring/.env).\n"
             f"       (import failure: {type(_IMPORT_ERR).__name__}: {_IMPORT_ERR})",
             file=sys.stderr,
         )
         return 3
 
-    ext = {"json": "json", "md": "md", "csv": "csv"}[fmt]
+    fmt = normalize_format(args.format)
+    if fmt is None:
+        print(f"error: unsupported format {args.format!r} (expected json, md, or csv)", file=sys.stderr)
+        return 2
+
     if args.out == "-":
         out = "-"
     elif args.out:
         out = args.out
     else:
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        out = f"injects_export_{stamp}.{ext}"
+        out = f"injects_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{EXT[fmt]}"
+
+    from scoring_engine.web import create_app
 
     app = create_app()
     with app.app_context():
@@ -372,15 +117,14 @@ def main(argv=None):
         sys.stdout.write(text)
         if not text.endswith("\n"):
             sys.stdout.write("\n")
-        written, abspath = "<stdout>", "-"
+        written = "<stdout>"
     else:
         parent = os.path.dirname(out)
         if parent:
             os.makedirs(parent, exist_ok=True)
         with open(out, "w", encoding="utf-8") as fh:
             fh.write(text)
-        abspath = os.path.abspath(out)
-        written = abspath
+        written = os.path.abspath(out)
 
     size = len(text.encode("utf-8"))
     print(

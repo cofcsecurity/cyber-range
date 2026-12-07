@@ -97,6 +97,16 @@ if [ ! -f .env ]; then
   chmod 600 .env
   echo "[scoring] generated new secrets in /opt/scoring/.env"
 fi
+# The kept .env may predate the image pin: move `latest` (or a missing tag) to
+# the release .env.example pins. A different tag set on purpose is left alone.
+PIN=$(sed -n 's/^SCORINGENGINE_IMAGE_TAG=//p' .env.example)
+if [ -n "$PIN" ] && ! grep -q '^SCORINGENGINE_IMAGE_TAG=' .env; then
+  echo "SCORINGENGINE_IMAGE_TAG=$PIN" >> .env
+  echo "[scoring] pinned ScoringEngine images to $PIN in /opt/scoring/.env"
+elif [ -n "$PIN" ] && grep -q '^SCORINGENGINE_IMAGE_TAG=latest$' .env; then
+  sed -i "s/^SCORINGENGINE_IMAGE_TAG=latest$/SCORINGENGINE_IMAGE_TAG=$PIN/" .env
+  echo "[scoring] pinned ScoringEngine images to $PIN in /opt/scoring/.env (was latest)"
+fi
 mkdir -p docker/nginx/files
 if [ ! -f docker/nginx/files/scoring.crt ]; then
   openssl req -x509 -nodes -newkey rsa:2048 -days 30 -subj "/CN=scoring" \

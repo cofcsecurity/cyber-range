@@ -46,11 +46,15 @@ services:
       - ./docker/nginx/files/default.conf:/etc/nginx/conf.d/default.conf:ro
       - ./docker/nginx/files:/etc/nginx/ssl:ro
 
+  # ScoringEngine images are pinned to a release, not `latest`: `latest` moves
+  # on every upstream release, and 3.0.0 was a breaking one. 3.1.0 is the first
+  # release with scoring_engine.export_injects, which injects/export_injects.py
+  # needs. Keep this default and SCORINGENGINE_IMAGE_TAG in .env.example equal.
   base:
-    image: ghcr.io/scoringengine/scoringengine/base:${SCORINGENGINE_IMAGE_TAG:-latest}
+    image: ghcr.io/scoringengine/scoringengine/base:${SCORINGENGINE_IMAGE_TAG:-3.1.0}
 
   bootstrap:
-    image: ghcr.io/scoringengine/scoringengine/bootstrap:${SCORINGENGINE_IMAGE_TAG:-latest}
+    image: ghcr.io/scoringengine/scoringengine/bootstrap:${SCORINGENGINE_IMAGE_TAG:-3.1.0}
     depends_on:
       base:
         condition: service_started
@@ -69,7 +73,7 @@ services:
       - SCORINGENGINE_DB_URI=mysql://se_user:${MYSQL_PASSWORD:-CHANGEME}@mysql/scoring_engine?charset=utf8mb4
 
   engine:
-    image: ghcr.io/scoringengine/scoringengine/engine:${SCORINGENGINE_IMAGE_TAG:-latest}
+    image: ghcr.io/scoringengine/scoringengine/engine:${SCORINGENGINE_IMAGE_TAG:-3.1.0}
     depends_on:
       base:
         condition: service_started
@@ -90,7 +94,7 @@ services:
   # Enable extra packs with COMPOSE_PROFILES=db (and rdp). Custom checks are
   # added per-file so the 28 built-in checks are preserved.
   worker: &worker
-    image: ghcr.io/scoringengine/scoringengine/worker:${SCORINGENGINE_IMAGE_TAG:-latest}
+    image: ghcr.io/scoringengine/scoringengine/worker:${SCORINGENGINE_IMAGE_TAG:-3.1.0}
     init: true
     privileged: true
     depends_on:
@@ -112,16 +116,16 @@ services:
 
   worker-db:
     <<: *worker
-    image: ghcr.io/scoringengine/scoringengine/worker-db:${SCORINGENGINE_IMAGE_TAG:-latest}
+    image: ghcr.io/scoringengine/scoringengine/worker-db:${SCORINGENGINE_IMAGE_TAG:-3.1.0}
     profiles: ["db"]
 
   worker-rdp:
     <<: *worker
-    image: ghcr.io/scoringengine/scoringengine/worker-rdp:${SCORINGENGINE_IMAGE_TAG:-latest}
+    image: ghcr.io/scoringengine/scoringengine/worker-rdp:${SCORINGENGINE_IMAGE_TAG:-3.1.0}
     profiles: ["rdp"]
 
   web:
-    image: ghcr.io/scoringengine/scoringengine/web:${SCORINGENGINE_IMAGE_TAG:-latest}
+    image: ghcr.io/scoringengine/scoringengine/web:${SCORINGENGINE_IMAGE_TAG:-3.1.0}
     depends_on:
       base:
         condition: service_started
@@ -143,8 +147,8 @@ services:
       - check_outputs:/var/check_outputs
       # Durable inject-board export + portal seeding (run via `docker exec` in
       # this web container; see scoring/injects/ and scoring/injects/README.md).
-      # The prebuilt image does not ship the fork's export module, so we bind
-      # the vendored scripts in rather than rebuild the image.
+      # The image ships upstream's export module (3.1.0+) but not its CLI or
+      # our seeder, so we bind those in rather than rebuild the image.
       - ./injects/export_injects.py:/opt/injects/export_injects.py:ro
       - ./injects/seed_injects.py:/opt/injects/seed_injects.py:ro
       - ./injects/templates.json:/opt/injects/templates.json:ro
