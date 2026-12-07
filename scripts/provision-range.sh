@@ -141,7 +141,8 @@ prov_row() {
          "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
          "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}" "SO_SYSLOG_PORT=${SO_SYSLOG_PORT:-514}" \
          "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
-         "VPN_TEAM_SIZES=$(for k in $(team_ids); do team_people "$k"; done | tr '\n' ' ')"
+         "VPN_TEAM_SIZES=$(for k in $(team_ids); do team_people "$k"; done | tr '\n' ' ')" \
+         "TEAM_PRESSURES=$(for k in $(team_ids); do echo "$k:$(team_pressure "$k")"; done | tr '\n' ' ')"
        cat "provision/$script.sh"; } | boxin "$ip" "$user" "sudo bash -s" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi
   [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
   box "$ip" "$user" "sudo rm -rf /tmp/provision /tmp/range.env /tmp/scenario-caldera" 2>/dev/null
@@ -231,7 +232,14 @@ if [ -z "${*:-}" ]; then
       [ -x "$HOOK" ] || continue
       step_mark "scenario $SC$tag"
       echo "[provision] scenario ${SC}${tag}..."
-      RANGE_SCENARIO="$SC" BASTION_HOST="$BASTION" BLUE_PREFIX="$(team_prefix "$k")" TEAM_ID="$k" "$HOOK" || { FAIL=1; FAILED+=("scenario $SC$tag"); }
+      # difficulty per team: re-hits come 1/pressure as often (never under 5 min) and destructive actions stay off for a team
+      # whose load is under 0.8 (docs/multi-team.md); with one default team these are the values in the environment
+      RH="${REHIT_MIN:-}"; DS="${ENABLE_DESTRUCTIVE:-}"
+      if [ "$(team_count)" -gt 1 ] || [ "$(team_pressure "$k")" != 1.00 ]; then
+        RH="$(awk -v b="${REHIT_MIN:-30}" -v p="$(team_pressure "$k")" 'BEGIN{ if (p < 0.5) p = 0.5; if (p > 2) p = 2; v = int(b / p + 0.5); if (v < 5) v = 5; print v }')"
+        [ "$(awk -v p="$(team_pressure "$k")" 'BEGIN{ print (p < 0.8) }')" = 1 ] && DS=0
+      fi
+      REHIT_MIN="$RH" ENABLE_DESTRUCTIVE="$DS" RANGE_SCENARIO="$SC" BASTION_HOST="$BASTION" BLUE_PREFIX="$(team_prefix "$k")" TEAM_ID="$k" "$HOOK" || { FAIL=1; FAILED+=("scenario $SC$tag"); }
     done
   done
 fi
