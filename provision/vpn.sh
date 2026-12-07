@@ -28,6 +28,16 @@ NUM_CLIENTS="${NUM_CLIENTS:-10}"
 VPN_RED_CLIENTS="${VPN_RED_CLIENTS:-3}"; VPN_GOLD_CLIENTS="${VPN_GOLD_CLIENTS:-1}"
 VPN_BLUE_CLIENTS=$(( NUM_CLIENTS - VPN_RED_CLIENTS - VPN_GOLD_CLIENTS )); [ "$VPN_BLUE_CLIENTS" -lt 1 ] && VPN_BLUE_CLIENTS=1
 [ "$VPN_BLUE_CLIENTS" -gt 60 ] || [ "$VPN_RED_CLIENTS" -gt 60 ] || [ "$VPN_GOLD_CLIENTS" -gt 60 ] && { echo "vpn: at most 60 configs per role" >&2; exit 1; }
+# Several Blue teams (docs/multi-team.md): VPN_TEAM_SIZES is the players per team ("4 4"), ALL_BLUE_PREFIXES the teams' /24 prefixes.
+# Team 1 keeps its pool (10.200.0.2-62, configs blueN); team k >= 2 has 10.200.k.2-, configs t<k>blueN, and may reach only its
+# own subnet. With one team nothing here changes.
+read -r -a TEAM_SIZES <<<"${VPN_TEAM_SIZES:-}"
+read -r -a PREFIXES <<<"${ALL_BLUE_PREFIXES:-10.0.10}"
+NTEAMS=${#PREFIXES[@]}
+if [ "$NTEAMS" -gt 1 ]; then
+  VPN_BLUE_CLIENTS="${TEAM_SIZES[0]:-4}"
+  for n in "${TEAM_SIZES[@]}"; do [ "$n" -gt 60 ] && { echo "vpn: at most 60 configs per team" >&2; exit 1; }; done
+fi
 export DEBIAN_FRONTEND=noninteractive
 dpkg -s wireguard >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq wireguard; }
 
@@ -37,6 +47,18 @@ cd /etc/wireguard
 [ -f server.key ] || { wg genkey > server.key; wg pubkey < server.key > server.pub; }
 IFACE=$(ip -o -4 route show to default | awk '{print $5}' | head -1)
 
+TUNNEL_NET=10.200.0.0/24; [ "$NTEAMS" -gt 1 ] && TUNNEL_NET=10.200.0.0/16
+TEAM1_RULES="  T -A RANGE_VPN -s 10.200.0.0/26 -d ${PREFIXES[0]}.0/24 -j ACCEPT"; TEAM_REST=""
+RED_RULES="  T -A RANGE_VPN -s 10.200.0.64/26 -d ${PREFIXES[0]}.0/24 -j ACCEPT"
+for i in $(seq 1 $((NTEAMS - 1))); do
+  k=$((i + 1))
+  TEAM_REST="$TEAM_REST
+  T -A RANGE_VPN -s 10.200.$k.0/26 -d ${PREFIXES[$i]}.0/24 -j ACCEPT
+  T -A RANGE_VPN -s 10.200.$k.0/26 -d 10.0.20.10 -p tcp -m multiport --dports 80,443,8080 -j ACCEPT
+  T -A RANGE_VPN -s 10.200.$k.0/26 -j DROP"
+  RED_RULES="$RED_RULES
+  T -A RANGE_VPN -s 10.200.0.64/26 -d ${PREFIXES[$i]}.0/24 -j ACCEPT"
+done
 cat > range-vpn-rules.sh <<RULES
 #!/bin/bash
 # \$1 = up | down. Called by wg-quick (PostUp / PostDown). Holds each VPN role to its part of the range.
@@ -44,15 +66,15 @@ IFACE=${IFACE}
 T() { iptables "\$@"; }
 if [ "\$1" = up ]; then
   sysctl -w net.ipv4.ip_forward=1 >/dev/null
-  T -t nat -A POSTROUTING -s 10.200.0.0/24 -d 10.0.0.0/16 -o \$IFACE -j MASQUERADE
+  T -t nat -A POSTROUTING -s ${TUNNEL_NET} -d 10.0.0.0/16 -o \$IFACE -j MASQUERADE
   T -N RANGE_VPN 2>/dev/null; T -F RANGE_VPN
   # blue: blue boxes; scoreboard (80/443) and help desk (8080) on the scoring box
-  T -A RANGE_VPN -s 10.200.0.0/26 -d 10.0.10.0/24 -j ACCEPT
+${TEAM1_RULES}
   T -A RANGE_VPN -s 10.200.0.0/26 -d 10.0.20.10 -p tcp -m multiport --dports 80,443,8080 -j ACCEPT
-  T -A RANGE_VPN -s 10.200.0.0/26 -j DROP
+  T -A RANGE_VPN -s 10.200.0.0/26 -j DROP${TEAM_REST}
   # red: red boxes, blue boxes, the scoreboard only (never the help desk)
   T -A RANGE_VPN -s 10.200.0.64/26 -d 10.0.30.0/24 -j ACCEPT
-  T -A RANGE_VPN -s 10.200.0.64/26 -d 10.0.10.0/24 -j ACCEPT
+${RED_RULES}
   T -A RANGE_VPN -s 10.200.0.64/26 -d 10.0.20.10 -p tcp -m multiport --dports 80,443 -j ACCEPT
   T -A RANGE_VPN -s 10.200.0.64/26 -j DROP
   # gold: everything in the range
@@ -62,7 +84,7 @@ if [ "\$1" = up ]; then
   T -I FORWARD 2 -i wg0 -j RANGE_VPN
   T -A FORWARD -o wg0 -j ACCEPT
 else
-  T -t nat -D POSTROUTING -s 10.200.0.0/24 -d 10.0.0.0/16 -o \$IFACE -j MASQUERADE
+  T -t nat -D POSTROUTING -s ${TUNNEL_NET} -d 10.0.0.0/16 -o \$IFACE -j MASQUERADE
   T -D FORWARD -i wg0 ! -d 10.0.0.0/16 -j DROP; T -D FORWARD -i wg0 -j RANGE_VPN; T -D FORWARD -o wg0 -j ACCEPT
   T -F RANGE_VPN; T -X RANGE_VPN
 fi
@@ -74,21 +96,21 @@ if [ ! -f wg0.conf ] || ! grep -q range-vpn-rules wg0.conf; then
   rm -f wg0.conf clients/*   # an old flat config has no roles: start the peers over (hand out the new files)
   {
     echo "[Interface]"
-    echo "Address = 10.200.0.1/24"
+    echo "Address = 10.200.0.1/$([ "$NTEAMS" -gt 1 ] && echo 16 || echo 24)"
     echo "ListenPort = 51820"
     echo "PrivateKey = $(cat server.key)"
     echo "PostUp = /etc/wireguard/range-vpn-rules.sh up"
     echo "PostDown = /etc/wireguard/range-vpn-rules.sh down"
   } > wg0.conf
-  mkclient() { # name address
-    n="$1"; addr="$2"
+  mkclient() { # name address [dns]
+    n="$1"; addr="$2"; dns="${3:-10.0.10.5}"
     wg genkey > clients/$n.key; wg pubkey < clients/$n.key > clients/$n.pub; wg genpsk > clients/$n.psk
     { echo; echo "[Peer]  # $n"; echo "PublicKey = $(cat clients/$n.pub)"; echo "PresharedKey = $(cat clients/$n.psk)"; echo "AllowedIPs = $addr/32"; } >> wg0.conf
     cat > clients/$n.conf <<CONF
 [Interface]
 PrivateKey = $(cat clients/$n.key)
 Address = $addr/32
-DNS = 10.0.10.5
+DNS = ${dns}
 
 [Peer]
 PublicKey = $(cat server.pub)
@@ -99,7 +121,10 @@ AllowedIPs = 10.0.0.0/16
 PersistentKeepalive = 25
 CONF
   }
-  for i in $(seq 1 "$VPN_BLUE_CLIENTS"); do mkclient "blue$i" "10.200.0.$((i+1))"; done
+  for i in $(seq 1 "$VPN_BLUE_CLIENTS"); do mkclient "blue$i" "10.200.0.$((i+1))" "${PREFIXES[0]}.5"; done
+  for t in $(seq 2 "$NTEAMS"); do
+    for i in $(seq 1 "${TEAM_SIZES[$((t-1))]:-4}"); do mkclient "t${t}blue$i" "10.200.$t.$((i+1))" "${PREFIXES[$((t-1))]}.5"; done
+  done
   for i in $(seq 1 "$VPN_RED_CLIENTS");  do mkclient "red$i"  "10.200.0.$((64+i))"; done
   for i in $(seq 1 "$VPN_GOLD_CLIENTS"); do mkclient "gold$i" "10.200.0.$((128+i))"; done
 fi
