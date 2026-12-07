@@ -44,6 +44,9 @@ export TF_VAR_enable_kali="$([ "$ENABLE_KALI" = 0 ] && echo false || echo true)"
 export TF_VAR_enable_scoring="$([ "$ENABLE_SCORING" = 0 ] && echo false || echo true)"
 # who may open the spectator overview (port 8090): space-separated CIDRs, default anyone outside the range
 [ -n "${SPECTATOR_CIDRS:-}" ] && export TF_VAR_spectator_cidrs="[\"$(echo "$SPECTATOR_CIDRS" | sed 's/  */","/g')\"]"
+# Blue teams (docs/multi-team.md): "players:network" per team; empty = one full team, the range as it always was
+export BLUE_TEAMS="${BLUE_TEAMS:-}" TF_VAR_blue_teams="${BLUE_TEAMS:-}"
+[ -n "$BLUE_TEAMS" ] && python3 "$(cd "$(dirname "$0")/.." && pwd)/scripts/range-teams.py" "$BLUE_TEAMS"
 export TF_VAR_enable_windows="$([ "$ENABLE_WINDOWS" = 0 ] && echo false || echo true)"
 export TF_VAR_enable_caldera_box="$([ "$ENABLE_CALDERA" = 0 ] && [ "${ENABLE_DESTRUCTIVE:-0}" = 0 ] && echo false || echo true)"
 export ENABLE_DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}" ENABLE_LOCKOUT="${ENABLE_LOCKOUT:-0}" ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
