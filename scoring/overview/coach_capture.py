@@ -9,6 +9,10 @@ import base64, json, os, re, subprocess, sys, time
 DIR = os.environ.get("COACH_DIR", "/var/lib/overview-coach")
 BOXES_FILE = os.environ.get("OVERVIEW_BOXES", "/etc/overview/boxes.tsv")
 REGION = os.environ.get("AWS_REGION", "us-east-1")
+WIN = os.path.join(DIR, "win")
+WIN_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "whiteteam-win.ps1")
+WIN_PULL = r'''Get-ChildItem C:\ProgramData\whiteteam\snap\*.jpg -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt (Get-Date).AddSeconds(-45) } | Sort-Object LastWriteTime -Descending | Select-Object -First 2 | ForEach-Object { '@@' + $_.BaseName + ':' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }'''
+WIN_MODE = os.environ.get("COACH_SHADOW_MODE", "1")
 EVERY, KEEP_SEC, MAX_CHUNK = 20, 3 * 3600, 16000
 INTERACTIVE = os.environ.get("ENABLE_COACH_INTERACTIVE") == "1"
 KEYS = os.path.join(DIR, "keys")     # one key per box, private half only here (user overview-coach, mode 700)
@@ -100,6 +104,80 @@ def enroll(ssm, ids, done):
             print("coach enroll failed:", box, e, file=sys.stderr)
 
 
+def blue_windows_boxes():
+    """{ip: box id} for the Blue Windows boxes in boxes.tsv"""
+    out = {}
+    try: lines = open(BOXES_FILE).read().splitlines()
+    except OSError: return out
+    for l in lines:
+        f = [x.strip() for x in l.split("|")] + ["-"] * 9
+        if f[3] == "blue" and f[4] == "windows" and f[2] not in ("", "-") and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", f[0]):
+            out[f[2]] = f[0]
+    return out
+
+
+def win_password(box):
+    """The box's own wt-coach password, made on first use, kept only here (mode 600). No two boxes share one."""
+    d = os.path.join(DIR, "winpw"); os.makedirs(d, mode=0o700, exist_ok=True)
+    p = os.path.join(d, box)
+    if not os.path.exists(p):
+        import secrets
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "w") as fh: fh.write(secrets.token_urlsafe(18) + "Aa1!")
+    return open(p).read().strip()
+
+
+def win_run(ssm, ids, commands, wait=40):
+    """Run PowerShell on the Windows instances, returns {instance id: output}"""
+    out = {}
+    cid = ssm.send_command(InstanceIds=list(ids), DocumentName="AWS-RunPowerShellScript", Parameters={"commands": commands}, TimeoutSeconds=60,
+                           Comment="whiteteam coach view: windows")["Command"]["CommandId"]
+    pending, deadline = list(ids), time.time() + wait
+    while pending and time.time() < deadline:
+        time.sleep(3); still = []
+        for iid in pending:
+            try: r = ssm.get_command_invocation(CommandId=cid, InstanceId=iid)
+            except Exception: still.append(iid); continue
+            if r["Status"] in ("Pending", "InProgress", "Delayed"): still.append(iid); continue
+            out[iid] = r.get("StandardOutputContent", "")
+        pending = still
+    return out
+
+
+def win_save(box, text, ts):
+    d = os.path.join(WIN, box); os.makedirs(d, exist_ok=True)
+    for m in re.finditer(r"@@([A-Za-z0-9_.-]{1,32}):([A-Za-z0-9+/=]+)", text):
+        try: raw = base64.b64decode(m.group(2))
+        except Exception: continue
+        if raw[:2] != b"\xff\xd8": continue   # a JPEG, nothing else
+        open(os.path.join(d, "%s.%d.jpg" % (m.group(1), ts)), "wb").write(raw)
+    files = sorted(os.listdir(d), key=lambda n: os.path.getmtime(os.path.join(d, n)))
+    for n in files[:-40]: os.unlink(os.path.join(d, n))
+
+
+def win_cycle(ssm, ec2, setup_done):
+    want = blue_windows_boxes()
+    if not want: return
+    ids = {}
+    for r in ec2.describe_instances(Filters=[{"Name": "instance-state-name", "Values": ["running"]}, {"Name": "tag:Project", "Values": ["cyber-range"]}])["Reservations"]:
+        for i in r["Instances"]:
+            if i.get("PrivateIpAddress") in want: ids[i["InstanceId"]] = want[i["PrivateIpAddress"]]
+    online = set()
+    for page in ssm.get_paginator("describe_instance_information").paginate(Filters=[{"Key": "PingStatus", "Values": ["Online"]}]):
+        online |= {i["InstanceId"] for i in page["InstanceInformationList"]}
+    ids = {i: b for i, b in ids.items() if i in online}
+    todo = [i for i in ids if time.time() - setup_done.get(i, 0) > ENROLL_EVERY]
+    for iid in todo:   # each box gets its own password, so each gets its own command
+        box = ids[iid]
+        head = "$CoachPw='%s'; $Mode='%s'\n" % (win_password(box) if INTERACTIVE else "", WIN_MODE)
+        body = open(WIN_SCRIPT).read().split("param(", 1)[1].split("\n", 1)[1]   # drop the param() line, the header sets them
+        try:
+            win_run(ssm, [iid], [head + body]); setup_done[iid] = time.time()
+        except Exception as e: print("coach win setup failed:", box, e, file=sys.stderr)
+    if ids:
+        for iid, txt in win_run(ssm, list(ids), [WIN_PULL]).items(): win_save(ids[iid], txt, int(time.time()))
+
+
 def append(box, user, text, ts):
     d = os.path.join(DIR, "shell"); os.makedirs(d, exist_ok=True)
     p = os.path.join(d, box + ".jsonl")
@@ -115,7 +193,7 @@ def append(box, user, text, ts):
 def main():
     import boto3
     ssm, ec2 = boto3.client("ssm", region_name=REGION), boto3.client("ec2", region_name=REGION)
-    enrolled = {}
+    enrolled, win_done = {}, {}
     while True:
         t0 = time.time()
         try:
@@ -144,6 +222,8 @@ def main():
                     pending = still
         except Exception as e:
             print("coach capture failed:", e, file=sys.stderr)
+        try: win_cycle(ssm, ec2, win_done)
+        except Exception as e: print("coach windows failed:", e, file=sys.stderr)
         time.sleep(max(2, EVERY - (time.time() - t0)))
 
 

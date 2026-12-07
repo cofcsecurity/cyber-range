@@ -12,6 +12,8 @@ from conftest import REPO, load
 BOXES = """web|Web|10.0.10.10|blue|linux|server|80:http|/
 web-t2|Web 2|10.0.11.10|blue|linux|server|80:http|/|2
 mysql-t2|DB 2|10.0.11.20|blue|linux|server|3306:mysql|-|2
+ws1|WS 1|10.0.10.50|blue|windows|workstation|3389:rdp|-
+ws1-t2|WS 1b|10.0.11.50|blue|windows|workstation|3389:rdp|-|2
 kali|Kali|10.0.30.10|red|linux|server|22:ssh|-
 """
 
@@ -50,9 +52,9 @@ def test_needs_a_login(env):
 def test_a_coach_sees_only_their_team(env):
     c, _ = env
     me = c.get("/api/me", headers=auth("coach", "pw1")).get_json()
-    assert me["team"] == "1" and [b["id"] for b in me["boxes"]] == ["web"] and me["live"] is False
+    assert me["team"] == "1" and [b["id"] for b in me["boxes"]] == ["web", "ws1"] and me["live"] is False
     me2 = c.get("/api/me", headers=auth("coach2", "pw2")).get_json()
-    assert [b["id"] for b in me2["boxes"]] == ["web-t2", "mysql-t2"]
+    assert [b["id"] for b in me2["boxes"]] == ["web-t2", "mysql-t2", "ws1-t2"]
 
 
 def test_another_teams_box_is_a_404(env):
@@ -180,3 +182,34 @@ def test_site_proxy_is_per_team_and_strips_the_login(tmp_path, monkeypatch, env)
     log = (d["coach"] / "audit.jsonl").read_text()
     assert '"event": "site"' in log and "x=1" not in log                                     # path only, no query, no body
     srv.shutdown(); ps.shutdown()
+
+
+def test_windows_pictures_are_per_team_and_delayed(env):
+    c, d = env
+    w = d["coach"] / "win" / "ws1"; w.mkdir(parents=True)
+    old, new = int(time.time()) - 900, int(time.time()) - 30
+    for ts in (old, new): (w / f"alice.{ts}.jpg").write_bytes(b"\xff\xd8x")
+    r = c.get("/api/win/ws1", headers=auth("coach", "pw1")).get_json()
+    assert r["shots"] == [{"user": "alice", "ts": old}]                    # the newer one is inside the delay
+    assert c.get(f"/api/winshot/ws1/alice/{old}", headers=auth("coach", "pw1")).status_code == 200
+    assert c.get(f"/api/winshot/ws1/alice/{new}", headers=auth("coach", "pw1")).status_code == 404
+    assert c.get("/api/win/ws1", headers=auth("coach2", "pw2")).status_code == 404   # another team's box
+    assert c.get("/api/win/web", headers=auth("coach", "pw1")).status_code == 404    # not a Windows box
+    assert c.get("/api/wincred/ws1", headers=auth("coach", "pw1")).status_code == 404  # interactive is off
+
+
+def test_windows_credential_is_per_team_and_logged(tmp_path, monkeypatch, env):
+    c0, d = env
+    (d["coach"] / "winpw").mkdir()
+    (d["coach"] / "winpw" / "ws1").write_text("pw-ws1"); (d["coach"] / "winpw" / "ws1-t2").write_text("pw-ws1-t2")
+    monkeypatch.setenv("ENABLE_COACH_INTERACTIVE", "1")
+    c = load("scoring/overview/coach.py", "coach_app_win").app.test_client()
+    r = c.get("/api/wincred/ws1", headers=auth("coach", "pw1")).get_json()
+    assert r["user"] == "wt-coach" and r["password"] == "pw-ws1"
+    assert c.get("/api/wincred/ws1-t2", headers=auth("coach", "pw1")).status_code == 404
+    assert "windows-credential" in (d["coach"] / "audit.jsonl").read_text()
+
+
+def test_windows_script_only_allows_consented_shadowing():
+    s = open(str(REPO) + "/scoring/overview/whiteteam-win.ps1").read()
+    assert "Shadow -Value $mode" in s and "-eq '3') { 3 } else { 1 }" in s     # 1 or 3 only, never the silent 2 and 4

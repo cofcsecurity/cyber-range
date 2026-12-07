@@ -4,7 +4,7 @@ reached through an SSH tunnel). A coach sees only their own team's boxes: the bo
 shell sessions of the staff logins on the Linux boxes, no newer than the coach delay allows (COACH_DELAY_SEC, 0 = live).
 Another team's box answers 404. The public page (8090) never has any of this."""
 import fcntl, hashlib, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time
-from flask import Flask, Response, abort, request, send_from_directory
+from flask import Flask, Response, abort, request, send_file, send_from_directory
 from werkzeug.security import check_password_hash
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -159,6 +159,47 @@ def api_snapshot(name, ts):
     r = send_from_directory(DATA, "snap-%s-%d.png" % (name, ts), mimetype="image/png", max_age=0)
     r.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     return r
+
+
+@app.route("/api/win/<box>")
+def api_win(box):
+    """The latest desktop pictures of a Windows box of the coach's own team, no newer than the coach delay."""
+    _, team = me()
+    mine = team_boxes(team)
+    if box not in mine or mine[box][1] != "windows" or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", box): abort(404)
+    upto, best = time.time() - DELAY, {}
+    d = os.path.join(COACH_DIR, "win", box)
+    try:
+        for n in os.listdir(d):
+            m = re.fullmatch(r"([A-Za-z0-9_.-]{1,32})\.(\d+)\.jpg", n)
+            if m and int(m.group(2)) <= upto and int(m.group(2)) > best.get(m.group(1), 0): best[m.group(1)] = int(m.group(2))
+    except OSError: pass
+    return Response(json.dumps({"box": box, "shots": [{"user": u, "ts": t} for u, t in sorted(best.items())]}), mimetype="application/json")
+
+
+@app.route("/api/winshot/<box>/<user>/<int:ts>")
+def api_winshot(box, user, ts):
+    _, team = me()
+    mine = team_boxes(team)
+    if box not in mine or mine[box][1] != "windows" or not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", user) or ts > time.time() - DELAY: abort(404)
+    p = os.path.join(COACH_DIR, "win", box, "%s.%d.jpg" % (user, ts))
+    if not os.path.isfile(p): abort(404)
+    r = send_file(p, mimetype="image/jpeg", max_age=0)
+    r.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return r
+
+
+@app.route("/api/wincred/<box>")
+def api_wincred(box):
+    """How to shadow a player on one Windows box of the coach's team: the box's own wt-coach password. Interactive coaching only, and logged."""
+    name, team = me()
+    mine = team_boxes(team)
+    if not INTERACTIVE or box not in mine or mine[box][1] != "windows" or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", box): abort(404)
+    try: pw = open(os.path.join(COACH_DIR, "winpw", box)).read().strip()
+    except OSError: abort(404)
+    audit(name, team, "windows-credential", box=box)
+    return Response(json.dumps({"box": box, "ip": mine[box][2], "user": "wt-coach", "password": pw}), mimetype="application/json",
+                    headers={"Cache-Control": "no-store"})
 
 
 # ---- interactive coaching (ENABLE_COACH_INTERACTIVE) --------------------------------------------------------------

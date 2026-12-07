@@ -69,6 +69,10 @@ shows the same delayed, scrubbed picture, and the coach view the same team-only 
 
 ## Interactive coaching (B2a)
 
+![Taken over terminal with the red banner](screenshots/coach-interactive.png)
+
+![The same terminal expanded](screenshots/coach-interactive-expanded.png)
+
 Off unless `ENABLE_COACH_INTERACTIVE` is on; until then every coach view is read-only and none of the endpoints below exist.
 
 - **Banner:** red, "LIVE, INTERACTIVE: WHITE TEAM ACTIVITY". A tile with a live terminal shows a red chip "LIVE, WATCHING" or
@@ -89,7 +93,7 @@ Off unless `ENABLE_COACH_INTERACTIVE` is on; until then every coach view is read
   and path of every site request (never a body or a query string). It is not on the public feed, so what coaches did does not show to
   spectators; the players' shell log also records what a coach typed into their session.
 - **Scoring and Red:** unchanged. Changes a coach makes count like any other change on the box. Red's cadence is not touched.
-- **Limits:** needs tmux 3.0 or newer-style sessions like B1; boxes whose tmux is too old keep plain shells. A web terminal
+- **Limits:** a shared tmux window is as small as the smallest client, so a coach with a larger window sees a dotted border while the player is attached (tmux 3.0 has no way around it). A web terminal
   is text only; Windows boxes have none until B2b.
 
 ## Cost
