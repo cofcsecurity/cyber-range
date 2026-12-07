@@ -286,6 +286,7 @@ diagnose() {
     else
       d_add D_NOTE "public spectator page: delayed ${SPECTATOR_DELAY_SEC:-300} s"
     fi
+    case "$(getv BOX_BROKENNESS)" in light|medium|heavy) d_add D_NOTE "box brokenness: $(getv BOX_BROKENNESS) (ordinary admin snags on every Blue Linux box; answer key in docs/organizers/answer-keys.md)";; esac
     if [ "$(getv ENABLE_COACH)" = 1 ]; then
       [ "$(getv ENABLE_COACH_DELAY)" = 0 ] && d_add D_NOTE "coach views: LIVE, read-only" || d_add D_NOTE "coach views: delayed ${SPECTATOR_DELAY_SEC:-300} s, read-only"
       [ "$(getv ENABLE_COACH_INTERACTIVE)" = 1 ] && d_add D_WARN "interactive coaching is ON: coaches can type into players' terminals and sites, live (always, whatever the coach delay says), logged, and Blue is told"

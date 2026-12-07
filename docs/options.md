@@ -54,6 +54,7 @@ text. How to use them: [selector.md](selector.md).
 | Scoring password updates applied automatically | `HD_AUTO_APPLY` | `1` | 0, 1 |
 | Automatic replies to questions and service issues | `HD_AUTO_REPLY` | `1` | 0, 1 |
 | If practice is shorter than scenarios | `SCHEDULE_FIT` | `fit` | fit, cut |
+| How broken the Blue boxes start | `BOX_BROKENNESS` | `off` | off, light, medium, heavy |
 
 ### What each value means
 
@@ -123,6 +124,13 @@ text. How to use them: [selector.md](selector.md).
 
 - `fit`: Condensed: every timed event still happens, closer together, and red runs one level easier.
 - `cut`: Events after the end of the practice are dropped.
+
+**How broken the Blue boxes start** (`BOX_BROKENNESS`)
+
+- `off`: Every box is clean and consistent, as before.
+- `light`: One ordinary admin snag per box (a stale package list, a held package, a dead mirror).
+- `medium`: Two snags per box.
+- `heavy`: Four snags per box. Every snag can be fixed by a Blue admin login
 
 ## Presets
 

@@ -92,6 +92,14 @@ for k in $(team_ids); do
   team_has "$k" samba && PLAN+=("users-samba$s  $p.30  ec2-user")
   PLAN+=("users-mail$s   $p.40  ubuntu" "users-mongo$s  $p.80  ubuntu" "users-bastion$s $BASTION   ubuntu")
 done
+# Box brokenness: a few ordinary admin snags per Blue Linux box (provision/box-brokenness.sh), applied last
+if [ "${BOX_BROKENNESS:-off}" != off ]; then
+  for k in $(team_ids); do
+    p="$(team_prefix "$k")"; s=""; [ "$k" != 1 ] && s=".t$k"
+    PLAN+=("brk-dns$s $p.5 admin" "brk-web$s $p.10 ubuntu" "brk-mysql$s $p.20 ec2-user" "brk-mail$s $p.40 ubuntu" "brk-mongo$s $p.80 ubuntu")
+    team_has "$k" samba && PLAN+=("brk-samba$s $p.30 ec2-user")
+  done
+fi
 PLAN+=("vpn    $BASTION    ubuntu")   # WireGuard on the bastion itself (skipped/disabled with ENABLE_VPN=0)
 WANT=" ${*:-} "; FAIL=0
 
@@ -130,8 +138,8 @@ prov_row() {
       COPYFILE_DISABLE=1 tar --no-xattrs -C "$cdir" -cf - . | boxin "$ip" "$user" 'tar -xf - -C /tmp/scenario-caldera' >/dev/null
     done
   fi
-  script="$base"; USERS_BOX=""; USERS_B64=""
-  case "$base" in agents-*) script=caldera-agent;; so-*) script=so-client;; wt-*) script=whiteteam-shell;; users-*) script=users; USERS_BOX="${base#users-}"
+  script="$base"; USERS_BOX=""; USERS_B64=""; BREAK_BOX=""
+  case "$base" in agents-*) script=caldera-agent;; so-*) script=so-client;; wt-*) script=whiteteam-shell;; brk-*) script=box-brokenness; BREAK_BOX="${base#brk-}";; users-*) script=users; USERS_BOX="${base#users-}"
     USERS_B64="$(awk -F, -v b="$USERS_BOX" '$1==b' "$troot/setups/${RANGE_SETUP:-acme}/users.csv" | base64 | tr -d '\n')";; esac
   # a team's Linux boxes (not its DNS box) are told to use the team's own resolver: the VPC's DHCP option names team 1's
   if [ "$team" != 1 ] && [ "$base" != dns ] && [ "$base" != users-bastion ] && [[ "$base" != so-* ]]; then
@@ -144,7 +152,7 @@ prov_row() {
   if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=${VPN_RED_CLIENTS:-3}" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
          "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
          "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}" "SO_SYSLOG_PORT=${SO_SYSLOG_PORT:-514}" \
-         "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
+         "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "BOX_BROKENNESS=${BOX_BROKENNESS:-off}" "BREAK_BOX=$BREAK_BOX" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
          "VPN_TEAM_SIZES=$(for k in $(team_ids); do team_people "$k"; done | tr '\n' ' ')" \
          "TEAM_PRESSURES=$(for k in $(team_ids); do echo "$k:$(team_pressure "$k")"; done | tr '\n' ' ')"
        cat "provision/$script.sh"; } | boxin "$ip" "$user" "sudo bash -s" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi
@@ -170,14 +178,14 @@ wanted() { # name ip -> 0 if this row should run
 #   1 dns   2 mysql mail samba mongo caldera   3 web (needs mysql)   4 agents, Security Onion clients   5 accounts   6 VPN
 stage_of() {
   local n="${1%.t[0-9]*}"; set -- "$n"
-  case "$1" in dns) echo 1;; mysql|mail|samba|mongo|caldera) echo 2;; web) echo 3;; agents-*|so-*) echo 4;; vpn) echo 6;; *) echo 5;; esac   # vpn and users-bastion share the bastion's package lock
+  case "$1" in dns) echo 1;; mysql|mail|samba|mongo|caldera) echo 2;; web) echo 3;; agents-*|so-*) echo 4;; vpn) echo 6;; brk-*) echo 7;; *) echo 5;; esac   # vpn and users-bastion share the bastion's package lock
 }
 JOBS="${PROVISION_JOBS:-5}"; OUT="$(mktemp -d)"; trap 'rm -f "$KH"; rm -rf "$OUT"' EXIT
 # Progress marks for scripts/range-status.sh, only when range-up.sh asks (RANGE_PROGRESS_MARKS=1):
 # "#progress step=<n>/<total> label=..." before each stage and each scenario hook.
 STEP=0; STEPS=0
 if [ "${RANGE_PROGRESS_MARKS:-0}" = 1 ]; then
-  for stage in 1 2 3 4 5 6; do
+  for stage in 1 2 3 4 5 6 7; do
     for row in "${PLAN[@]}"; do read -r name ip user <<<"$row"; if [ "$(stage_of "$name")" = "$stage" ] && wanted "$name"; then STEPS=$((STEPS + 1)); break; fi; done
   done
   if [ -z "${*:-}" ]; then for k in $(team_ids); do for SC in $RANGE_SCENARIOS; do [ -x "$(team_root "$k")/setups/${RANGE_SETUP:-acme}/scenarios/$SC/apply.sh" ] && STEPS=$((STEPS + 1)); done; done; fi
@@ -192,13 +200,14 @@ kill_tree() { local all; all="$(tree_of "$1")"; kill -TERM $all 2>/dev/null || t
 running() { local c=0 p; for p in "$@"; do kill -0 "$p" 2>/dev/null && c=$((c + 1)); done; echo "$c"; }
 FAILED=()
 step_mark() { [ "${RANGE_PROGRESS_MARKS:-0}" = 1 ] || return 0; STEP=$((STEP + 1)); echo "#progress step=$STEP/$STEPS label=\"$1\" t=$(date +%s)"; }
-for stage in 1 2 3 4 5 6; do
-  names=(); rows=()
+run_stage() {
+  local stage="$1"; local names=() rows=() i pids dogs
+
   for row in "${PLAN[@]}"; do
     read -r name ip user <<<"$row"
     if [ "$(stage_of "$name")" = "$stage" ] && wanted "$name"; then names+=("$name"); rows+=("$row"); fi
   done
-  [ ${#names[@]} -gt 0 ] || continue
+  [ ${#names[@]} -gt 0 ] || return 0
   step_mark "stage $stage: ${names[*]}"
   i=0; pids=(); dogs=()
   while [ $i -lt ${#names[@]} ]; do
@@ -222,7 +231,8 @@ for stage in 1 2 3 4 5 6; do
       FAIL=1; FAILED+=("$n")
     fi
   done
-done
+}
+for stage in 1 2 3 4 5 6; do run_stage "$stage"; done
 # scenario hooks: plant every selected scenario's weaknesses, in order
 # (setups/<setup>/scenarios/<name>/apply.sh). Each inherits the red-behaviour
 # switches and PLANTS_OFF from the environment exported above.
@@ -247,6 +257,8 @@ if [ -z "${*:-}" ]; then
     done
   done
 fi
+# box brokenness (docs/box-brokenness.md): last of all, after the scenario hooks, so nothing the build itself needs is broken yet
+[ -z "${*:-}" ] && run_stage 7
 if [ ${#FAILED[@]} -gt 0 ]; then
   echo "[provision] finished with failures: $(IFS=,; echo "${FAILED[*]}" | sed 's/,/, /g')" >&2
   echo "[provision] re-run just those with: scripts/provision-range.sh <name>..." >&2

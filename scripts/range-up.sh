@@ -66,6 +66,8 @@ export TF_VAR_scenario_name="$RANGE_SCENARIO"
 export TF_VAR_scenario_names="$RANGE_SCENARIOS"
 # Security Onion (docs/security-onion.md). SO_CLIENTS=manual leaves the clients for Blue to set up.
 export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}" SO_SYSLOG_PORT="${SO_SYSLOG_PORT:-514}" SO_CLIENTS="${SO_CLIENTS:-install}"
+# Box brokenness (docs/box-brokenness.md): off, light, medium or heavy
+export BOX_BROKENNESS="${BOX_BROKENNESS:-off}"
 ENABLE_VPN="${ENABLE_VPN:-1}"; export ENABLE_VPN
 AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"
 export AWS_PROFILE
