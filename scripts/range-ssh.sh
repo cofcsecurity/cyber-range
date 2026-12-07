@@ -8,6 +8,7 @@
 #   scripts/range-ssh.sh caldera -L 8888:localhost:8888
 #                                          Caldera UI at http://localhost:8888
 #   scripts/range-ssh.sh web 'cmd ...'     run one command
+#   scripts/range-ssh.sh web@2             the web box of Blue team 2 (any Blue box: <box>@<team>; docs/multi-team.md)
 #
 # Env: SSH_KEY (default ~/Documents/range.pem), BASTION_HOST (default: terraform output).
 set -euo pipefail
@@ -26,9 +27,11 @@ caldera 10.0.30.20 ubuntu
 scoring - ubuntu"
 if [ $# -eq 0 ]; then echo "boxes:"; echo "$BOXES" | awk '{printf "  %-8s %s\n",$1,($2=="-"?"":$2)}'; exit 0; fi
 NAME="$1"; shift
+TEAM=1; case "$NAME" in *@[0-9]*) TEAM="${NAME#*@}"; NAME="${NAME%@*}";; esac
 ROW="$(echo "$BOXES" | awk -v n="$NAME" '$1==n')"
 [ -n "$ROW" ] || { echo "unknown box '$NAME' (run with no args to list)" >&2; exit 1; }
 read -r _ IP USER <<<"$ROW"
+[ "$TEAM" != 1 ] && IP="${IP/10.0.10./10.0.$((9 + TEAM)).}"   # Blue team k's copy of the box
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
 [ "$NAME" = scoring ] && IP="$(terraform output -raw scoring_private_ip)"
