@@ -262,3 +262,28 @@ this.
   need that layout; it needs the content: what happened in order with times,
   how it was found, what was affected, what was done, the evidence, and what to
   change.
+
+## Box brokenness (setting `BOX_BROKENNESS`)
+
+Organizer-only. Applied last to every Blue Linux box (dns, web, mysql, mail, mongo, samba). Nothing on a box, the packet or Discord hints at it.
+How many: light 1, medium 2, heavy 4 snags per box; a team under 0.8 load gets one fewer (at least 1), a team over 1.25 load one more.
+Which: the pool below is walked in order from position `(team - 1 + box number) mod 11`, box numbers dns 0, web 1, mysql 2, mail 3, mongo 4, samba 5.
+A snag that does not fit the box (no pip, no curl installed, no apt) is skipped and the next one is used. The exact set applied to each box is
+printed once in the build log as `[brokenness] <box> team <n> <level> x<count>: <snags>`.
+
+Every fix is a normal admin job done as the team's admin login with sudo. Nothing here touches a scored service, SSM, the gold recovery path,
+the coach/capture services, `/opt/whiteteam`, Red's tooling, or Blue's own access.
+
+| # | Snag | What Blue sees | Fix |
+|---|------|----------------|-----|
+| 1 | `repo_dead` | `apt update` / `dnf makecache` errors for `packages.range-extras.invalid` | remove `/etc/apt/sources.list.d/extras.list` (apt) or `/etc/yum.repos.d/extras.repo` (dnf) |
+| 2 | `hold` | `curl` and `openssl` stay outdated; `apt upgrade` / `dnf upgrade` skips them | `apt-mark unhold curl openssl` (apt); delete the `exclude=` line in `/etc/dnf/dnf.conf` or `/etc/yum.conf` (dnf) |
+| 3 | `pip` | `pip install` cannot reach `127.0.0.1:3141` | delete `/etc/pip.conf` |
+| 4 | `hosts` | the distribution mirror name resolves to 127.0.0.1, downloads fail | remove the extra line from `/etc/hosts` |
+| 5 | `proxy` | package manager hangs on a proxy at `10.255.255.1:3128` | delete `/etc/apt/apt.conf.d/95proxy` (apt) or the `proxy=` line in the dnf/yum conf |
+| 6 | `locale` | "Setting locale failed" warnings (`en_XX.UTF-8`) | set a real `LANG` (`update-locale LANG=C.UTF-8` or `localectl set-locale`) |
+| 7 | `repo_key` | repository with a missing signing key: NO_PUBKEY / unsigned error | remove `/etc/apt/sources.list.d/extras-backports.list` or `/etc/yum.repos.d/extras-updates.repo` |
+| 8 | `timezone` | `date` shows Pacific/Auckland time | `timedatectl set-timezone UTC` (or the zone Blue wants) |
+| 9 | `path` | `ip`, `service` and other sbin tools "not found" in a login | fix `PATH` in `/etc/environment` (or call them by full path) |
+| 10 | `dpkg` | apt: "dpkg was interrupted, run dpkg --configure -a" (apt boxes only) | `sudo dpkg --configure -a` |
+| 11 | `aptlists` | `apt install` finds no packages (apt boxes only) | `sudo apt update` |

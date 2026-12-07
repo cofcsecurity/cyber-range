@@ -2,6 +2,7 @@
 
 
 Several Blue teams on separate networks: see [docs/multi-team.md](docs/multi-team.md).
+Box brokenness (off, light, medium, heavy: ordinary admin snags on every Blue Linux box): see [docs/box-brokenness.md](docs/box-brokenness.md).
 The Range is a very WIP infrastructure as code style AWS environment. 
 
 It is intended to be used for infosec training purposes including red/blue team simulations, incidence response training, etc.
