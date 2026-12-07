@@ -26,6 +26,9 @@ import subprocess
 import time
 from urllib.parse import urlsplit
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import teams  # noqa: E402
 from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -105,7 +108,8 @@ def db():
             g.db.execute("ALTER TABLE tickets ADD COLUMN author TEXT")
         if "team" not in [r[1] for r in g.db.execute("PRAGMA table_info(staff)")]:
             g.db.execute("ALTER TABLE staff ADD COLUMN team TEXT NOT NULL DEFAULT ''")
-        for name, role, env in (("blueteam", "blue", "HD_BLUE_PASSWORD"), ("goldteam", "gold", "HD_GOLD_PASSWORD")):
+        logins = [(n, "blue", "HD_BLUE_PASSWORD" if n == "blueteam" else "HD_BLUE_PASSWORD_" + n[len("blueteam"):]) for n in teams.logins()]
+        for name, role, env in logins + [("goldteam", "gold", "HD_GOLD_PASSWORD")]:
             if os.environ.get(env):
                 g.db.execute("INSERT OR IGNORE INTO staff (username, pw_hash, role) VALUES (?,?,?)",
                              (name, generate_password_hash(os.environ[env]), role))
@@ -212,7 +216,7 @@ def tickets():
 
 def new_form(code=200):
     return render_template("new.html", categories=CATEGORIES, accounts=SCORING_ACCOUNTS,
-                           boxes=BOXES, box_admins=BOX_ADMINS, auto_recovery=AUTO_RECOVERY,
+                           boxes={b: ip for b, ip in BOXES.items() if teams.has_box(b, me_team())}, box_admins=BOX_ADMINS, auto_recovery=AUTO_RECOVERY,
                            win_lifeline=WIN_LIFELINE, windows=sorted(WINDOWS),
                            delay=RECOVERY_DELAY_MIN), code
 
@@ -232,7 +236,7 @@ def new_ticket():
     if cat == "access-recovery":
         box = f.get("box", "")
         acct = f.get("rec_user", "").strip()   # its own field name: the credential form has acct_user
-        if box not in BOXES:
+        if box not in BOXES or not teams.has_box(box, me_team()):
             flash("Pick the box you are locked out of.", "err")
             return new_form(400)
         if not acct or acct in ORGANIZER_ACCOUNTS or not ACCOUNT_NAME.match(acct):
@@ -311,7 +315,7 @@ def ticket(tid):
     return render_template("ticket.html", t=get_ticket(tid), role=session["hd_role"], auto_recovery=AUTO_RECOVERY)
 
 
-def apply_to_scoring(service, username, password):
+def apply_to_scoring(service, username, password, team="Blue"):
     """Hand the new password to the root-owned helper (sudo, no password prompt).
 
     The values go in on stdin as JSON, so they never appear in a process list or a
@@ -319,7 +323,7 @@ def apply_to_scoring(service, username, password):
     """
     try:
         r = subprocess.run(["sudo", "-n", "/usr/local/sbin/helpdesk-apply"],
-                           input=json.dumps({"service": service, "username": username, "password": password}),
+                           input=json.dumps({"service": service, "username": username, "password": password, "team": team}),
                            capture_output=True, text=True, timeout=60)
     except Exception as e:  # noqa: BLE001
         return False, type(e).__name__
@@ -331,7 +335,7 @@ def apply_ticket(t, who, note=""):
     """Write the ticket's new password into the scoring engine and record the result."""
     ok, msg = False, ""
     for attempt in range(3):
-        ok, msg = apply_to_scoring(t["service"], t["acct_user"], t["new_password"])
+        ok, msg = apply_to_scoring(t["service"], t["acct_user"], t["new_password"], teams.scoring_team(t["requester"]))
         if ok or "no such" in msg or "no account" in msg:
             break
         time.sleep(2)
@@ -407,7 +411,7 @@ def ticket_action(tid):
 @login_required(*STAFF)
 def admin():
     logs = db().execute("SELECT ts, actor, target, action, ok, src FROM log ORDER BY id DESC LIMIT 25").fetchall()
-    return render_template("admin.html", logs=[tuple(r) for r in logs], role=session["hd_role"], accounts=SCORING_ACCOUNTS)
+    return render_template("admin.html", logs=[tuple(r) for r in logs], role=session["hd_role"], accounts=SCORING_ACCOUNTS, blue_logins=teams.logins())
 
 
 @app.route("/admin/recovery-cost.csv")
@@ -429,7 +433,7 @@ def recovery_cost_csv():
 @login_required("gold")
 def admin_reset():
     target = request.form.get("target", "")
-    if target not in ("blueteam", "goldteam"):
+    if target not in teams.logins() + ("goldteam",):
         abort(400)
     temp = secrets.token_urlsafe(9) + "7a"
     db().execute("UPDATE staff SET pw_hash=?, fails=0, locked_until=0 WHERE username=?", (generate_password_hash(temp), target))
@@ -447,7 +451,7 @@ def admin_person():
     author name the person."""
     f = request.form
     name, team = f.get("name", "").strip().lower(), f.get("team", "")
-    if not re.fullmatch(r"[a-z][a-z0-9._-]{1,23}", name) or name in ("blueteam", "goldteam"):
+    if not re.fullmatch(r"[a-z][a-z0-9._-]{1,23}", name) or name in teams.logins() + ("goldteam",):
         flash("Names are 2-24 characters: letters, digits, dot, dash, underscore.", "err")
         return redirect(url_for("admin"))
     if f.get("do") == "remove":
@@ -455,7 +459,7 @@ def admin_person():
         db().commit(); log(session["hd_user"], name, "person-remove")
         flash("Removed %s." % name)
         return redirect(url_for("admin"))
-    if team not in ("blueteam", "goldteam"):
+    if team not in teams.logins() + ("goldteam",):
         abort(400)
     role = db().execute("SELECT role FROM staff WHERE username=?", (team,)).fetchone()
     if not role:
