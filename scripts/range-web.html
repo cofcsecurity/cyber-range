@@ -675,7 +675,9 @@ $("yes").onkeydown = e => { if (e.key === "Enter" && !$("dYes").disabled) $("dYe
 $("dNo").onclick = () => $("dlg").close();
 $("dYes").onclick = () => { $("dlg").close(); doBuild("yes"); };
 async function doBuild(confirm) {
-  try { await api("/api/build", {state:Object.assign({}, S, {setup:M.setup}), confirm:confirm || ""}); end("Build is starting", "Your choices are saved and the build has started. You can close this tab. It runs on its own and takes several minutes. On a Mac a notification appears when it finishes, and the details are copied to your clipboard. To follow it, open the newest log in ~/Library/Logs/cyber-range/ (or watch the terminal, if you started it from one)."); }
+  try { const r = await api("/api/build", {state:Object.assign({}, S, {setup:M.setup}), confirm:confirm || ""});
+    if (r.progress) { finished = true; location.replace(r.progress); return; }   // the progress page follows the build from here
+    end("Build is starting", "Your choices are saved and the build has started. You can close this tab. It runs on its own and takes several minutes. On a Mac a notification appears when it finishes, and the details are copied to your clipboard. To follow it, open the newest log in ~/Library/Logs/cyber-range/ (or watch the terminal, if you started it from one)."); }
   catch (e) { D = Object.assign({}, D, {errors:[e.message]}); renderSummary(); }
 }
 function end(h, p) { finished = true; $("app").classList.add("hidden"); $("doneView").classList.remove("hidden"); $("doneH").textContent = h; $("doneP").textContent = p; }

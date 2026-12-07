@@ -17,3 +17,8 @@ output "spectator_url" {
 output "scoring_private_ip" {
   value = try(aws_instance.scoring[0].private_ip, "")
 }
+
+output "spectator_traffic_log_group" {
+  description = "The flow log group the spectator traffic view reads; empty when the view is off"
+  value       = try(aws_cloudwatch_log_group.spectator_traffic[0].name, "")
+}

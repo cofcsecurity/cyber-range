@@ -96,6 +96,13 @@ voice ("Hey Siri, Build Cyber Range").
 Both log full output to `~/Library/Logs/cyber-range/` and post a start and a
 completion notification, so a run in progress doesn't look stalled.
 
+**Following a build.** In a terminal, `range-up.sh` shows a progress view (percent, the
+current step, time left from earlier builds); `q` leaves it and the build carries on, and
+so does closing the window. The browser selector opens the same view as a page when you
+press Build. Any time, from any terminal: `scripts/range-status.sh` (one look) or
+`scripts/range-status.sh --watch`. A failed Terraform apply now stops the build, shows the
+error and sends a "FAILED" notification instead of going on to configure a half-built range.
+
 ## Choosing what to build
 
 Pick a setup (the network), a scenario (what is planted on it) and options
@@ -109,6 +116,7 @@ for what: [docs/README.md](docs/README.md).
 | `scripts/range-up-pick.sh` | macOS dialogs: setup, scenario, then the options list |
 | `scripts/range-up-tui.sh` | opens Terminal and runs the numbered-toggle menu (`--pick`) |
 | `scripts/range-up-last.sh` | rebuild with the previous choice, no questions |
+| `scripts/range-status.sh` | where the build is: percent, step, time left (`--watch` follows it) |
 | `scripts/range-up-ssh.sh` | quick practice: SSH only (no VPN) |
 | `scripts/range-up-vpn.sh` | VPN on |
 
