@@ -81,15 +81,42 @@ scoring box).
   down; a click on the chart replays that moment. Screen readers get the chart as one sentence.
 
   ![Replay](screenshots/overview-replay.png)
+- **Explain**: a switch next to Motion for people new to cyber defense competitions. When it is on, the
+  board opens with "What you are looking at": a few sentences that use the numbers on screen. "Reading the
+  map" moves up under it, and each step in "What Red did" gets a line on why it matters ("Blue misses the
+  points for it every round until it answers again"). The browser remembers the choice. A link to
+  `/?explain` opens the page with it on for that visit, for a QR code at the venue, for example.
+
+  ![Explain on](screenshots/overview-explain.png)
+- **Projector mode**: `/?projector`, or **Projector mode** at the bottom of the board, which also asks for
+  full screen. It is for a wall screen. The board shows the story in large type: what Red did, the
+  highlights, the score chart and the scored services. It leaves out the people lists, the traffic, the
+  replay controls and the box detail, and clicking a box does nothing. The pointer and a **Leave projector
+  mode** button appear when the mouse moves or a key is pressed, and Escape leaves. It polls no more often
+  than the normal page. `/?projector&explain` adds the explanation after the story.
+
+  ![Projector mode](screenshots/overview-projector.png)
+- **Event summary**: **Save a summary** on the board opens `/summary`, one page with the headline numbers,
+  highlights, the score chart and up to the last 40 steps, each with why it matters. **Save as PDF** prints it
+  (the buttons are left out). **Save as image** draws it in the browser and downloads a PNG. Both are as late
+  as the map and use the same scrubbed APIs, so they never show more than the overview does.
+
+  ![Event summary](screenshots/overview-summary.png)
 - **Header**: the round, Blue's score, scored services up, boxes up, Blue boxes with Red
   inside, who is on, the delay badge (`5:00 behind`, or `Live, for testing` with no delay),
   and a warning when box health is more than a few minutes old. If the page loses the
   server, the map greys out and says the picture is out of date.
 - **Motion**: a switch at the top right. Off stops every animation (the dashes, the static, the pop of
-  a new headline), hides the scrolling tape (the latest headline stays) and slows updates from every 4
+  a new headline), hides the ticker tape (the latest headline stays) and slows updates from every 4
   seconds to every 30. It starts off when the device asks for reduced motion, and the browser remembers
   the choice. Organizers can turn it off by default for everyone with `SPECTATOR_MOTION=0`; a visitor can
   still turn it back on.
+- **Tape**: the button next to Motion picks how the ticker tape along the bottom changes. **Flip**
+  (the default) shows the quotes that fit and turns every letter over like a station departures
+  board every 7 seconds. **Pages** fades to the next set instead. **Scroll** is the classic ticker
+  that moves right to left without stopping. The browser remembers the choice, and `/?tape=scroll`
+  (or `flip`, `pages`) picks one for a single visit, such as a projector. The tape holds still
+  while the range is paused or the mouse is over it.
 
   ![Motion off](screenshots/overview-calm.png)
 - **Accessibility**: every text colour has a contrast of at least 4.5:1 in both themes (checked by
@@ -192,6 +219,42 @@ The page is public, so it is built so that watching it gives neither team an edg
   writes. It takes no input beyond a box name and a snapshot time that must match the
   current picture.
 
+## For the organizers: the live view and the health page
+
+The organizers have their own copy of the overview: **live, behind a password, and reachable only from the
+scoring box itself.** Port 8090 is plain HTTP and open to people outside the range, so the copy is a
+separate service on `127.0.0.1:8091` (`overview-organizers`, run as user `overview-org`), and organizers
+open it through the same tunnel as the help desk:
+
+```bash
+scripts/range-ssh.sh scoring -L 8091:localhost:8091
+```
+
+Then open <http://localhost:8091> and sign in as `organizers` with the password `scoring/deploy.sh` prints with
+the other logins at the end of a build (`overview-organizers`). It is made for this page alone, so no player
+and no other box has it. Only its hash stays on the box. A new one comes with `--reset-db`. After 10 wrong
+passwords in 5 minutes, the copy refuses every login for 5 minutes.
+
+- **Live view**: the same page with no delay, so everything runs live: map, story, replay, summary,
+  projector and explain. The header says **Live: organizers only**. The never-show list still applies, in
+  case the screen is shown in the room. Keep it away from players.
+
+  ![The organizers' live view](screenshots/overview-organizers.png)
+- **Overview health** (`/health`, linked at the bottom of the board) is for checking that the overview itself
+  is working. It refreshes every 10 seconds and shows:
+  - whether the collector is running and keeping time;
+  - how old the spectators' picture is compared with the delay;
+  - each source: box health over SSM, the scoring engine's API, page pictures and flow logs, with its last
+    success, last error and error count;
+  - **boxes with no view**: every box spectators cannot see fully, and why (no address, down, no health
+    report, no picture, no traffic captured);
+  - the size of the shared feed's files.
+
+  ![Overview health](screenshots/overview-health.png)
+
+The public app on 8090 has none of these routes, and its user cannot read the live files: the collector
+writes them to `/var/lib/overview-org` (750, `root:overview-org`). See [the plan](spectator-plan.md), stage 7.
+
 ## How it stays out of the way
 
 It is **out of scope for Red and Blue** and does not change what either team experiences.
@@ -236,5 +299,7 @@ box and the scoring box. See [setups/acme/overview-boxes.tsv](../setups/acme/ove
 
 `scoring/overview/`: `collector.py` (gathers, delays, writes
 `/var/lib/overview/state.json` and the snapshots), `traffic.py` (the optional traffic view),
-`app.py` (read-only Flask app on 8090) and `static/index.html` (the page). Installed by
+`app.py` (read-only Flask app on 8090; with `OVERVIEW_ORGANIZERS=1` the organizers' copy on 127.0.0.1:8091),
+`health.py` (the health page's data), `static/index.html` (the page), `static/summary.html` and
+`static/health.html`. Installed by
 `scoring/deploy.sh`. The traffic view's AWS side is `spectator-traffic.tf`.
