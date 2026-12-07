@@ -1,5 +1,7 @@
 # VPN for teammates
 
+
+> With several Blue teams each team has its own pool and configs; see [multi-team.md](multi-team.md).
 The VPN is optional. Without it there are no client configs; use
 `scripts/range-ssh.sh <box>` (SSH through the bastion, with `-L` port forwards)
 instead.

@@ -1,5 +1,7 @@
 # Choosing a setup, scenario and options
 
+
+**Blue teams** (`BLUE_TEAMS`) sets team count, sizes and networks; see [multi-team.md](multi-team.md).
 A range build is three choices:
 
 1. **Setup**: the topology (boxes, networks, services). Today: `acme`.

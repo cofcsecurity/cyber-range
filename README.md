@@ -1,5 +1,7 @@
 # cyber-range
 
+
+Several Blue teams on separate networks: see [docs/multi-team.md](docs/multi-team.md).
 The Range is a very WIP infrastructure as code style AWS environment. 
 
 It is intended to be used for infosec training purposes including red/blue team simulations, incidence response training, etc.
