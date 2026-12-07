@@ -26,8 +26,11 @@ BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }
 KH="$(mktemp)"; trap 'rm -f "$KH"' EXIT   # rebuilds reuse IPs, so don't trust/keep host keys
-OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile="$KH" -o StrictHostKeyChecking=no -o LogLevel=ERROR)
-PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=no -o LogLevel=ERROR -W %h:%p ubuntu@$BASTION"
+# Keepalives: a box that stops answering mid-session (out of memory, say) drops the connection after
+# about a minute instead of holding it open for ever. ConnectTimeout also covers the banner exchange.
+ALIVE="-o ServerAliveInterval=15 -o ServerAliveCountMax=4"
+OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 $ALIVE -o UserKnownHostsFile="$KH" -o StrictHostKeyChecking=no -o LogLevel=ERROR)
+PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 $ALIVE -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=no -o LogLevel=ERROR -W %h:%p ubuntu@$BASTION"
 box() { local ip=$1 user=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$user@$ip" "$@"; }
 # direct (not via the bastion) when the target is the bastion itself
 boxin() { local ip=$1 user=$2; shift 2; ssh "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$user@$ip" "$@"; }
@@ -164,6 +167,15 @@ if [ "${RANGE_PROGRESS_MARKS:-0}" = 1 ]; then
   done
   if [ -z "${*:-}" ]; then for SC in $RANGE_SCENARIOS; do [ -x "setups/${RANGE_SETUP:-acme}/scenarios/$SC/apply.sh" ] && STEPS=$((STEPS + 1)); done; fi
 fi
+# Time limit per box: a box that is still going after this is stopped (its job and every process it
+# started) and counted as failed, so one dead box cannot hold up its stage and the rest of the build.
+# Seconds; PROVISION_BOX_TIMEOUT (default 20 min), Caldera PROVISION_CALDERA_TIMEOUT (default 35 min,
+# it builds an image).
+limit_of() { case "$1" in caldera) echo "${PROVISION_CALDERA_TIMEOUT:-2100}";; *) echo "${PROVISION_BOX_TIMEOUT:-1200}";; esac; }
+tree_of() { local p; echo "$1"; for p in $(pgrep -P "$1"); do tree_of "$p"; done; }
+kill_tree() { local all; all="$(tree_of "$1")"; kill -TERM $all 2>/dev/null || true; }   # the whole tree at once, so nothing carries on
+running() { local c=0 p; for p in "$@"; do kill -0 "$p" 2>/dev/null && c=$((c + 1)); done; echo "$c"; }
+FAILED=()
 step_mark() { [ "${RANGE_PROGRESS_MARKS:-0}" = 1 ] || return 0; STEP=$((STEP + 1)); echo "#progress step=$STEP/$STEPS label=\"$1\" t=$(date +%s)"; }
 for stage in 1 2 3 4 5 6; do
   names=(); rows=()
@@ -173,17 +185,27 @@ for stage in 1 2 3 4 5 6; do
   done
   [ ${#names[@]} -gt 0 ] || continue
   step_mark "stage $stage: ${names[*]}"
-  i=0
+  i=0; pids=(); dogs=()
   while [ $i -lt ${#names[@]} ]; do
-    while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$JOBS" ]; do sleep 1; done
-    n="${names[$i]}"; r="${rows[$i]}"
+    while [ "$(running ${pids[@]+"${pids[@]}"})" -ge "$JOBS" ]; do sleep 1; done
+    n="${names[$i]}"; r="${rows[$i]}"; lim="$(limit_of "$n")"
     ( prov_row "$r" > "$OUT/$n.log" 2>&1; echo $? > "$OUT/$n.rc" ) &
+    p=$!; pids+=("$p")
+    ( sleep "$lim"; if kill -0 "$p" 2>/dev/null; then echo "$lim" > "$OUT/$n.timeout"; kill_tree "$p"; fi ) &
+    dogs+=("$!")
     i=$((i+1))
   done
-  wait
+  for p in "${pids[@]}"; do wait "$p" 2>/dev/null; done
+  for d in "${dogs[@]}"; do kill_tree "$d"; wait "$d" 2>/dev/null; done
   for n in "${names[@]}"; do
     cat "$OUT/$n.log"
-    [ "$(cat "$OUT/$n.rc" 2>/dev/null || echo 1)" = 0 ] || FAIL=1
+    if [ -f "$OUT/$n.timeout" ]; then
+      t="$(cat "$OUT/$n.timeout")"; [ "$t" -ge 60 ] && t="$((t / 60)) min" || t="$t s"
+      echo "[provision] $n: timed out after $t and was stopped" >&2
+      FAIL=1; FAILED+=("$n (timed out)")
+    elif [ "$(cat "$OUT/$n.rc" 2>/dev/null || echo 1)" != 0 ]; then
+      FAIL=1; FAILED+=("$n")
+    fi
   done
 done
 # scenario hooks: plant every selected scenario's weaknesses, in order
@@ -195,7 +217,13 @@ if [ -z "${*:-}" ]; then
     [ -x "$HOOK" ] || continue
     step_mark "scenario $SC"
     echo "[provision] scenario ${SC}..."
-    RANGE_SCENARIO="$SC" "$HOOK" || FAIL=1
+    RANGE_SCENARIO="$SC" "$HOOK" || { FAIL=1; FAILED+=("scenario $SC"); }
   done
+fi
+if [ ${#FAILED[@]} -gt 0 ]; then
+  echo "[provision] finished with failures: $(IFS=,; echo "${FAILED[*]}" | sed 's/,/, /g')" >&2
+  echo "[provision] re-run just those with: scripts/provision-range.sh <name>..." >&2
+else
+  echo "[provision] finished: every box is set up"
 fi
 exit $FAIL
