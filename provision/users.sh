@@ -46,6 +46,8 @@ echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pas
   [ -z "${user:-}" ] && continue
   id "$user" >/dev/null 2>&1 || useradd -m -s /bin/bash "$user"
   echo "$user:$pass" | chpasswd
+  # the coach view's per-account log (provision/whiteteam-shell.sh), if it is already set up: root's directory, the account's own file
+  if [ -d /var/log/whiteteam ]; then f="/var/log/whiteteam/$user.log"; [ -e "$f" ] || : > "$f"; chown "$user" "$f"; chmod 600 "$f"; fi
   [ "$admin" = yes ] && usermod -aG "$ADMINGRP" "$user"
   echo "users: $user ($([ "$admin" = yes ] && echo admin || echo standard))"
 done
