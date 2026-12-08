@@ -3,6 +3,8 @@
 # the scored mail/web checks still pass. Organizer runs against a live range.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"; cd "$REPO"
+. scripts/implant-lib.sh
+impl_load mail tier-8
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip 2>/dev/null)}"
 KH="$(mktemp)"; MUXD="$(mktemp -d)"
@@ -26,10 +28,10 @@ chk   "postfix active"             10.0.10.40 ubuntu 'systemctl is-active postfi
 chkre "phish in range/archive mailbox" 10.0.10.40 ubuntu 'sudo grep -rl "tier8-phish-1" /home/range/Maildir /home/archive/Maildir 2>/dev/null | head -1' '.'
 chkre "phish in billing mailbox"   10.0.10.40 ubuntu 'sudo grep -rl "tier8-phish-2" /home/billing/Maildir 2>/dev/null | head -1' '.'
 chkre "phish in ops mailbox"       10.0.10.40 ubuntu 'sudo grep -rl "tier8-phish-3" /home/ops/Maildir 2>/dev/null | head -1' '.'
-chk   "flood guard staged"         10.0.10.40 ubuntu 'test -f /usr/local/lib/range-implants/guard.py && echo YES || echo NO'
-chk   "flood guard.env staged"     10.0.10.40 ubuntu 'test -f /etc/range-implants/guard.env && echo YES || echo NO'
-chk   "flood manifest staged"      10.0.10.40 ubuntu 'grep -q relay-flood /etc/range-implants/manifest.d/tier-8.conf && echo YES || echo NO'
-chk   "flood sudoers door"         10.0.10.40 ubuntu 'sudo grep -q "disrupt relay-flood" /etc/sudoers.d/range-scenario-tier8 && echo YES || echo NO'
+chk   "flood guard staged"         10.0.10.40 ubuntu "test -f $IMPL_SHARED_GUARD && echo YES || echo NO"
+chk   "flood settings staged"     10.0.10.40 ubuntu "test -f $IMPL_ENV && echo YES || echo NO"
+chk   "flood manifest staged"      10.0.10.40 ubuntu "grep -q relay-flood $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE && echo YES || echo NO"
+chk   "flood sudoers door"         10.0.10.40 ubuntu "sudo grep -q 'disrupt relay-flood' /etc/sudoers.d/$IMPL_SUDOERS && echo YES || echo NO"
 echo "--- web ---"
 chkre "attachment staged"          10.0.10.10 ubuntu 'test -f /opt/rangeweb/brochures/settlement.ps1 && echo YES || echo NO' 'YES'
 chkre "attachment downloadable"    10.0.10.10 ubuntu 'curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1/download?file=settlement.ps1"' '^200$'

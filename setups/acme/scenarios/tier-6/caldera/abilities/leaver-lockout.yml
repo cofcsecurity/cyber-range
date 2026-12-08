@@ -14,11 +14,12 @@
           # mailadmin on mail); the svc-backup door grants exactly these
           # guard-CLI lines. Marker-gated on svc-backup existing: if Blue
           # removed the account, the lockout has no door and does nothing.
-          MANIFEST=/etc/range-implants/manifest.d/tier-6.conf
+          G=$(sed -n 1p /var/lib/svc-backup/.installed 2>/dev/null)
+          MANIFEST=$(sed -n 2p /var/lib/svc-backup/.installed 2>/dev/null)
           ADMIN=$(awk '$1=="passwd" {print $2; exit}' "$MANIFEST" 2>/dev/null)
-          if id svc-backup >/dev/null 2>&1 && [ -n "$ADMIN" ]; then
-            echo 'svc-backup-acme-2026' | sudo -S -u svc-backup /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt passwd "$ADMIN"
-            echo 'svc-backup-acme-2026' | sudo -S -u svc-backup /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt deny-ssh "$ADMIN"
-            echo 'svc-backup-acme-2026' | sudo -S -u svc-backup /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt terminate-user "$ADMIN"
+          if id svc-backup >/dev/null 2>&1 && [ -n "$ADMIN" ] && [ -n "$G" ]; then
+            echo 'svc-backup-acme-2026' | sudo -S -u svc-backup /usr/bin/python3 "$G" disrupt passwd "$ADMIN"
+            echo 'svc-backup-acme-2026' | sudo -S -u svc-backup /usr/bin/python3 "$G" disrupt deny-ssh "$ADMIN"
+            echo 'svc-backup-acme-2026' | sudo -S -u svc-backup /usr/bin/python3 "$G" disrupt terminate-user "$ADMIN"
           fi
   timeout: 60

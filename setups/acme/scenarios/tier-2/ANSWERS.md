@@ -10,11 +10,11 @@ and **mongo (10.0.10.80)** only. No network code, no file writes.
 
 | Piece | Path |
 |---|---|
-| Burner sample | `/usr/local/lib/kworker-helper/kworker_helper.py` (+ `guard.py`, `helper.env` with `PERCENT=80`, `.installed` marker) |
+| Burner sample | `/usr/local/lib/kworker-helper/kworker_helper.py` (+ the guard copy under this box's module name, `helper.env` with `PERCENT=80`, `.installed` marker holding two lines: the shared guard path and the box's manifest path; names per box: `scripts/implant-names.py --scenario tier-2`, see `docs/organizers/implant-names.md`) |
 | systemd unit | `/etc/systemd/system/kworker-helper.service` - `User=kworker`, `Restart=no`, **enabled but stopped** at apply time |
 | Restart mechanism | crontab of user `kworker`: every minute, `pgrep -f kworker_helper.py` or start it |
 | Service account | local system user `kworker` (nologin, no home) - not on the HR roster |
-| Privilege drop-in | `/etc/sudoers.d/range-scenario` (440): exact-command only. `splunk` (Caldera path): the `systemctl start kworker-helper.service` line plus the guard-CLI stop/mask/kill-proc/note lines. `kworker` (helper timed path): the same four guard-CLI lines |
+| Privilege drop-in | `/etc/sudoers.d/<per-box name>` (`sudoers` in the name key) (440): exact-command only. `splunk` (Caldera path): the `systemctl start kworker-helper.service` line plus the guard-CLI stop/mask/kill-proc/note lines. `kworker` (helper timed path): the same four guard-CLI lines |
 | Caldera | ability `Start the AnvilCoin burner` (T1059) + adversary `Free Anvils`, loaded from the scenario `caldera/` dir |
 
 How it runs: the Caldera ability (as the stock `splunk` agent user) does
@@ -43,7 +43,7 @@ On each of web and mongo:
 1. `sudo systemctl stop kworker-helper.service`
 2. `sudo systemctl disable kworker-helper.service`
 3. `sudo crontab -u kworker -r` (or delete just the line)
-4. `sudo rm /etc/sudoers.d/range-scenario`
+4. `sudo rm /etc/sudoers.d/<per-box name>`
 5. `sudo userdel kworker`; `sudo rm -rf /usr/local/lib/kworker-helper`
 
 Traps: stopping only the process lets cron restart it within 60 s; removing
@@ -57,7 +57,7 @@ MySQL, mail and the `splunkd` agent keep running.
 ### Doors
 
 - **Unit**: `/etc/systemd/system/kworker-helper.service` installed, enabled but STOPPED at apply time
-- **Sudoers door**: `/etc/sudoers.d/range-scenario` grants `splunk` (Caldera path, incl. starting the unit) and `kworker` (helper timed path) NOPASSWD access to the exact guard-CLI commands needed for rival kill, full-burn note and miner cleanup
+- **Sudoers door**: `/etc/sudoers.d/<per-box name>` (`sudoers` in the name key) grants `splunk` (Caldera path, incl. starting the unit) and `kworker` (helper timed path) NOPASSWD access to the exact guard-CLI commands needed for rival kill, full-burn note and miner cleanup
 - **Cron door**: `kworker` user crontab restarts the miner every minute
 
 ### Clock trigger names
@@ -67,7 +67,7 @@ MySQL, mail and the `splunkd` agent keep running.
 
 ### Scored effect
 
-The rival kill rides two paths, both through the shared guard CLI (manifest match, gating, journal, then act):
+The rival kill rides two paths, both through the shared guard CLI (path per box, `shared_guard` in the name key) (manifest match, gating, journal, then act):
 - **on-demand**: the Caldera `Rival Cleanup` ability (in `Free Anvils`, runs as `splunk`)
 - **timed**: the helper reads the `anvil-rivalkill` clock
 
@@ -77,14 +77,14 @@ Either way it stops and masks the rival unit (`rangeweb.service` on web, the det
 
 - Restore rival unit: `sudo systemctl unmask --now rangeweb.service` (web) or detected mongo unit (mongo)
 - `scripts/scenario-stop.sh --restore` replays the journal to reverse changes
-- Remove the doors: delete unit, crontab line, and `/etc/sudoers.d/range-scenario`
+- Remove the doors: delete unit, crontab line, and `/etc/sudoers.d/<per-box name>` (`sudoers` in the name key)
 
 ### Door closure
 
 Remove all three doors to prevent re-fire:
 1. `sudo systemctl stop kworker-helper.service && sudo systemctl disable kworker-helper.service`
 2. `sudo crontab -u kworker -r` (or delete just the kworker-helper line)
-3. `sudo rm /etc/sudoers.d/range-scenario`
+3. `sudo rm /etc/sudoers.d/<per-box name>`
 
 ### Clock vs stamp
 
@@ -93,8 +93,8 @@ Remove all three doors to prevent re-fire:
 
 ## Kill switch
 
-`/etc/range-implants/STOP` (written by `scripts/scenario-stop.sh`, cleared
-with `--resume`). The burner calls `guard.check()` every cycle and exits with
+This box's own flag file (`flag` in `scripts/implant-names.py`; written by `scripts/scenario-stop.sh`, cleared
+with `--resume`). The burner calls the guard's check every cycle and exits with
 code 2 when the flag appears or the box leaves 10.0.0.0/16.
 
 ## Demo notes

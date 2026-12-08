@@ -190,3 +190,9 @@ Abilities reference samples by their on-box path; they never carry payloads.
 Every ability command must be a no-op on boxes where the sample is not
 installed (`test -f <marker> && ...`), so a profile that runs across the
 whole agent group never errors on the wrong box.
+
+## Deployed copies (Linux)
+
+The paths above (`/etc/range-implants/...`, `guard.py`, `guard.env`) are the names in this readable source and in the tests. On a box the guard
+and its files get per-box names from `sim/implant_names.py`, and `scripts/stage-implant.py` strips docstrings, comments and giveaway strings from
+the deployed copies; see docs/organizers/implant-names.md. The Windows guard and scenario scripts are staged the same way (`stage-implant.py guard-ps1` / `ps`).

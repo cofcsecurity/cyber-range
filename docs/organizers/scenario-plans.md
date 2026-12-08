@@ -290,7 +290,7 @@ Caldera drives it** (see "Caldera wiring" for the shared mechanism).
 - [x] **Stop flag + `scripts/scenario-stop.sh`**. Writes the flag on every box
   over the bastion and pauses the Caldera timer; samples poll it every few
   seconds and exit. `--resume` clears it. One flag per box:
-  `/etc/range-implants/STOP` (Linux), `C:\ProgramData\range-implants\STOP`
+  the per-box stop flag (Linux; names in docs/organizers/implant-names.md), `C:\ProgramData\range-implants\STOP`
   (Windows); Windows has no SSH channel, so the script pauses the timer and
   prints the RDP instructions.
 

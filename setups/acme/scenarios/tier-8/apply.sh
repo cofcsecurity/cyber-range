@@ -44,7 +44,7 @@ done
 
 # ------------------------------------------------- mail: guard + Phish Fry flood door
 # The Phish Fry relay-flood ability runs on the mail agent (splunk, group prod).
-# It needs the shared guard (guard.py), its gates (guard.env), the mail manifest
+# It needs the shared guard, its gates (the settings file), the mail manifest
 # entry and a splunk sudoers door for the guard's non-root re-exec and the
 # sendmail flood. Same pattern as tier-6's infra() + lockout_door(); the
 # sudoers file gets its own name so stacking with tier-6/9 cannot clobber it.
@@ -53,30 +53,28 @@ DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}"
 LOCKOUT="${ENABLE_LOCKOUT:-0}"
 REHITS="${ENABLE_REHITS:-0}"
 REHIT_MIN="${REHIT_MIN:-30}"
-cp sim/guard.py "$STAGE/"
-printf '# tier-8 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\n' \
-    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" > "$STAGE/guard.env"
-cp setups/acme/scenarios/tier-8/disrupt/mail.conf "$STAGE/mail.conf"
+# per-box names for the guard and its files (scripts/implant-lib.sh, docs/organizers/implant-names.md)
+. scripts/implant-lib.sh
+impl_load mail tier-8; rm -rf "${STAGE:?}"/*
+impl_stage_guard "$STAGE"
+printf 'DESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\n' \
+    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" > "$STAGE/g.env"
+cp setups/acme/scenarios/tier-8/disrupt/mail.conf "$STAGE/m.conf"
 {
-  echo '# tier-8 Phish Fry: the mail agent flood door (exact-command only)'
-  echo 'splunk ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt relay-flood'
+  echo '# exact commands only'
+  echo "splunk ALL=(root) NOPASSWD: /usr/bin/python3 $IMPL_SHARED_GUARD disrupt relay-flood"
   echo 'splunk ALL=(root) NOPASSWD: /usr/sbin/sendmail -t'
-} > "$STAGE/sudoers-range-scenario-tier8"
-COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - guard.py guard.env mail.conf sudoers-range-scenario-tier8 | \
+} > "$STAGE/sudoers-drop"
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - g.shared g.env m.conf sudoers-drop | \
   bxin 10.0.10.40 ubuntu 'umask 022; rm -rf /tmp/tier8-infra && mkdir -p /tmp/tier8-infra && tar -xf - -C /tmp/tier8-infra'
-bx 10.0.10.40 ubuntu 'sudo install -d -m 755 /usr/local/lib/range-implants /etc/range-implants /var/lib/range-implants
-            sudo install -m 644 /tmp/tier8-infra/guard.py /usr/local/lib/range-implants/guard.py
-            sudo install -m 644 /tmp/tier8-infra/guard.env /etc/range-implants/guard.env
-            sudo chown root:root /etc/range-implants/guard.env
-            sudo install -D -m 644 /tmp/tier8-infra/mail.conf /etc/range-implants/manifest.d/tier-8.conf
-            sudo install -m 440 /tmp/tier8-infra/sudoers-range-scenario-tier8 /etc/sudoers.d/range-scenario-tier8
-            sudo visudo -cf /etc/sudoers.d/range-scenario-tier8
-            id -u range-implants >/dev/null 2>&1 || sudo groupadd -r range-implants
-            id -u splunk >/dev/null 2>&1 && sudo usermod -aG range-implants splunk || true
-            sudo touch /var/lib/range-implants/journal
-            sudo chown root:range-implants /var/lib/range-implants/journal
-            sudo rm -rf /tmp/tier8-infra
-            ls -l /usr/local/lib/range-implants/guard.py /etc/sudoers.d/range-scenario-tier8'
+bx 10.0.10.40 ubuntu "$(STAGE_DIR=/tmp/tier8-infra impl_infra_script splunk)
+sudo install -D -m 644 /tmp/tier8-infra/m.conf $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE
+sudo install -m 440 /tmp/tier8-infra/sudoers-drop /etc/sudoers.d/$IMPL_SUDOERS
+sudo visudo -cf /etc/sudoers.d/$IMPL_SUDOERS
+sudo install -d -m 755 /var/lib/mailq-stats
+printf '%s\\n%s\\n' $IMPL_SHARED_GUARD $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE | sudo tee /var/lib/mailq-stats/.installed >/dev/null
+sudo rm -rf /tmp/tier8-infra
+ls -l $IMPL_SHARED_GUARD /etc/sudoers.d/$IMPL_SUDOERS"
 
 # ---------------------------------------------------------------- web (10.0.10.10)
 echo "[tier-8] web: the attachment as a brochure"

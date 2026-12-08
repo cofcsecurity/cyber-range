@@ -3,6 +3,7 @@
 # nothing scored broke. Organizer runs against a live range; reads only.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"; cd "$REPO"
+. scripts/implant-lib.sh
 # the mysql grant check authenticates as root with the same password
 # provisioning set (provision/range.env is organizer-local, untracked)
 [ -f provision/range.env ] && . provision/range.env
@@ -21,33 +22,36 @@ chkre() { local label=$1 ip=$2 u=$3 cmd=$4 re=$5 out; out="$(bx "$ip" "$u" "$cmd
           if printf '%s' "$out" | grep -qE "$re"; then echo "  ok   $label"; else echo "  FAIL $label"; FAIL=1; fi; }
 
 echo "--- web ---"
+impl_load web tier-6
 chk   "svc-backup in sudo"        10.0.10.10 ubuntu 'id -nG svc-backup 2>/dev/null | grep -qw sudo && echo YES || echo NO'
 chkre "gearhart key in webdev"    10.0.10.10 ubuntu 'sudo grep -c "gearhart@laptop-2026" ~webdev/.ssh/authorized_keys 2>/dev/null' '^[1-9]'
 chkre "root cron line"            10.0.10.10 ubuntu 'sudo crontab -l 2>/dev/null | grep -c "apt-refresh/refresh"' '^[1-9]'
 chk   "bomb timer enabled+active" 10.0.10.10 ubuntu 'systemctl is-enabled apt-cache-refresh.timer >/dev/null 2>&1 && systemctl is-active apt-cache-refresh.timer >/dev/null 2>&1 && echo YES || echo NO'
 chk   "bomb files+data"           10.0.10.10 ubuntu 'test -x /usr/local/lib/apt-refresh/refresh -a -f /usr/local/lib/apt-refresh/helper.env -a "$(ls /usr/local/lib/apt-refresh/data | wc -l)" -gt 0 && echo YES || echo NO'
-chk   "shared guard"              10.0.10.10 ubuntu 'test -f /usr/local/lib/range-implants/guard.py && echo YES || echo NO'
-chk   "guard.env"                 10.0.10.10 ubuntu 'test -f /etc/range-implants/guard.env && echo YES || echo NO'
-chk   "manifest"                  10.0.10.10 ubuntu 'test -f /etc/range-implants/manifest.d/tier-6.conf && echo YES || echo NO'
-chk   "journal"                   10.0.10.10 ubuntu 'test -f /var/lib/range-implants/journal && echo YES || echo NO'
-chkre "svc-backup sudoers door"   10.0.10.10 ubuntu 'sudo grep -c "^svc-backup " /etc/sudoers.d/range-scenario' '^[1-9]'
+chk   "shared guard"              10.0.10.10 ubuntu "test -f $IMPL_SHARED_GUARD && echo YES || echo NO"
+chk   "guard.env"                 10.0.10.10 ubuntu "test -f $IMPL_ENV && echo YES || echo NO"
+chk   "manifest"                  10.0.10.10 ubuntu "test -f $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE && echo YES || echo NO"
+chk   "journal"                   10.0.10.10 ubuntu "test -f $IMPL_JOURNAL && echo YES || echo NO"
+chkre "svc-backup sudoers door"   10.0.10.10 ubuntu "sudo grep -c \"^svc-backup \" /etc/sudoers.d/$IMPL_SUDOERS" '^[1-9]'
 echo "--- mail ---"
+impl_load mail tier-6
 chk   "svc-backup in sudo"        10.0.10.40 ubuntu 'id -nG svc-backup 2>/dev/null | grep -qw sudo && echo YES || echo NO'
 chkre "gearhart key in mailadmin" 10.0.10.40 ubuntu 'sudo grep -c "gearhart@laptop-2026" ~mailadmin/.ssh/authorized_keys 2>/dev/null' '^[1-9]'
 chk   "archive mailbox exists"    10.0.10.40 ubuntu 'sudo test -d /home/archive/Maildir/new && echo YES || echo NO'
 chkre "cron copy rule"            10.0.10.40 ubuntu 'grep -c "tier6-archive/copy.py" /etc/cron.d/tier6-archive-copy 2>/dev/null' '^[1-9]'
 chkre "seeded legal hint mail"    10.0.10.40 ubuntu 'sudo grep -rl "tier6-legal-hint" /home/range/Maildir /home/archive/Maildir 2>/dev/null | head -1' '.'
-chk   "shared guard"              10.0.10.40 ubuntu 'test -f /usr/local/lib/range-implants/guard.py && echo YES || echo NO'
-chk   "guard.env"                 10.0.10.40 ubuntu 'test -f /etc/range-implants/guard.env && echo YES || echo NO'
-chk   "manifest"                  10.0.10.40 ubuntu 'test -f /etc/range-implants/manifest.d/tier-6.conf && echo YES || echo NO'
-chk   "journal"                   10.0.10.40 ubuntu 'test -f /var/lib/range-implants/journal && echo YES || echo NO'
-chkre "svc-backup sudoers door"   10.0.10.40 ubuntu 'sudo grep -c "^svc-backup " /etc/sudoers.d/range-scenario' '^[1-9]'
+chk   "shared guard"              10.0.10.40 ubuntu "test -f $IMPL_SHARED_GUARD && echo YES || echo NO"
+chk   "guard.env"                 10.0.10.40 ubuntu "test -f $IMPL_ENV && echo YES || echo NO"
+chk   "manifest"                  10.0.10.40 ubuntu "test -f $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE && echo YES || echo NO"
+chk   "journal"                   10.0.10.40 ubuntu "test -f $IMPL_JOURNAL && echo YES || echo NO"
+chkre "svc-backup sudoers door"   10.0.10.40 ubuntu "sudo grep -c \"^svc-backup \" /etc/sudoers.d/$IMPL_SUDOERS" '^[1-9]'
 echo "--- mysql ---"
+impl_load mysql tier-6
 chkre "gearhart grant is UPDATE-only" 10.0.10.20 ec2-user "sudo mysql -uroot -p'${RANGE_MYSQL_ROOT_PASSWORD:-}' -N -e \"SHOW GRANTS FOR 'gearhart'@'%'\" 2>/dev/null" 'GRANT UPDATE ON'
-chk   "shared guard"              10.0.10.20 ec2-user 'test -f /usr/local/lib/range-implants/guard.py && echo YES || echo NO'
-chk   "guard.env"                 10.0.10.20 ec2-user 'test -f /etc/range-implants/guard.env && echo YES || echo NO'
-chk   "manifest"                  10.0.10.20 ec2-user 'test -f /etc/range-implants/manifest.d/tier-6.conf && echo YES || echo NO'
-chk   "journal"                   10.0.10.20 ec2-user 'test -f /var/lib/range-implants/journal && echo YES || echo NO'
+chk   "shared guard"              10.0.10.20 ec2-user "test -f $IMPL_SHARED_GUARD && echo YES || echo NO"
+chk   "guard.env"                 10.0.10.20 ec2-user "test -f $IMPL_ENV && echo YES || echo NO"
+chk   "manifest"                  10.0.10.20 ec2-user "test -f $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE && echo YES || echo NO"
+chk   "journal"                   10.0.10.20 ec2-user "test -f $IMPL_JOURNAL && echo YES || echo NO"
 chk   "grant-abuse implant marker" 10.0.10.20 ec2-user 'test -f /usr/local/lib/tier6-abuse/.installed && echo YES || echo NO'
 echo "--- caldera ---"
 chkre "red packet on caldera box" 10.0.30.20 ubuntu 'sudo test -f /opt/caldera/red-packet/gearhart_id_ed25519 && echo YES || echo NO' 'YES'

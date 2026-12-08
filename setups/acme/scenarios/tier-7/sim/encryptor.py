@@ -27,7 +27,7 @@ import guard
 SHARE = "/srv/samba/shared_folder"
 FOLDER = os.path.join(SHARE, "Finance", "2025")
 FLAG = os.path.join(SHARE, "flag.txt")
-KEY = "/etc/range-implants/rre.key"
+KEY = os.path.join(os.path.dirname(guard.GUARD_ENV_PATH), "rre.key")   # next to the settings file, in this box's own etc dir
 NOTE = os.path.join(FOLDER, "ROADRUNNER-README.txt")
 NOTE_TEXT = """ROADRUNNER EXPRESS
 These finance files are encrypted. To get them back: pay in birdseed.
@@ -71,7 +71,7 @@ def write_state(st):
 
 
 def load_gates():
-    """DESTRUCTIVE/REHITS/REHIT_MIN from /etc/range-implants/guard.env."""
+    """DESTRUCTIVE/REHITS/REHIT_MIN from the guard's settings file."""
     g = {"DESTRUCTIVE": "0", "REHITS": "0", "REHIT_MIN": "30"}
     try:
         with open(guard.GUARD_ENV_PATH) as fh:

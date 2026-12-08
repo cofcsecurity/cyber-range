@@ -58,7 +58,7 @@ until phase-8 role groups split the roles (spec §3.5/§4).
   `C:\ProgramData\acmee\phish-run.ps1`, `.phish-fired`, `.phish-fireat`,
   `C:\Users\Public\settlement.ps1`; kill `updater.exe` and delete it; the
   agent dies with it. Kill switch on ws1: write
-  `C:\ProgramData\range-implants\STOP` over RDP (no SSH channel) or delete
+  the stop-flag file `scripts/scenario-stop.sh` prints for ws1 over RDP (no SSH channel) or delete
   the task.
 - Scored impact: none while planted or neutralized, provided postfix/dovecot
   and the web site stay up.
