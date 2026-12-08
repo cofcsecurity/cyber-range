@@ -19,7 +19,7 @@ range (`10.0.0.0/16`) from their own laptop, as if they sat on the company LAN.
 1. Build with the VPN on (`VPN (WireGuard)` in the menu, or `scripts/range-up.sh --vpn`).
    The build fetches the configs into `vpn-configs/blue1.conf` …. To fetch them again: `scripts/vpn-configs.sh`.
 2. Give **one file to each person**, from the right role: `blueN.conf` for Blue, `redN.conf` for
-   Red, `goldN.conf` for Gold. Two people on the same file knock each other off: the server only
+   Red, `goldN.conf` for Gold, `coachN.conf` for coaches (with the coach view on: one per team by default, `VPN_COACH_CLIENTS` to change it; the role reaches ssh on the scoring box and nothing else, for the `coach-tunnel` login in [coach-view.md](coach-view.md)). Two people on the same file knock each other off: the server only
    knows one address per key. `VPN_RED_CLIENTS` (default 3) and `VPN_GOLD_CLIENTS` (default 1)
    set the split of `NUM_CLIENTS`; the rest are Blue.
 3. Send them privately (a direct message, a USB stick). The file holds a
