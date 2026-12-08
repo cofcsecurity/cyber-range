@@ -70,12 +70,15 @@ BLUE_TEAM_COUNT="$(team_count)"
 python3 scoring/render-competition.py scoring/competition.yaml.tmpl "${RENDER_ARGS[@]}" | box 'cat > /opt/scoring/competition.yaml.tmpl'
 # the spectator overview's box list belongs to the setup (docs/spectator.md)
 OV_BOXES="$REPO_DIR/setups/${RANGE_SETUP:-acme}/overview-boxes.tsv"
+# Kali boxes (KALI_COUNT, docs/red-kali.md): the setup's one kali row becomes one row per box, kali, kali2 ... at 10.0.30.10 and up; 0 drops it
+KALI_N="${KALI_COUNT:-1}"
+expand_kali() { awk -F'|' -v n="$KALI_N" 'BEGIN{OFS="|"} $1=="kali"{ for (i = 1; i <= n; i++) { $1 = (i > 1 ? "kali" i : "kali"); $2 = (i > 1 ? "Kali " i : "Kali (red toolkit)"); $3 = "10.0.30." (9 + i); print } next } {print}'; }
 if [ -f "$OV_BOXES" ]; then
   if [ "$(team_count)" -gt 1 ]; then
     # several Blue teams: the non-Blue boxes once, then each team's own Blue boxes (ids <box>-t<k> after team 1, its prefix,
     # only the boxes its network has) with the team in a 9th field, and /etc/overview/teams.json for the map and the score line
     OVT="$(mktemp -d)"
-    { grep -Ev '^[[:space:]]*[a-z0-9_-]+\|[^|]*\|[^|]*\|blue\|' "$OV_BOXES"
+    { grep -Ev '^[[:space:]]*[a-z0-9_-]+\|[^|]*\|[^|]*\|blue\|' "$OV_BOXES" | expand_kali
       for k in $(team_ids); do
         s=""; [ "$k" != 1 ] && s="-t$k"
         while IFS='|' read -r id label ip zone osn kind ports snap rest; do
@@ -90,7 +93,7 @@ if [ -f "$OV_BOXES" ]; then
     done | python3 -c 'import sys, json; print(json.dumps([json.loads(l) for l in sys.stdin]))' > "$OVT/teams.json"
     box 'sudo tee /etc/overview/teams.json >/dev/null' < "$OVT/teams.json"
   else
-    box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null' < "$OV_BOXES"
+    expand_kali < "$OV_BOXES" | box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null'
     box 'sudo rm -f /etc/overview/teams.json'
   fi
 else
