@@ -123,8 +123,8 @@ sudo systemctl stop kworker-helper.service >/dev/null 2>&1 || true'
   if off anvil-sudoers; then
     echo "  skipping anvil-sudoers (PLANTS_OFF)"
   else
-    bx "$ip" 'sudo install -m 440 /tmp/tier2-stage/sudoers-drop /etc/sudoers.d/$IMPL_SUDOERS
-sudo visudo -cf /etc/sudoers.d/$IMPL_SUDOERS'
+    bx "$ip" "sudo install -m 440 /tmp/tier2-stage/sudoers-drop /etc/sudoers.d/$IMPL_SUDOERS
+sudo visudo -cf /etc/sudoers.d/$IMPL_SUDOERS"
   fi
 
   # --- anvil-rivalkill: this box's manifest (the helper's source of truth) ---
