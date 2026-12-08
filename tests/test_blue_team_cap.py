@@ -18,7 +18,7 @@ def tree(tmp_path):
     """A scratch copy of the Terraform tree, so a test can change the cap file."""
     d = tmp_path / "tf"; d.mkdir()
     for f in ROOT.glob("*.tf"): shutil.copy(f, d)
-    for n in ("modules", "scoring", "provision", "presets", "setups", "scripts", "handout", ".terraform", ".terraform.lock.hcl", "blue-teams-max.env"):
+    for n in ("modules", "scoring", "provision", "presets", "setups", "scripts", "handout", ".terraform", ".terraform.lock.hcl", "blue-teams-max.env", "kali-max.env"):
         s = ROOT / n
         if s.is_dir(): os.symlink(s, d / n)
         elif s.exists(): shutil.copy(s, d / n)
