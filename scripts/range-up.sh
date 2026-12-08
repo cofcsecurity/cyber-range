@@ -47,6 +47,10 @@ SPECTATOR_DELAY_SEC="${SPECTATOR_DELAY_SEC:-300}"; COACH_DELAY_SEC="$SPECTATOR_D
 export SPECTATOR_DELAY_SEC COACH_DELAY_SEC
 export ENABLE_KALI="${ENABLE_KALI:-1}" ENABLE_SCORING="${ENABLE_SCORING:-1}" ENABLE_WINDOWS="${ENABLE_WINDOWS:-1}"
 export TF_VAR_enable_kali="$([ "$ENABLE_KALI" = 0 ] && echo false || echo true)"
+# several Kali boxes for Red (docs/red-kali.md): KALI_COUNT (default 1, the single box; 0 = none), each of KALI_TYPE; the cap is kali-max.env (Terraform refuses more)
+export KALI_COUNT="${KALI_COUNT:-1}" KALI_TYPE="${KALI_TYPE:-t2.micro}"
+[ "$ENABLE_KALI" = 0 ] && KALI_COUNT=0
+export TF_VAR_kali_count="$KALI_COUNT" TF_VAR_kali_instance_type="$KALI_TYPE"
 export TF_VAR_enable_scoring="$([ "$ENABLE_SCORING" = 0 ] && echo false || echo true)"
 # who may open the spectator overview (port 8090): space-separated CIDRs, default anyone outside the range
 [ -n "${SPECTATOR_CIDRS:-}" ] && export TF_VAR_spectator_cidrs="[\"$(echo "$SPECTATOR_CIDRS" | sed 's/  */","/g')\"]"

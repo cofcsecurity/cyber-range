@@ -5,6 +5,11 @@ moved {
 }
 
 moved {
+  from = aws_network_interface.kalione_nic
+  to   = aws_network_interface.kalione_nic[0]
+}
+
+moved {
   from = aws_instance.scoring
   to   = aws_instance.scoring[0]
 }

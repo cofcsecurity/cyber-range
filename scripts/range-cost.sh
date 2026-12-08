@@ -18,7 +18,7 @@ import os, sys
 brief, hours_arg = sys.argv[1] == "1", sys.argv[2]
 e = lambda k, d="1": os.environ.get(k, d) not in ("0", "")
 # name: (instance, $/h instance, GB root volume, group)
-P = {"t3.micro": .0104, "t3.small": .0208, "t3.medium": .0416, "t2.micro": .0116, "t2.medium": .0464,
+P = {"t3.micro": .0104, "t3.small": .0208, "t3.medium": .0416, "t2.micro": .0116, "t2.medium": .0464, "t3.large": .0832,
      "w.t3.small": .0392, "w.t3.medium": .0784}
 BOXES = [  # name, type, GB, group (None = always built)
     ("bastion", "t2.medium", 20, None), ("dns", "t3.micro", 8, None), ("web", "t3.micro", 8, None),
@@ -45,9 +45,23 @@ try:
 except (OSError, AttributeError, ValueError): pass
 def has(net, box): return box not in MISSING.get(net, set()) and (box not in ("dc", "fs", "ws1", "ws2") or e("ENABLE_WINDOWS"))
 rows, tot, team_h = [], 0.0, {}
+try: kali_n = max(0, int(os.environ.get("KALI_COUNT", "1") or 1))   # docs/red-kali.md: N Kali boxes of KALI_TYPE (default t2.micro, 1 box)
+except ValueError: kali_n = 1
+kali_typ = os.environ.get("KALI_TYPE", "t2.micro") or "t2.micro"
+if kali_typ not in P: kali_typ = "t2.micro"
+try:
+    import re as _re2
+    _kc = int(_re2.search(r"^MAX_KALI=(\d+)", open(os.path.join(os.environ.get("REPO_DIR", "."), "kali-max.env")).read(), _re2.M).group(1))
+    if kali_n > _kc: print("NOTE: %d Kali boxes is over the cap of %d in kali-max.env; Terraform will refuse this range (docs/red-kali.md, Raising the Kali cap)." % (kali_n, _kc), file=sys.stderr)
+except (OSError, AttributeError, ValueError): pass
 for name, typ, gb, grp in BOXES:
     on = True if grp is None else (caldera_box if grp == "CALDERA_BOX" else e(grp))
     if not on: continue
+    if name == "kali":
+        for n in range(1, kali_n + 1):
+            h = P[kali_typ] + gb * 0.08 / 730
+            rows.append(("kali" + (" %d" % n if n > 1 else ""), kali_typ, h)); tot += h
+        continue
     for k, (ppl, net) in enumerate(teams, 1):
         if name in BLUE:
             if not has(net, name): continue
