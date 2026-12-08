@@ -13,7 +13,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 [ -z "${RANGE_COST_ENV:-}" ] && [ -f "$REPO/.range-selection.env" ] && { set -a; . "$REPO/.range-selection.env"; set +a; }
 BRIEF=0; HOURS=""
 while [ $# -gt 0 ]; do case "$1" in --brief) BRIEF=1;; --hours) HOURS="$2"; shift;; -h|--help) sed -n 2,10p "$0"; exit 0;; *) echo "unknown option: $1" >&2; exit 2;; esac; shift; done
-python3 - "$BRIEF" "$HOURS" <<'PY'
+REPO_DIR="$REPO" python3 - "$BRIEF" "$HOURS" <<'PY'
 import os, sys
 brief, hours_arg = sys.argv[1] == "1", sys.argv[2]
 e = lambda k, d="1": os.environ.get(k, d) not in ("0", "")
@@ -37,6 +37,12 @@ MISSING = {"full": set(), "standard": {"fs", "ws2"}, "mini": {"samba", "dc", "fs
 teams = []
 for part in [s.strip() for s in os.environ.get("BLUE_TEAMS", "").split(",") if s.strip()] or ["8:full"]:
     ppl, _, net = part.partition(":"); teams.append((int(ppl or 8), net or "full"))
+# the cap lives in blue-teams-max.env (an intentional safety net): say so here rather than quoting a number of our own
+try:
+    import re as _re
+    _cap = int(_re.search(r"^MAX_BLUE_TEAMS=(\d+)", open(os.path.join(os.environ.get("REPO_DIR", "."), "blue-teams-max.env")).read(), _re.M).group(1))
+    if len(teams) > _cap: print("NOTE: %d Blue teams is over the cap of %d in blue-teams-max.env; Terraform will refuse this range (docs/multi-team.md, Raising the cap)." % (len(teams), _cap), file=sys.stderr)
+except (OSError, AttributeError, ValueError): pass
 def has(net, box): return box not in MISSING.get(net, set()) and (box not in ("dc", "fs", "ws1", "ws2") or e("ENABLE_WINDOWS"))
 rows, tot, team_h = [], 0.0, {}
 for name, typ, gb, grp in BOXES:

@@ -15,7 +15,7 @@ case "$1" in
   genkey|genpsk) head -c 32 /dev/urandom | base64;;
   pubkey) base64 < /dev/stdin | head -c 44; echo;;
   show) exit 0;;
-  set) exit "${WG_SET_FAIL:-0}";;
+  set) n=$(grep -c "^set" "$WG_LOG"); [ -n "${WG_FAIL_ON:-}" ] && [ "$n" -ge "$WG_FAIL_ON" ] && exit 1; exit "${WG_SET_FAIL:-0}";;
 esac
 """
 
@@ -147,3 +147,23 @@ def test_qr_decodes_with_vision(tmp_path):
     (tmp_path / "q.png").write_bytes(qrmini.png(qrmini.make(cfg)))
     out = subprocess.run([str(exe), str(tmp_path / "q.png")], capture_output=True, text=True).stdout
     assert out.strip() == cfg.strip()
+
+
+def test_team_01_is_team_1(wg):
+    d, env, _ = wg
+    r = add(env, "01", 1)
+    assert r.returncode == 0 and "Address = 10.200.0.3/32" in r.stdout and "t1late1" in r.stdout and "10.200.01" not in r.stdout
+
+
+def test_a_failure_part_way_keeps_the_peers_already_added_and_cleans_the_failed_one(wg):
+    d, env, _ = wg
+    r = add(env, 2, 3, WG_FAIL_ON="2")
+    assert r.returncode == 1 and "peers already added stay" in r.stderr
+    assert r.stdout.count("@@END") == 1 and "t2late1" in r.stdout            # the first is live and is handed back
+    assert (d / "clients" / "t2late1.conf").exists() and not list((d / "clients").glob("t2late2.*"))
+    assert "10.200.2.3" not in (d / "wg0.conf").read_text()
+
+
+def test_laptop_script_saves_partial_results_and_normalises_the_team():
+    s = (ROOT / "scripts" / "range-vpn-add.sh").read_text()
+    assert "10#$TEAM" in s and "PARTIAL" in s and "grep -q '^@@END'" in s

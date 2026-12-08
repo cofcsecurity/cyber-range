@@ -96,3 +96,14 @@ def test_coach_vpn_role_reaches_only_ssh_on_the_scoring_box():
 
 def test_coach_tunnel_refuses_unix_socket_forwarding():
     assert "AllowStreamLocalForwarding no" in read("scoring/deploy.sh")
+
+
+def test_cost_script_reads_the_cap_file_and_selector_bounds_match_the_vpn():
+    import subprocess, os
+    r = subprocess.run(["bash", str(ROOT / "scripts/range-cost.sh")], capture_output=True, text=True,
+                       env={**os.environ, "BLUE_TEAMS": ",".join(["4:mini"] * 7), "RANGE_COST_ENV": "1"})
+    assert "over the cap of 6" in r.stdout + r.stderr
+    # players per team: 1 to 60, the most a team's VPN pool holds (provision/vpn.sh)
+    sel = read("scripts/range-select.sh")
+    assert "([1-9]|[1-5][0-9]|60)" in sel and "[1-9][0-9]*:" not in sel
+    assert "at most 60 configs per team" in read("provision/vpn.sh")
