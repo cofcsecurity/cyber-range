@@ -23,16 +23,19 @@ def fn(src, name):
 
 def test_every_timeline_step_says_why_it_matters():
     st = load("scoring/overview/story.py", "story_present")
-    nodes = [{"id": "web", "label": "Web server", "zone": "blue"}]
+    nodes = [{"id": "web", "label": "Web server", "zone": "blue"}, {"id": "kali", "label": "Kali", "zone": "red"}]
     ev = [{"ts": 1, "act": "red_in", "kind": "red", "box": "web"},
           {"ts": 2, "kind": "down", "box": "web", "svc": "http"}, {"ts": 3, "kind": "up", "box": "web", "svc": "http"},
           {"ts": 4, "kind": "down", "box": "web"}, {"ts": 5, "kind": "up", "box": "web"},
           {"ts": 6, "kind": "left", "role": "red", "box": "web"},
           {"ts": 7, "act": "paused", "kind": "info", "text": "The organizers paused the event"},
-          {"ts": 8, "act": "resumed", "kind": "info", "text": "The organizers started the event again"}]
+          {"ts": 8, "act": "resumed", "kind": "info", "text": "The organizers started the event again"},
+          # steps on a box that is not Blue's are explained too: they do not touch Blue's points
+          {"ts": 9, "kind": "down", "box": "kali", "svc": "ssh"}, {"ts": 10, "kind": "up", "box": "kali", "svc": "ssh"},
+          {"ts": 11, "kind": "down", "box": "kali"}, {"ts": 12, "kind": "up", "box": "kali"}]
     t = st.timeline(ev, st.names(nodes))
-    assert len(t) == 8 and all(x["why"] for x in t)
-    assert len({x["why"] for x in t}) == 8                       # each kind of step has its own sentence
+    assert len(t) == 12 and all(x["why"] for x in t)
+    assert len({x["why"] for x in t}) == 10                      # each kind of step has its own sentence (the not-Blue ones share two)
     assert set(st.WHY.values()) == {x["why"] for x in t}
 
 
