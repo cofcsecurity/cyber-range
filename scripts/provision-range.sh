@@ -82,7 +82,7 @@ for k in $(team_ids); do
 done
 # Kali boxes for Red (docs/red-kali.md): kali, kali2 ... at 10.0.30.10 and up, ssh as kali with the range key (no SSM agent by design)
 KALI_N="${KALI_COUNT:-1}"; [ "${ENABLE_KALI:-1}" = 0 ] && KALI_N=0
-for n in $(seq 1 "$KALI_N"); do PLAN+=("kali$([ "$n" -gt 1 ] && echo "$n") 10.0.30.$((9 + n)) kali"); done
+for n in $(awk -v n="$KALI_N" 'BEGIN{for(i=1;i<=n;i++)print i}'); do PLAN+=("kali$([ "$n" -gt 1 ] && echo "$n") 10.0.30.$((9 + n)) kali"); done
 PLAN+=("caldera 10.0.30.20 ubuntu")   # red-team automation server (Docker build: several minutes)
 for k in $(team_ids); do
   p="$(team_prefix "$k")"; s=""; [ "$k" != 1 ] && s=".t$k"
@@ -186,7 +186,7 @@ prov_row() {
   if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=$RED_VPN" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "VPN_SPARES=${VPN_SPARES:-0}" "VPN_COACH_CLIENTS=$([ "${ENABLE_COACH:-0}" = 1 ] && echo "${VPN_COACH_CLIENTS:-$(team_ids | wc -l | tr -d " ")}" || echo 0)" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
          "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
          "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}" "SO_SYSLOG_PORT=${SO_SYSLOG_PORT:-514}" \
-         "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "BOX_BROKENNESS=${BOX_BROKENNESS:-off}" "BREAK_BOX=$BREAK_BOX" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
+         "KALI_COUNT=${KALI_N:-1}" "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "BOX_BROKENNESS=${BOX_BROKENNESS:-off}" "BREAK_BOX=$BREAK_BOX" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
          "VPN_TEAM_SIZES=$(for k in $(team_ids); do team_people "$k"; done | tr '\n' ' ')" \
          "TEAM_PRESSURES=$(for k in $(team_ids); do echo "$k:$(team_pressure "$k")"; done | tr '\n' ' ')"
        cat "provision/$script.sh"; } | boxin "$ip" "$user" "$(remote_bash)" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi
@@ -290,7 +290,7 @@ for stage in 1 2 3 4 5 6; do run_stage "$stage"; done
 # one list). Built from every Kali box of this build that has a saved password, so a partial re-run still writes the whole list.
 if [ "${KALI_N:-0}" -gt 0 ] && [ -z "${*:-}" ] || [[ " ${*:-} " == *" kali "* ]]; then
   mkdir -p handout; chmod 700 handout
-  for n in $(seq 1 "${KALI_N:-0}"); do f=".range-kali/kali$([ "$n" -gt 1 ] && echo "$n").pw"; [ -s "$f" ] && echo "red$n $(cat "$f")"; done | sort -R > handout/red-credentials.txt
+  for n in $(awk -v n="${KALI_N:-0}" 'BEGIN{for(i=1;i<=n;i++)print i}'); do f=".range-kali/kali$([ "$n" -gt 1 ] && echo "$n").pw"; [ -s "$f" ] && echo "red$n $(cat "$f")"; done | sort -R > handout/red-credentials.txt
   chmod 600 handout/red-credentials.txt
 fi
 # scenario hooks: plant every selected scenario's weaknesses, in order
