@@ -192,7 +192,7 @@ body{font:10.5pt/1.42 %(body)s;color:var(--ink);margin:0}
 h1,h2,h3,h4{font-family:%(heading)s;color:var(--ink);margin:0}
 h2{font-size:19pt;margin:0 0 .6em;padding-bottom:.2em;border-bottom:3pt solid var(--accent);break-after:avoid}
 h2 .n{color:var(--accent)}h3{font-size:12.5pt;margin:1.25em 0 .4em;color:var(--accent);break-after:avoid}h4{font-size:10.5pt;margin:.9em 0 .2em;break-after:avoid}
-section{break-before:page}section.flow{break-before:auto}
+section{break-before:page}section.flow{break-before:auto;margin-top:1.4em}table,pre,.note,.example,dl>div{break-inside:avoid}dt{break-after:avoid}
 p{margin:.45em 0}ul,ol{margin:.35em 0 .5em;padding-left:1.4em}li{margin:.22em 0}
 a{color:var(--accent);text-decoration:none}b{font-weight:bold}
 .cover{break-before:auto;text-align:center;padding-top:1.3in;min-height:7.4in;position:relative}
@@ -280,7 +280,7 @@ def build():
 <li><b>When something happens.</b> Contain it, restore service, and write it up for the incident report (section 3.4).</li>
 <li><b>Debrief.</b> After the event ends, the White Team reviews what happened with every team. Notes kept during the event are what make it useful.</li></ol>""" + "</section>")
     # 2 rules ----------------------------------------------------------------------------------------------------------
-    sec.append("""<section id=s2><h2><span class=n>2</span>&nbsp;&nbsp;Competition Rules</h2>
+    sec.append("""<section id=s2 class=flow><h2><span class=n>2</span>&nbsp;&nbsp;Competition Rules</h2>
 <p>The range tests a team's ability to secure and administer a networked business while keeping its services running. Your team takes over a set of
 identically configured systems and must keep the public services up, find and fix vulnerabilities and misconfigurations, and control and prevent unauthorized access.
 These rules apply from the first moment the range is open to you until the debrief.</p>
@@ -384,7 +384,7 @@ Red does not use the scoring engine, the Help Desk, or the jump box against you.
     vpn = ("<p><b>WireGuard.</b> Your own config file comes by direct message. It is yours alone: two people on one file knock each other off. Import it in the WireGuard app (<i>Import tunnel from file</i>), "
            "<i>Activate</i>, and check with <code>ping %s.5</code>. The VPN reaches your team's network, the scoreboard and the Help Desk directly, and nothing of any other team. "
            "A player who joins late asks the White Team for a config of their own.</p>") % PREFIX if VPN else ""
-    sec.append("""<section id=s4><h2><span class=n>4</span>&nbsp;&nbsp;Initial Connection Information</h2>
+    sec.append("""<section id=s4 class=flow><h2><span class=n>4</span>&nbsp;&nbsp;Initial Connection Information</h2>
 <p>%sEvery player on your team uses the jump box, each in their own session, with the team's jump box login below. From there you go on to the first box in the network, <code>%s.5</code>. The other machines are reached from that one.</p>
 <pre>ssh %s@%s
 Password: %s</pre>
@@ -423,7 +423,7 @@ The company brief and the staff roster are attached too. The jump box login is n
         E(SC_PUB), E(SC_PRIV), E(SC_PRIV), E(PLAYER), E(JUMP),
         ("<li>Spectator view: <code>%s</code>, read-only and delayed.</li>" % E(SPECT)) if SPECT else "", E(SC_PRIV)))
     # 6 communication ---------------------------------------------------------------------------------------------------
-    sec.append("""<section id=s6><h2><span class=n>6</span>&nbsp;&nbsp;Communication and Reporting</h2>
+    sec.append("""<section id=s6 class=flow><h2><span class=n>6</span>&nbsp;&nbsp;Communication and Reporting</h2>
 <h3>6.1&nbsp;&nbsp;Who to talk to</h3>
 <table class=wide><thead><tr><th>You need</th><th>Use</th></tr></thead><tbody>
 <tr><td>A scoring password applied</td><td>Help Desk, a scoring credential ticket.</td></tr>
@@ -455,7 +455,7 @@ The company brief and the staff roster are attached too. The jump box login is n
 <li><b>The range itself looks broken</b> (the scoreboard, the Help Desk or the VPN). Tell the White Team in the Discord channel and say what you saw. Do not try to fix it.</li>
 <li><b>You think you broke a rule.</b> Tell the White Team at once, through your Captain, and say what happened.</li></ul></section>""")
     # 7 quick start -----------------------------------------------------------------------------------------------------
-    sec.append("""<section id=s7><h2><span class=n>7</span>&nbsp;&nbsp;Quick Start</h2>
+    sec.append("""<section id=s7 class=flow><h2><span class=n>7</span>&nbsp;&nbsp;Quick Start</h2>
 <p>Before hands on keyboard:</p><ul class=check>
 <li>Connect to the jump box%s and reach <code>%s.5</code>.</li><li>Open the scoreboard and the Help Desk; confirm your team's login works on both.</li>
 <li>Read the company brief and the staff roster, and compare them with the credential list.</li><li>Name your Captain and Co-Captain; tell the White Team.</li>
@@ -486,7 +486,7 @@ The company brief and the staff roster are attached too. The jump box login is n
           ("Help Desk", "The ticket system for talking to the Gold Team about the range itself."), ("Jump box", "The machine you connect through to reach your network."),
           ("Scoring round", "One pass of the scoring engine over every scored service."), ("Scored service", "A service with a check that earns points when it passes."),
           ("White subnet", "The network of the event's own systems, 10.0.20.0/24, which is out of scope for Blue and Red."), ("Incident report", "A write-up of an intrusion, graded per host and time frame.")] + [tuple(x) for x in t["glossary_extra"]]
-    sec.append("<section id=s9><h2><span class=n>9</span>&nbsp;&nbsp;Glossary</h2><dl>%s</dl></section>" % "".join("<dt>%s</dt><dd>%s</dd>" % (E(a), E(b)) for a, b in sorted(gl)))
+    sec.append("<section id=s9 class=flow><h2><span class=n>9</span>&nbsp;&nbsp;Glossary</h2><dl>%s</dl></section>" % "".join("<dt>%s</dt><dd>%s</dd>" % (E(a), E(b)) for a, b in sorted(gl)))
     runhead = "%s | %s" % (t["name"], "%s: Blue Team Packet" % t["event"])
     runfoot = t["footer"] or t["name"]
     return ("<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style><div class=rh data-h=\"%s\"></div><div class=rf data-f=\"%s\"></div>%s" % (
