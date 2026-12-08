@@ -30,7 +30,7 @@ Networks: **full** (dns web mysql samba mail mongo dc fs ws1 ws2, 10 boxes), **s
 - Isolation: network ACL deny rules block team-to-team traffic. Red and the bastion reach every team; white (scoring) too.
 - Its own VPN pool (a /26 of its own: team 1 keeps `10.200.0.x`, team k >= 2 is the (k-2)th /26 of `10.208.0.0/12`, so team 2 is `10.208.0.x` and team 3 `10.208.0.64/26`) and configs. A team's tunnel reaches only its own subnet
   plus the scoreboard.
-- Its own jump box login: `player` (team 1), `player2`, ... limited to that team's subnet.
+- Its own jump box logins, one per player and named like the VPN configs: `blue1` ... (team 1), `t2blue1` ... (team 2), each with its own password, limited to that team's subnet.
 - Its own credentials: every account and service password is generated per team. No login or password works on more
   than one box, and none is shared across teams.
 - Its own score, scoreboard login (`blueuser`, `blueuser2`, ...) and Help Desk login (`blueteam`, `blueteam2`, ...);
@@ -115,7 +115,7 @@ helper (`team_prefix`, `team_boxes`, `team_pressure`, ...).
 ## Jump box limits
 
 The jump box's own subnet may reach every Blue subnet, so the player logins are held to their own part of the range on the jump box itself
-(`provision/player-jail.sh`, per-user OUTPUT rules, re-applied at boot by `range-player-jail.service`). `player` and `player<k>` reach their
+(`provision/player-jail.sh`, per-user OUTPUT rules, re-applied at boot by `range-player-jail.service`). every `blue<i>` and `t<k>blue<i>` login reaches its
 own team's subnet, the scoring box on 80/443/8080 and DNS, nothing else; `redplayer` reaches Red and every Blue subnet. The logins are not in
 `sudo`, their homes are mode 750, and no scanner is installed on the jump box or on any Blue box by us. Checked live: a team 1 login gets a
 refusal for team 2's boxes and the reverse.

@@ -94,16 +94,15 @@ scripts/range-discord.sh
 ```
 
 It prints the announcement (also on your clipboard) and writes
-`acmee-credentials.txt` and `blue-bastion-credentials.txt` (the jump box login). Post the message in Discord and attach four files:
+`acmee-credentials.txt` and `blue-bastion-credentials.txt` (the jump box: one login and password per Blue player). Post the message in Discord and attach the files below; `blue-bastion-credentials.txt` is not one of them: send each player only their own line, by direct message with their VPN config. Attach:
 
 - `acmee-credentials.txt`
-- `blue-bastion-credentials.txt`
 - `docs/acmee-brief.md`
 - `docs/acmee-staff.md`
 
 The message already tells players where the scoreboard, the help desk and the
 spectator view are, and how to install the VPN. If the VPN is on, send each player
-their own file from `vpn-configs/` in a direct message: `blueN.conf` for Blue, `redN.conf`
+their own file from `vpn-configs/` in a direct message (and each Blue player their own line of `blue-bastion-credentials.txt`: `blueN` matches `blueN.conf`): `blueN.conf` for Blue, `redN.conf`
 for Red, `goldN.conf` for Gold. Never give the same file to two people. Player setup for
 every system: [vpn.md](vpn.md).
 

@@ -53,24 +53,26 @@ echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pas
 done
 if [ "${USERS_BOX:-}" = bastion ]; then
   rm -f /etc/ssh/sshd_config.d/10-player.conf
-  # Tunnels (ssh -L) are held to the role's part of the range with PermitOpen, the same split as the
-  # VPN (provision/vpn.sh): `player` is Blue, `redplayer` is Red. The Match blocks must come last in
-  # the main file; an older one is replaced.
-  # TEAM_PREFIX / PLAYER_USER / ALL_BLUE_PREFIXES come from provision-range.sh: team 1 is `player` on 10.0.10, team k is
-  # `player<k>` on its own subnet. One Match block per login, replaced on its own so a later team's run keeps the others.
-  TEAM_PREFIX="${TEAM_PREFIX:-10.0.10}"; PLAYER_USER="${PLAYER_USER:-player}"; ALL_BLUE_PREFIXES="${ALL_BLUE_PREFIXES:-10.0.10}"
+  # Tunnels (ssh -L) are held to the role's part of the range with PermitOpen, the same split as the VPN (provision/vpn.sh):
+  # the Blue logins are one per player, `blue<i>` on team 1 and `t<k>blue<i>` on team k (the VPN config names), and `redplayer` is Red.
+  # TEAM_ID / TEAM_PREFIX / PLAYER_USERS / ALL_BLUE_PREFIXES come from provision-range.sh: team 1 is 10.0.10, team k its own subnet.
+  # Each login has its own Match block, replaced on its own so a later team's run keeps the others. Every player on a team gets the same
+  # PermitOpen (the team's boxes and the help desk), and a login that is not on this team's list is never touched.
+  TEAM_ID="${TEAM_ID:-1}"; TEAM_PREFIX="${TEAM_PREFIX:-10.0.10}"; ALL_BLUE_PREFIXES="${ALL_BLUE_PREFIXES:-10.0.10}"
+  # (with no list passed, every Blue login among this box's rows)
+  [ -n "${PLAYER_USERS:-}" ] || PLAYER_USERS="$(echo "${USERS_B64:-}" | base64 -d 2>/dev/null | awk -F, '$2 ~ /^(t[0-9]+)?blue[0-9]+$/ {printf "%s ", $2}')"
   ips_of() { local out="" p o; for p in "$@"; do for o in 5 10 15 20 25 30 40 50 60 80; do out="$out $p.$o:*"; done; done; echo "${out# }"; }
   BLUE_IPS="$(ips_of "$TEAM_PREFIX")"; ALL_BLUE_IPS="$(ips_of $ALL_BLUE_PREFIXES)"
   drop_match() { sed -i "/^Match User $1\$/,/^\$/d" /etc/ssh/sshd_config; }
-  # older builds: one block each for player and redplayer written without a blank line at the end
-  drop_match "$PLAYER_USER"
-  if [ "$PLAYER_USER" = player ]; then
-    drop_match redplayer
-  fi
-  # player, redplayer and player<k> must be the last blocks in the file: Match runs to the end of the file
-  cat >> /etc/ssh/sshd_config <<SSHD
+  # older builds: the shared `player` / `player<k>` login's block, and redplayer's written without a blank line at the end
+  drop_match player
+  [ "$TEAM_ID" = 1 ] && drop_match redplayer
+  for u in $PLAYER_USERS; do drop_match "$u"; done
+  # the Blue and redplayer blocks must be the last in the file: Match runs to the end of the file
+  for u in $PLAYER_USERS; do
+    cat >> /etc/ssh/sshd_config <<SSHD
 
-Match User $PLAYER_USER
+Match User $u
     PasswordAuthentication yes
     AllowTcpForwarding local
     PermitOpen $BLUE_IPS 10.0.20.10:80 10.0.20.10:443 10.0.20.10:8080
@@ -80,7 +82,8 @@ Match User $PLAYER_USER
     AllowAgentForwarding no
 
 SSHD
-  if [ "$PLAYER_USER" = player ]; then
+  done
+  if [ "$TEAM_ID" = 1 ]; then
     # every Kali box (KALI_COUNT, docs/red-kali.md): 10.0.30.10 and up; with one box this is the old single entry
     KALI_PERMIT=""; for n in $(awk -v n="${KALI_COUNT:-1}" 'BEGIN{for(i=1;i<=n;i++)print i}'); do KALI_PERMIT="${KALI_PERMIT:+$KALI_PERMIT }10.0.30.$((9 + n)):*"; done
     cat >> /etc/ssh/sshd_config <<SSHD
@@ -102,8 +105,8 @@ SSHD
   # The player logins have a shell here, and this subnet can reach every Blue team: hold each login to its own part of the range
   # (provision/player-jail.sh), and keep the logins' homes private from each other.
   install -m 755 /tmp/provision/player-jail.sh /usr/local/sbin/range-player-jail
-  /usr/local/sbin/range-player-jail add "$PLAYER_USER" "${TEAM_PREFIX}.0/24" 80,443,8080
-  if [ "$PLAYER_USER" = player ]; then
+  for u in $PLAYER_USERS; do /usr/local/sbin/range-player-jail add "$u" "${TEAM_PREFIX}.0/24" 80,443,8080; done
+  if [ "$TEAM_ID" = 1 ]; then
     RED_NETS="10.0.30.0/24"; for p in $ALL_BLUE_PREFIXES; do RED_NETS="$RED_NETS,$p.0/24"; done
     /usr/local/sbin/range-player-jail add redplayer "$RED_NETS" 80,443
   fi
@@ -121,8 +124,7 @@ ExecStart=/usr/local/sbin/range-player-jail apply
 WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload; systemctl enable range-player-jail >/dev/null 2>&1
-  for h in /home/player /home/player[0-9] /home/redplayer; do [ -d "$h" ] && chmod 750 "$h"; done
-  for u in "$PLAYER_USER" redplayer; do id "$u" >/dev/null 2>&1 && gpasswd -d "$u" sudo >/dev/null 2>&1; done
+  for u in $PLAYER_USERS redplayer; do [ -d "/home/$u" ] && chmod 750 "/home/$u"; id "$u" >/dev/null 2>&1 && gpasswd -d "$u" sudo >/dev/null 2>&1; done
   echo "users: player logins held to their own networks"
   echo "users: player login enabled"
 fi

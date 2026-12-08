@@ -56,7 +56,7 @@ code, which the WireGuard phone app scans). Nobody else can issue one: not Blue,
 | Red | the red boxes, the blue boxes, the scoreboard | the help desk, the rest of the white subnet |
 | Gold | everything | |
 
-SSH tunnels through the jump box are split the same way: the `player` login is Blue, `redplayer` is Red
+SSH tunnels through the jump box are split the same way: the per-player `blue<i>` / `t<k>blue<i>` logins are Blue, `redplayer` is Red
 (`provision/users.sh`). The help desk port (8080) is also closed to the internet in `scoring.tf`.
 
 What the configs do, so you can answer questions:

@@ -18,6 +18,7 @@ import addrplan
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETUP = os.environ.get("RANGE_SETUP", "acme")
+BLUE_LOGIN = re.compile(r"^(t[0-9]+)?blue[0-9]+$")   # a Blue player's jump box login (the VPN config names)
 WORDS = """amber anchor aspen badger bamboo beacon birch bison cactus cedar cobalt comet coral cosmos crimson dahlia delta ember falcon fern
 flint forest garnet glacier granite harbor hazel indigo ivory jasper juniper kestrel lagoon lantern lotus magnet maple meadow mesa nebula
 oasis onyx orchid otter pebble pewter pine quartz raven ridge saffron sequoia sparrow summit thistle topaz tundra velvet willow zephyr""".split()
@@ -80,9 +81,19 @@ def main():
         for r in rows[1:]:
             r = list(r)
             if r[0] == "bastion" and r[1] == "redplayer": continue          # Red is one team: its jump box login is team 1's
-            if r[0] == "bastion" and r[1] == "player": r[1] = "player%d" % k  # each Blue team has its own jump box login
+            if r[0] == "bastion" and BLUE_LOGIN.match(r[1]): continue       # team 1's player logins; this team gets its own below
             pmap[r[2]] = old.get(r[2]) or new_password(used)
             r[2] = pmap[r[2]]; out.append(r)
+        # one jump box login per Blue player, named like the VPN configs (t<k>blue<i>), each with its own password
+        people = int((specs[k - 1].partition(":")[0]) or 8)
+        tmpl = next((r for r in rows[1:] if r[0] == "bastion" and BLUE_LOGIN.match(r[1])), None)
+        note = tmpl[4] if tmpl else "jump box login for one Blue player"
+        bast = []
+        for i in range(1, people + 1):
+            login = "t%dblue%d" % (k, i)
+            pmap["bastion:" + login] = old.get("bastion:" + login) or new_password(used)
+            bast.append(["bastion", login, pmap["bastion:" + login], "no", note])
+        out[1:1] = bast
         with open(csv_path, "w", newline="") as f: csv.writer(f, lineterminator="\n").writerows(out)
         env = base_env
         env = re.sub(r"(?m)^CALDERA_AGENT_GROUP=.*$", "CALDERA_AGENT_GROUP=prod-t%d" % k, env)   # this team's own Caldera group

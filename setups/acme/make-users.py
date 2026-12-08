@@ -113,7 +113,8 @@ def employee(box, dept, title, admin=False, status="current", name=None, user=No
 
 
 # --- fixed accounts -----------------------------------------------------------
-account("bastion", "player", note="jump box login handed to every player")
+for i in range(1, 9):   # one jump box login per Blue player (a team of 8; range-teams.py makes t<k>blue<i> for the other teams)
+    account("bastion", "blue%d" % i, note="jump box login for one Blue player")
 account("web", "webdev", admin=True, note="FOOTHOLD: the one box players get credentials for")
 for box, admin in [("dns", "netadmin"), ("mysql", "dbadmin"), ("samba", "fsops"),
                    ("mail", "mailadmin"), ("mongo", "mongoadmin")]:

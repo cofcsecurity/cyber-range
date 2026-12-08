@@ -1,5 +1,12 @@
 box,user,password,admin,note
-bastion,player,sunshineDesert5,no,jump box login handed to every Blue player (tunnels held to blue boxes and the help desk)
+bastion,blue1,Jasperhazel5569,no,jump box login for one Blue player (tunnels held to blue boxes and the help desk)
+bastion,blue2,Orchidvelvet4238,no,jump box login for one Blue player (tunnels held to blue boxes and the help desk)
+bastion,blue3,Bisonoasis1572,no,jump box login for one Blue player (tunnels held to blue boxes and the help desk)
+bastion,blue4,Forestcomet8151,no,jump box login for one Blue player (tunnels held to blue boxes and the help desk)
+bastion,blue5,Tundrabison4595,no,jump box login for one Blue player (tunnels held to blue boxes and the help desk)
+bastion,blue6,Beaconpewter8642,no,jump box login for one Blue player (tunnels held to blue boxes and the help desk)
+bastion,blue7,Velvetcrimson3497,no,jump box login for one Blue player (tunnels held to blue boxes and the help desk)
+bastion,blue8,Sparrowcoral1721,no,jump box login for one Blue player (tunnels held to blue boxes and the help desk)
 bastion,redplayer,emberLantern9,no,jump box login handed to every Red player (tunnels held to red and blue boxes and the scoreboard)
 web,webdev,Sprocket76,yes,FOOTHOLD: the one box players get credentials for
 dns,netadmin,Acmee171,yes,IT role account

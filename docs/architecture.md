@@ -7,7 +7,7 @@ flowchart TB
   inet((Internet))
   subgraph vpc["VPC 10.0.0.0/16"]
     subgraph pub["Bastion subnet 10.0.0.0/24 (public)"]
-      bastion["Bastion / jump box<br/>Ubuntu, EIP<br/>SSH (player login)<br/>WireGuard (optional)"]
+      bastion["Bastion / jump box<br/>Ubuntu, EIP<br/>SSH (one login per player)<br/>WireGuard (optional)"]
       nat["NAT gateway"]
     end
     subgraph white["White subnet 10.0.20.0/24 (out of scope for Blue)"]
@@ -124,7 +124,7 @@ send mail to the internet.
 
 - **Network:** every security group trusts the VPC (`10.0.0.0/16`) and the subnet ACLs allow everything,
   because the boxes must reach each other. Red, Blue and Gold are kept apart where the people come in:
-  the VPN pools (`blue`, `red`, `gold`) and the jump-box logins (`player`, `redplayer`) are held to their
+  the VPN pools (`blue`, `red`, `gold`) and the jump-box logins (`blue<i>`, `t<k>blue<i>`, `redplayer`) are held to their
   role's part of the range. The help desk (port 8080) accepts only the bastion and blue subnets.
 - **Gold's powers:** the scoring box's role may run commands only on instances tagged `Project=cyber-range`.
   The boxes' own role cannot send commands. Every Linux box requires IMDSv2.

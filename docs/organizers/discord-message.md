@@ -1,10 +1,13 @@
 # Range announcement (Discord template)
 
 Organizer-only. Run `scripts/range-discord.sh`: it prints the message below with
-this build's addresses and jump box login filled in, copies it to the clipboard, and
-writes `acmee-credentials.txt`. The VPN section is left out when the build has no VPN,
+this build's addresses filled in, copies it to the clipboard, and
+writes `acmee-credentials.txt` and `blue-bastion-credentials.txt`. The VPN section is left out when the build has no VPN,
 and the spectator line when the spectator overview is off. Post the message and attach:
 
+- `blue-bastion-credentials.txt`: NOT attached to the post. It lists one jump box login per Blue player
+  (`blue1` ... on team 1, `t<k>blue1` ... on team k) with its own password. Send each player only their own line
+  by direct message, with their VPN config; the posted message names no login and no password.
 - `acmee-credentials.txt`: every login IT knows about and its password (over a hundred),
   sorted by username, with no hint of which system each belongs to.
 - `docs/acmee-brief.md` and `docs/acmee-staff.md`: the company brief and the HR
@@ -32,10 +35,10 @@ looks like.
 **Where to start**
 Jump box: `{{JUMP_IP}}`
 ```
-ssh {{PLAYER_USER}}@{{JUMP_IP}}
-Password: {{PLAYER_PASSWORD}}
+ssh <your login>@{{JUMP_IP}}
+Password: <your password>
 ```
-Everyone on your team uses the jump box with this login, each in their own session.
+Your own jump box login and password come to you by direct message, one login per player: do not share yours, and do not use a teammate's.
 It is deliberately minimal: no scanning tools, no sudo for players, and it reaches only your own team's network.
 
 **What is on the network**
@@ -70,7 +73,7 @@ each one is for. Assume the attackers have the same list. HR's staff roster
 **Connecting to Windows (RDP)**
 Forward a port through the jump box, then point an RDP client at it:
 ```
-ssh -L 50000:10.0.10.<host>:3389 {{PLAYER_USER}}@{{JUMP_IP}}
+ssh -L 50000:10.0.10.<host>:3389 <your login>@{{JUMP_IP}}
 RDP client: localhost:50000
 ```
 You will need a valid login for that machine (local or domain).
@@ -90,7 +93,7 @@ White Team links, or ask in this channel.
 **Scoreboard, Help Desk{{SPECTATOR_AND}}**
 - Scoreboard: `https://{{SCORING_IP}}` (open it in a browser and accept the certificate warning).
 - Help Desk, to talk to the Gold team: `http://{{SCORING_PRIVATE}}:8080`. Without the VPN, tunnel it first:
-  `ssh -L 8080:{{SCORING_PRIVATE}}:8080 {{PLAYER_USER}}@{{JUMP_IP}}`, then open `http://localhost:8080`.
+  `ssh -L 8080:{{SCORING_PRIVATE}}:8080 <your login>@{{JUMP_IP}}`, then open `http://localhost:8080`.
   Use it to send a new password for any account the scoreboard logs in with, or the
   service will show as down, and to ask Gold for help when you are locked out of a box.
 <!-- spectator -->

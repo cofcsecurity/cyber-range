@@ -37,7 +37,7 @@ box reads and empties those files every ~20 s over AWS SSM (`scoring/overview/co
 them no newer than the coach delay allows.
 
 - Not wrapped: root, `ubuntu`, `admin`, `ec2-user`, `gold` (the management and recovery login: never wrapped and never attachable, even by the
-  coach helper), the jump box logins `player` and `redplayer`, service accounts, Caldera,
+  coach helper), the jump box logins (`blue<i>`, `t<k>blue<i>` and `redplayer`), service accounts, Caldera,
   scoring, scp and sftp. Commands run as `ssh box command` pass straight through.
 - Players can see it (status line, `$TMUX`, Ctrl-b) and, being root on their boxes, could remove it. It is not hidden or
   defended. If a box's capture stops, the tile stays empty.

@@ -67,7 +67,7 @@ box. Windows boxes have local accounts plus Active Directory users, each AD user
 allowed in on one box only. The account map and the reasons behind it are
 organizer-only: `docs/organizers/accounts.md`.
 
-Players are handed the jump box login and a list of every company login IT knows about and
+Each Blue player is handed a jump box login of their own and a list of every company login IT knows about and
 password, without saying which box each belongs to; see
 `docs/organizers/discord-message.md`.
 
