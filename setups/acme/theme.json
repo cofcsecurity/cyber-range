@@ -18,16 +18,16 @@
     "mono": "Menlo, Consolas, 'Courier New', monospace"
   },
   "footer": "ACMEE Corporation. Internal.",
-  "blurb": "ACMEE Corporation sells anvils, rockets, giant magnets and other heavy goods by mail order.",
+  "blurb": "At ACMEE the website is how customers find us, the database is where we keep them, and the mail is how Legal hears from their lawyers.",
   "intro": {
     "title": "A note from Human Resources",
     "paragraphs": [
       "Welcome to ACMEE! We sell anvils, rockets, giant magnets and other heavy goods by mail order. About a hundred of us in nine departments keep that running: IT, Finance, Sales, HR, Legal, Marketing, Engineering, Customer Returns and Customer Support. IT is currently being reorganized, which is where you come in.",
-      "Our previous IT administrator has moved on to pursue other opportunities. Six colleagues from Finance, Sales, Engineering, Customer Returns and Customer Support have moved on as well, and we are told the timing is a coincidence. Nobody can say what was changed in the last few months, and the people who could have said are all pursuing other opportunities.",
-      "For years, everything at ACMEE simply worked. Finance took this as evidence that IT was not doing very much, and at the last budget meeting that conclusion was warmly received. We have since found a note in a drawer. It says that several things which work are not supposed to, and that a few of them work only because nobody has touched them. It does not say which.",
+      "Our previous IT administrator has moved on to pursue other opportunities. Six colleagues from Finance, Sales, Engineering, Customer Returns and Customer Support have moved on as well, and we are told the timing is a coincidence. Nobody can say what was changed in the last few months. The people who could have said are pursuing other opportunities.",
+      "For years, everything at ACMEE simply worked. Finance took this as evidence that IT was not doing very much, and at the last budget meeting that conclusion was warmly received. We have since found a note in a drawer. It says that several of our systems are \"load-bearing,\" and that a few of them work only because nobody has touched them. Facilities has been asked to inspect the building. The note does not say which systems, or which building.",
       "Management has complete confidence in you. We have said so to everyone we hired this year, and several of them are still here.",
       "Our largest customer, W. E. Cayote, orders most weeks. He also files a return, a review and a letter from his lawyers, usually before the order has shipped. Legal keeps his case history on the customer website, in the database behind it, and in the mail that reaches Legal. Last quarter the history was one day out of date, and his lawyers noticed first.",
-      "The company brief and staff roster came with this packet. HR keeps the roster current. HR does not know which systems anyone signs in to. That part is yours now. Congratulations.",
+      "The company brief and staff roster came with this packet. HR keeps the roster current. HR does not know which systems anyone signs in to; that part is yours now. Congratulations.",
       "None of this has been paused for your arrival. Orders are coming in, staff are signing in, and someone in Finance reloads the order page every few minutes to be sure it still works. Keep everything running, and write down what you do. We are told that last part is new. You'll do great!"
     ],
     "from": "Grace Hopper",
