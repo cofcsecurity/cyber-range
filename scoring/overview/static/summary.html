@@ -62,11 +62,15 @@ async function load() {
   const st = await j("/api/state");
   if (st.starting) { $("sum").innerHTML = `<p class="none">The event has not started yet: there is nothing to sum up.</p>`; return; }
   const [story, feed] = await Promise.all([j("/api/story"), j("/api/feed?since=" + (st.ts - 12 * 3600))]);
+  // several teams: the leader (a long list of every score would not fit the picture); one team: its score, as always
+  const lead = sc => { const L = sc.labels || [], T = sc.total || [];
+    if (L.length > 3) { let b = 0; L.forEach((_, i) => { if ((T[i] || 0) > (T[b] || 0)) b = i; }); return [L[b] + " " + Number(T[b] || 0).toLocaleString(), "Leader of " + L.length + " teams"]; }
+    return [T[0] != null ? Number(T[0]).toLocaleString() : "–", (L[0] || "Blue") + " score"]; };
   const svc = st.services || [], pass = svc.filter(x => x.passing).length, nodes = st.nodes || [];
   const owned = nodes.filter(n => n.zone === "blue" && n.people.some(q => q.role === "red")).length;
   const sc = st.score || {};
   S = {title: st.title || "Range overview", ts: st.ts, delay: st.delay || 0, organizer: !!st.organizer, story, feed,
-       nums: [[sc.total && sc.total[0] != null ? Number(sc.total[0]).toLocaleString() : "–", ((sc.labels && sc.labels[0]) || "Blue") + " score"],
+       nums: [lead(sc),
               [svc.length ? pass + " of " + svc.length : "–", "Scored services up"],
               [nodes.filter(n => n.up).length + " of " + nodes.length, "Boxes up"],
               [owned + " of " + nodes.filter(n => n.zone === "blue").length, "Blue boxes with Red inside"],

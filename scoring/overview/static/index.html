@@ -200,6 +200,11 @@
   .flow.blue { stroke:var(--disc-blue); } .flow.red { stroke:var(--disc-red); stroke-dasharray:9 7; }
   .flow.gray { stroke:var(--line); stroke-dasharray:1 8; opacity:.9; }
   @keyframes dash { to { stroke-dashoffset:-24; } }
+  .tile rect { fill:var(--card); stroke:var(--card-line); stroke-width:1.5; } .tile.degraded rect { stroke:var(--warn-bg); stroke-width:3; }
+  .tile.down rect { fill:var(--card-down); stroke:var(--ink); stroke-width:2.5; stroke-dasharray:6 4; } .tile.owned rect { stroke:var(--disc-red); stroke-width:3.5; }
+  .tile text { fill:var(--ink); font-size:12px; } .tile .tn { font-weight:800; font-size:13px; } .tile .ts { fill:var(--mute); }
+  #stage.scroll { display:block; overflow-y:auto; } #stage.scroll svg#map { height:auto; flex:none; }
+  .more { color:var(--mute); font-size:13px; padding:6px 2px; }
   .card { cursor:pointer; outline:none; }
   .card rect.body { fill:var(--card); stroke:var(--card-line); stroke-width:1.5; }
   .card:hover rect.body { stroke:var(--ink); stroke-width:2; }
@@ -388,6 +393,10 @@ const ICON = {
   pc: '<rect x="-19" y="-22" width="38" height="25" rx="3"/><rect x="-15" y="-18" width="30" height="17" rx="1" class="scr"/><rect x="-4" y="4" width="8" height="5"/><rect x="-12" y="9" width="24" height="4" rx="2"/>',
   gateway: '<circle cx="0" cy="-6" r="16"/><path d="M-9 -6h18M5 -11l5 5-5 5M-5 -1l-5-5 5-5" class="hw-ink" stroke-width="2"/>'
 };
+// Many Blue teams (a raised cap, docs/multi-team.md): past COMPACT_AT teams the map draws one small tile per team instead of
+// every box, the lists on the board are capped and the score shows the leaders, so 150 teams stay readable and light.
+const COMPACT_AT = 8, TW = 150, TH = 60, TGAP = 12, LIST_MAX = 25;
+let COMPACT = false, TILES = [];
 const CW = 150, CH = 96, GAPX = 24, ROWH = 158;   // card size, gap between cards, row pitch (room for the status tab and chips)
 let state = null, selected = null, replayTs = null;   // /#web opens the web box's detail; /#t=<time> replays that moment
 function readHash() {
@@ -431,7 +440,11 @@ function subnet(nodes) { const n = nodes.find(x => x.ip); return n ? n.ip.split(
 function layout(nodes) {
   const st = $("stage"), sw = st.clientWidth || 1280, sh = st.clientHeight || 780;
   let L;
-  if (innerWidth <= 900) {               // phone: two columns, and the map is as tall as it needs to be
+  COMPACT = new Set(nodes.filter(n => n.zone === "blue").map(n => n.team || "1")).size > COMPACT_AT;
+  st.classList.toggle("scroll", COMPACT && innerWidth > 900);
+  if (COMPACT && innerWidth > 900) {   // a tall map the stage scrolls, at a readable size
+    L = layoutAt(nodes, Math.max(900, sw - 20)); svg.style.height = L.H + "px";
+  } else if (innerWidth <= 900) {               // phone: two columns, and the map is as tall as it needs to be
     L = layoutAt(nodes, 2 * (CW + GAPX) + 80);
     svg.style.height = Math.round(sw * L.H / L.W) + "px";
   } else {
@@ -476,6 +489,15 @@ function layoutAt(nodes, W) {
   // blue: one zone per Blue team (a single team is full width, as it always was); two or three side by side, more wrap
   // two to a row. A team's zone is as tall as its rows need.
   const tids = [...new Set(by.blue.map(n => n.team || "1"))].sort((a, b) => a - b), multi = tids.length > 1;
+  TILES = [];
+  if (tids.length > COMPACT_AT) {
+    const per = Math.max(1, Math.floor((W - 48 - 40 + TGAP) / (TW + TGAP))), rows = Math.ceil(tids.length / per);
+    const used = Math.min(per, tids.length) * (TW + TGAP) - TGAP, x0 = (W - used) / 2, top = y + 36;
+    tids.forEach((tid, i) => TILES.push({team: tid, x: x0 + (i % per) * (TW + TGAP), y: top + Math.floor(i / per) * (TH + TGAP)}));
+    const h = 36 + rows * (TH + TGAP) + 14;
+    zones.push({id:"blue", cls:"blue", team:null, title:"Blue teams (" + tids.length + ")", x:24, y, w:W - 48, h, list:[]});
+    return {zones, core:mid, W, H: y + h + 16};
+  }
   const perRow = tids.length <= 3 ? tids.length : 2, gap = 24, zw = (W - 48 - (perRow - 1) * gap) / perRow;
   const cols = Math.max(1, Math.min(12, Math.floor((zw - 40 + GAPX) / (CW + GAPX))));
   let rowTop = y, rowH = 0;
@@ -525,10 +547,10 @@ function labels(L) {
   const lab = el("g", {id:"zlabels", "aria-hidden":"true"});
   for (const z of L.zones) {
     if (!z.list.length && z.id !== "blue") continue;
-    const st = ZSTYLE[z.cls || z.id], sn = subnet(z.list);
+    const st = ZSTYLE[z.cls || z.id], sn = z.title ? "" : subnet(z.list);
     // several Blue teams: the zone is named for its team, with its network and difficulty (state.teams)
     const tm = z.team ? (state.teams || []).find(x => String(x.team) === String(z.team)) : null;
-    const zt = z.team ? "Blue team " + z.team + (tm ? " · " + tm.people + " players, " + tm.network + " network, " + String(tm.level).toLowerCase() : "") : st.t;
+    const zt = z.title ? z.title : z.team ? "Blue team " + z.team + (tm ? " · " + tm.people + " players, " + tm.network + " network, " + String(tm.level).toLowerCase() : "") : st.t;
     const t = el("text", {x:z.x + 16, y:z.y + 22, class:"zlabel halo zt-" + (z.cls || z.id)}, lab, "");
     // the longest wording that still fits inside the zone's box: description + subnet, then subnet alone, then the name
     const subs = [esc(st.d) + (sn && z.id !== "edge" ? ", " + sn : ""), sn && z.id !== "edge" ? sn : "", ""];
@@ -541,6 +563,34 @@ function labels(L) {
   flowKey = "";
 }
 
+// one tile per team when there are many: name, score, scored services passing, and the worst state of its boxes
+function teamStats() {
+  const sc = state.score || {}, idx = {}; (sc.labels || []).forEach((l, i) => idx[l] = i);
+  const by = {}; for (const t of state.teams || []) by[String(t.team)] = t;
+  const nodes = {}; for (const n of state.nodes) if (n.zone === "blue") (nodes[n.team || "1"] ||= []).push(n);
+  const out = {};
+  for (const [k, list] of Object.entries(nodes)) {
+    const t = by[k] || {}, name = t.name || "Blue" + (k === "1" ? "" : k), i = idx[name];
+    const total = t.services ?? 0, pass = t.passing ?? 0, down = list.filter(n => !n.up).length, red = list.filter(owned).length;
+    out[k] = {name, score: i != null ? Number(sc.total[i] || 0) : 0, total, pass, down, red, boxes: list.length,
+              st: down === list.length ? "down" : red ? "owned" : (total && pass < total) || down ? "degraded" : ""};
+  }
+  return out;
+}
+const short = (s, n) => { s = String(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+function teamTiles() {
+  const T = teamStats(), g0 = $("cards");
+  for (const t of TILES) {
+    const d = T[t.team]; if (!d) continue;
+    const g = el("g", {class:"tile" + (d.st ? " " + d.st : ""), transform:`translate(${t.x},${t.y})`, role:"img",
+                       "aria-label":`${d.name}: ${d.pass} of ${d.total} scored services up${d.down ? ", " + d.down + " boxes down" : ""}${d.red ? ", Red inside " + d.red : ""}, score ${d.score}`}, g0);
+    el("title", {}, g, esc(`${d.name}: ${d.pass} of ${d.total} services up, ${d.boxes - d.down} of ${d.boxes} boxes up${d.red ? ", Red inside " + d.red : ""}, score ${d.score.toLocaleString()}`));
+    el("rect", {width:TW, height:TH, rx:8}, g);
+    el("text", {x:10, y:20, class:"tn"}, g, esc(short(d.name, 16)));
+    el("text", {x:10, y:38, class:"ts"}, g, `${d.pass}/${d.total} up${d.red ? " · Red " + d.red : d.down ? " · " + d.down + " down" : ""}`);
+    el("text", {x:10, y:53, class:"ts"}, g, d.score.toLocaleString(undefined, {notation:"compact", maximumFractionDigits:1}) + " pts");
+  }
+}
 function card(n) {
   const p = POS[n.id]; if (!p) return;
   const bad = failing(n), red = owned(n);
@@ -817,22 +867,35 @@ function introSection() {
 // projector mode: the story in large type, nothing to open
 function projectorBoard() {
   const s = state.services;
-  const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : "";
+  const svc = s.length ? `<div class="svcgrid">${svcShown(s).map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>${svcMore(s)}` : "";
   // the story first, so a wall screen never scrolls it away; with explain on, the introduction follows
   return timelineSection(5) + highlightsSection() + chartSection() +
     `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + (explaining() ? introSection() : "");
 }
 const tools = () => `<div class="tools"><button class="rbtn" id="proj" type="button">Projector mode</button><a class="rbtn" href="/summary">Save a summary</a>${state.organizer ? '<a class="rbtn" href="/health">Overview health</a>' : ""}</div>`;
 
+// a long list of scored services shows the failing ones first and counts the rest, so 1,000 rows never reach the page
+const SVC_MAX = 60;
+function svcShown(s) { return s.length <= SVC_MAX ? s : s.slice().sort((a, b) => (a.passing ? 1 : 0) - (b.passing ? 1 : 0)).slice(0, SVC_MAX); }
+function svcMore(s) { return s.length > SVC_MAX ? `<div class="more">and ${s.length - SVC_MAX} more, ${s.filter(x => x.passing).length} of ${s.length} passing in all</div>` : ""; }
+// with many teams: the best scores, and the teams that need a look
+function leaderboard() {
+  const sc = state.score || {}, nl = (sc.labels || []).length; if (nl <= 3) return "";
+  const ord = rank(sc), T = teamStats(), by = k => Object.values(T).find(t => t.name === sc.labels[k]);
+  const row = (k, i) => { const t = by(k) || {}; return `<div class="who"><span class="u blue">${i + 1}</span><span>${esc(sc.labels[k])}</span><span class="f">${Number(sc.total[k] || 0).toLocaleString()}${t.total ? ", " + t.pass + "/" + t.total + " up" : ""}</span></div>`; };
+  const need = Object.values(T).filter(t => t.st).sort((a, b) => (b.down - a.down) || (b.red - a.red) || ((a.pass / (a.total || 1)) - (b.pass / (b.total || 1)))).slice(0, 10);
+  return `<h2>Scores<span class="n">${nl} teams</span></h2>${ord.slice(0, 10).map(row).join("")}${nl > 10 ? `<div class="more">and ${nl - 10} more</div>` : ""}` +
+    (need.length ? `<h2>Needs a look<span class="n">${Object.values(T).filter(t => t.st).length}</span></h2>${need.map(t => `<div class="who"><span class="u ${t.st === "owned" ? "red" : "blue"}">${esc(short(t.name, 14))}</span><span>${t.down ? t.down + " boxes down" : t.red ? "Red inside" : "services failing"}</span><span class="f">${t.pass}/${t.total} up</span></div>`).join("")}` : "");
+}
 function board() {
   if (projector()) return projectorBoard();
   const P = presence();
   const sec = (r, label) => `<h2><span class="swatch ${r}"></span>${label}<span class="n">${P[r].length}</span></h2>` +
-    (P[r].length ? P[r].map(q => `<div class="who"${q.id ? ` data-id="${esc(q.id)}" tabindex="0" role="button" aria-label="${esc(q.user)} on ${esc(q.box)}. Open its detail."` : ""}><span class="u ${r}">${esc(q.user)}</span><span>${esc(q.box)}</span><span class="f">${esc(src(q))}${q.ip && q.from !== q.ip && q.from !== "via jump box" ? "<br>" + esc(q.from) : ""}</span></div>`).join("")
+    (P[r].length ? P[r].slice(0, LIST_MAX).map(q => `<div class="who"${q.id ? ` data-id="${esc(q.id)}" tabindex="0" role="button" aria-label="${esc(q.user)} on ${esc(q.box)}. Open its detail."` : ""}><span class="u ${r}">${esc(q.user)}</span><span>${esc(q.box)}</span><span class="f">${esc(src(q))}${q.ip && q.from !== q.ip && q.from !== "via jump box" ? "<br>" + esc(q.from) : ""}</span></div>`).join("") + (P[r].length > LIST_MAX ? `<div class="more">and ${P[r].length - LIST_MAX} more</div>` : "")
                  : `<div class="none">Nobody signed in</div>`);
   const s = state.services;
-  const svc = s.length ? `<div class="svcgrid">${s.map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>` : `<div class="none">No scored services yet</div>`;
-  return (explaining() ? introSection() : "") + sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team") +
+  const svc = s.length ? `<div class="svcgrid">${svcShown(s).map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>${svcMore(s)}` : `<div class="none">No scored services yet</div>`;
+  return (explaining() ? introSection() : "") + leaderboard() + sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team") +
     `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + (explaining() ? "" : LEGEND) + tools() +
     `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
 }
@@ -911,8 +974,10 @@ function ticker() {
   // the tape: every scored service like a stock quote, the score, then the events before the latest one
   const items = [];
   const sc = state.score || {};
-  (sc.labels || []).forEach((t, i) => items.push(`<span class="q info"><span class="s">${esc(t).toUpperCase()}</span>${Number(sc.total[i] || 0).toLocaleString()}</span>`));
-  for (const s of state.services) items.push(`<span class="q ${s.passing ? "up" : "down"}"><span class="s">${esc(s.name.replace(/^range-/, "").toUpperCase())}</span>${icon(s.passing ? "up" : "down")}${s.passing ? "UP" : "DOWN"}</span>`);
+  const nl = (sc.labels || []).length;   // many teams: the top five and a count, and only the failing services
+  (nl > 8 ? rank(sc).slice(0, 5) : (sc.labels || []).map((_, i) => i)).forEach(i => items.push(`<span class="q info"><span class="s">${esc(short(sc.labels[i], 18)).toUpperCase()}</span>${Number(sc.total[i] || 0).toLocaleString()}</span>`));
+  if (nl > 8) items.push(`<span class="q info"><span class="s">${nl} TEAMS</span>${state.services.filter(x => x.passing).length}/${state.services.length} UP</span>`);
+  for (const s of (state.services.length > 40 ? state.services.filter(x => !x.passing).slice(0, 30) : state.services)) items.push(`<span class="q ${s.passing ? "up" : "down"}"><span class="s">${esc(s.name.replace(/^range-/, "").toUpperCase())}</span>${icon(s.passing ? "up" : "down")}${s.passing ? "UP" : "DOWN"}</span>`);
   for (const e of ev.slice(-11, -1).reverse()) items.push(`<span class="q ${esc(e.kind)}"><span class="s">${clock(e.ts)}</span>${icon(ARROW[e.kind] || "in")}${esc(e.text)}</span>`);
   const html = items.join("");
   if (html === tapeKey) return;             // repaging starts over at the first set: only when something changed
@@ -1017,15 +1082,18 @@ function header() {
   $("svcstat").className = "stat" + (s.length && pass < s.length ? " warn" : "");
   $("round").textContent = state.round && state.round.number != null ? state.round.number + (state.round.engine_paused ? ", paused" : "") : "–";
   const sc = state.score || {};
-  const many = (sc.labels || []).length > 1;   // several Blue teams: every team's score, in the board's order
-  $("scorelbl").textContent = many ? (sc.labels.length > 3 ? "Scores, teams 1 to " + sc.labels.length : sc.labels.join(" / ") + " score") : (sc.labels && sc.labels[0] ? sc.labels[0] : "Blue") + " score";
-  $("score").textContent = many ? sc.labels.map((_, i) => Number(sc.total[i] || 0).toLocaleString(undefined, sc.labels.length > 3 ? {notation: "compact", maximumFractionDigits: 1} : {})).join(" / ") : sc.total && sc.total[0] != null ? Number(sc.total[0]).toLocaleString() : "–";
-  $("scorelbl").title = many ? sc.labels.join(" / ") + " score" : "";   // the names, when the label is shortened
+  const many = (sc.labels || []).length > 1;   // several Blue teams: every team's score up to three, then the leader
+  const nl = (sc.labels || []).length, ord = rank(sc), fmtc = v => Number(v || 0).toLocaleString(undefined, {notation: "compact", maximumFractionDigits: 1});
+  $("scorelbl").textContent = nl > 3 ? "Leader of " + nl + " teams" : many ? sc.labels.join(" / ") + " score" : (sc.labels && sc.labels[0] ? sc.labels[0] : "Blue") + " score";
+  $("score").textContent = nl > 3 ? short(sc.labels[ord[0]], 14) + " " + fmtc(sc.total[ord[0]]) : many ? sc.labels.map((_, i) => Number(sc.total[i] || 0).toLocaleString()).join(" / ") : sc.total && sc.total[0] != null ? Number(sc.total[0]).toLocaleString() : "–";
+  $("scorelbl").title = many ? sc.labels.slice(0, 20).join(" / ") + (nl > 20 ? " …" : "") + " score" : "";
   const own = state.nodes.filter(owned).length, blues = state.nodes.filter(n => n.zone === "blue").length;
   $("owned").textContent = own + " of " + blues; $("ownstat").className = "stat" + (own ? " hot" : "");
   const P = presence(); $("pblue").textContent = P.blue.length; $("pred").textContent = P.red.length; $("pgold").textContent = P.gold.length;
 }
 
+// team indexes by score, best first (ties by name), for the header, the board and the tape
+function rank(sc) { const t = sc.total || []; return (sc.labels || []).map((_, i) => i).sort((a, b) => (t[b] || 0) - (t[a] || 0) || String(sc.labels[a]).localeCompare(String(sc.labels[b]), undefined, {numeric: true})); }
 function render() {
   if (!state) return;
   const live = state;
@@ -1044,7 +1112,7 @@ function draw() {
   if (key !== layoutKey) { layoutKey = key; drawStatic(layout(state.nodes)); }
   const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest(".card");
   const fid = focused && focused.dataset.id;
-  $("cards").innerHTML = ""; state.nodes.forEach(card);
+  $("cards").innerHTML = ""; state.nodes.forEach(card); if (COMPACT) teamTiles();
   if (fid) { const c = $("cards").querySelector(`[data-id="${CSS.escape(fid)}"]`); if (c) c.focus({preventScroll:true}); }
   flows(state.edges);
   header(); panel(); ticker(); storyChrome();

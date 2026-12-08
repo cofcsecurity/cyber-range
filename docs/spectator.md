@@ -305,3 +305,12 @@ box and the scoring box. See [setups/acme/overview-boxes.tsv](../setups/acme/ove
 `health.py` (the health page's data), `static/index.html` (the page), `static/summary.html` and
 `static/health.html`. Installed by
 `scoring/deploy.sh`. The traffic view's AWS side is `spectator-traffic.tf`.
+
+## Many Blue teams
+
+The view has no team limit of its own (the cap on teams is a build-time safety net, see [multi-team.md](multi-team.md#the-team-cap)).
+Up to 8 teams each get their own zone of box cards. Past 8, the map shows one tile per team (services up, boxes down, Red inside,
+score) in a block the map area scrolls; the header shows the leader, the board lists the ten best scores and the ten teams most in
+need of a look, and the lists of people, scored services and the ticker are capped. The per-cycle replay samples keep only boxes with
+something to report, so the feed stays small. `scripts/spectator-dummy-state.py --teams 150 --out DIR` makes dummy data to look at
+(serve it with `OVERVIEW_DIR=DIR`); `tests/test_spectator_many_teams.py` renders 6, 10 and 150 teams. Screenshots: `docs/screenshots/spectator-*-teams.png`.
