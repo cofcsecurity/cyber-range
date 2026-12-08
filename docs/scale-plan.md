@@ -129,6 +129,11 @@ Prices are estimates from the hourly list prices in `scripts/range-cost.sh` (run
 
 Found live: the tier-2 Caldera ability file had been corrupted by an earlier edit (22,258 lines); restored, with a test. `scenario-stop.sh` printed "agent ... delete failed (Expecting value...)" for each Caldera agent (not investigated).
 
+## Fixed after the Build A live run (offline; re-check live on the next build)
+
+- **Red VPN count:** `VPN_RED_CLIENTS=4` built 3 configs because `range-up.sh` sourced the selection without exporting it, so provisioning fell back to its default of 3. It is exported now, and the count comes from `scripts/lib-vpn.sh` (`red_vpn_count`): the requested number up to the pool's 60, with a message if capped; empty means one per Kali box, at least 3. Tests: `tests/test_vpn_red_and_stop_agents.py`. **Live re-check:** build with `KALI_COUNT=3 VPN_RED_CLIENTS=4` and see `red1` to `red4`.
+- **Stop script, Caldera agents:** "delete failed (Expecting value...)" was the script parsing the empty body of a successful `DELETE` as JSON, so the agents were most likely deleted. Success and 404 (already gone) are now silent; any other failure is still printed with its HTTP code. Tested against a fake Caldera. **Live re-check:** run `scripts/scenario-stop.sh` with agents connected and confirm the agents are gone from Caldera and no "delete failed" lines appear.
+
 ## Verified live (one range of 3 mini Blue teams, destroyed afterwards)
 
 Stage 1 and 2 were built and checked once at 3 teams: every team could reach its own web box (22 and 80) and none could reach either other team's, in all six directions; Kali, the scoring box and the jump box reached every team; every team reached the scoring box on 443 and the internet through the shared NAT and route table (HTTP 200 from each); the live network ACLs held 6 rules per direction in the planned order; the VPN server had the team pools in 10.208.0.0/12 with the planned firewall chains and the coach pool limited to ssh to the scoring box; the jump box logins were limited to their own team; the coach tunnel login had stream-local forwarding off; an account created after provisioning got its own log through `mklog`. **Not verified:** a real WireGuard client tunnel (no root on the test machine), the umask and player-created-file case in a live shell, anything past 3 teams.
