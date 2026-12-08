@@ -83,16 +83,17 @@ Write-Host 'Delegation msDS-AllowedToDelegateTo set to * (all services)'
 Write-Host 'IT group created if not present'
 \""
 
-# Create guard.env on caldera for re-hit pacing
-echo "[tier-10] creating guard.env on caldera"
-bxin 10.0.30.20 ubuntu "sudo install -d -m 755 /etc/range-implants
-printf '# tier-10 guard.env - gates from provision (no secrets; world-readable)
-DESTRUCTIVE=$DESTRUCTIVE
+# The re-hit pacing settings on the caldera box, under this box's own names (scripts/implant-lib.sh)
+. scripts/implant-lib.sh
+impl_load caldera tier-10
+echo "[tier-10] writing the re-hit settings on caldera"
+bxin 10.0.30.20 ubuntu "sudo install -d -m 755 $IMPL_ETC
+printf 'DESTRUCTIVE=$DESTRUCTIVE
 LOCKOUT=$LOCKOUT
 REHITS=$REHITS
 REHIT_MIN=$REHIT_MIN
 SPREAD=$SPREAD
-' | sudo tee /etc/range-implants/guard.env >/dev/null"
+' | sudo tee $IMPL_ENV >/dev/null"
 
 echo "[tier-10] done: svc-sql account created with SPN and delegation; wordlist copied to caldera"
 echo "        The AD hit requiressvc-sql password to be known (cracked from wordlist)"

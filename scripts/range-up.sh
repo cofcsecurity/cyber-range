@@ -117,6 +117,8 @@ fi
 
 build_range() {
 local STATUS=0 PROV_WARN=0
+# the Windows scenario scripts that name the guard's directory are staged per team with that box's own names (docs/organizers/implant-names.md)
+python3 scripts/stage-implant.py win-all --teams "$(. scripts/lib-teams.sh; team_ids | tr '\n' ' ')" --scenarios "$RANGE_SCENARIOS" || { echo "staging the Windows plants failed" >&2; exit 1; }
 mark phase=terraform
 # Every step's exit status counts. (The old block sat on the left of `|| STATUS=$?`, where
 # the shell turns `set -e` off, so a failed apply went on to provisioning and "Build complete".)

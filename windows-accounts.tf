@@ -33,6 +33,8 @@ locals {
   # if a box's combined source gets large (S3 fallback is not built yet).
   # NOTE: user data only runs at instance launch - plants are baked in at build
   # time, so changing them needs a rebuild, not a re-apply.
+  # A script that names the guard's directory is read from .range-staged/ instead (scripts/stage-implant.py win-all, run by range-up.sh): the
+  # build stops here, rather than ship the fixed name, if that staged copy is missing.
   # The plants name team 1's addresses; a team's copy gets its own prefix (10.0.10. -> 10.0.<10+k>.).
   scenario_list = [
     for s in split(" ", trimspace(var.scenario_names != "" ? var.scenario_names : var.scenario_name)) : s
@@ -42,7 +44,7 @@ locals {
     for box in ["dc", "fs", "ws1", "ws2"] :
     box => replace(join("\n", [
       for s in local.scenario_list :
-      "try {\n${file("${local.team_root[id]}/setups/acme/scenarios/${s}/windows/${box}.ps1")}\n} catch { Write-Output \"[scenario ${s}/${box} plant failed] $_\" }"
+      "try {\n${file(length(regexall("range-implants", file("${local.team_root[id]}/setups/acme/scenarios/${s}/windows/${box}.ps1"))) == 0 ? "${local.team_root[id]}/setups/acme/scenarios/${s}/windows/${box}.ps1" : "${path.module}/.range-staged/team-${id}/${s}/${box}.ps1")}\n} catch { Write-Output \"[scenario ${s}/${box} plant failed] $_\" }"
       if fileexists("${local.team_root[id]}/setups/acme/scenarios/${s}/windows/${box}.ps1")
     ]), "10.0.10.", "${t.prefix}.")
   } }

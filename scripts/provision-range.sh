@@ -175,7 +175,8 @@ prov_row() {
   # the planted samples on those boxes may treat them as the range. Root-owned, never for a team within the first 10, and never wider than a /16.
   if [ "$team" -gt 10 ] && [ "$base" != users-bastion ] && [[ "$base" != so-* ]] && [[ "$base" != wt-* ]]; then
     blocks="$(for k in $(team_ids); do [ "$k" -gt 10 ] && echo "$(team_prefix "$k" | cut -d. -f1,2).0.0/16"; done | sort -u)"
-    printf '%s\n' "$blocks" | boxin "$ip" "$user" 'sudo install -d -m 755 /etc/range-implants && sudo tee /etc/range-implants/blue-supernet >/dev/null && sudo chown root:root /etc/range-implants/blue-supernet && sudo chmod 644 /etc/range-implants/blue-supernet' 2>&1 | tail -1
+    . "$_LIB_REPO/scripts/implant-lib.sh"; TEAM_ID="$team" impl_load "$(impl_box_of_ip "$ip")" shared   # this team's, this box's own marker path (docs/organizers/implant-names.md)
+    printf '%s\n' "$blocks" | boxin "$ip" "$user" "sudo install -d -m 755 $IMPL_ETC && sudo tee $IMPL_MARKER >/dev/null && sudo chown root:root $IMPL_MARKER && sudo chmod 644 $IMPL_MARKER" 2>&1 | tail -1
   fi
   # NUM_CLIENTS controls how many WireGuard client configs are generated (consumed by provision/vpn.sh)
   # Default to 10 if not set (backward compatible: same behavior as before)

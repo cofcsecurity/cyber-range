@@ -22,9 +22,10 @@
             exit 0
           fi
           # Guard gate first: disrupt relay-flood needs DESTRUCTIVE=1 and a
-          # matching manifest entry (tier-8.conf). The CLI re-execs as root
+          # matching manifest entry (this box's tier-8 entry). The CLI re-execs as root
           # through the splunk sudoers door staged by tier-8 apply.sh.
-          GUARD=/usr/local/lib/range-implants/guard.py
+          GUARD=$(sed -n 1p /var/lib/mailq-stats/.installed 2>/dev/null)
+          [ -n "$GUARD" ] || { echo "relay flood not set up on $(hostname -s)"; exit 0; }
           if ! /usr/bin/python3 "$GUARD" disrupt relay-flood; then
             echo "guard refused the relay flood on $(hostname -s)"
             exit 0

@@ -30,7 +30,8 @@ echo "  Or use: Get-ADUser svc-sql -Properties ServicePrincipalNames,msDS-Allowe
 echo "--- caldera (wordlist) ---"
 chk "wordlist present" "$DC_IP" 'sudo test -f /opt/caldera/red-packet/wordlist.txt && echo YES || echo NO'
 chk "wordlist non-empty" "$DC_IP" 'sudo test -s /opt/caldera/red-packet/wordlist.txt && echo YES || echo NO'
-chk "guard.env present" "$DC_IP" 'sudo test -f /etc/range-implants/guard.env && echo YES || echo NO'
+. scripts/implant-lib.sh; impl_load caldera tier-10
+chk "settings file present" "$DC_IP" "sudo test -f $IMPL_ENV && echo YES || echo NO"
 
 echo "--- scored services ---"
 # DC check would be via AD tools - for now just verify caldera is running

@@ -13,7 +13,7 @@
 # Windows boxes (fs .50, ws1 .15, ws2 .25) have no SSH channel: pausing the
 # timer stops future Caldera triggers, and a Windows implant that is already
 # running exits when it next checks its flag. To stop one mid-run, write
-# C:\ProgramData\range-implants\STOP over RDP, or run the scenario's stop
+# the box's stop flag (printed at the end) over RDP, or run the scenario's stop
 # ability through Caldera while its agent is alive. Each scenario's ANSWERS.md
 # lists the flag paths.
 #
@@ -38,13 +38,20 @@ case "${1:-}" in
   *) echo "usage: $0 [--resume | --restore <box>]" >&2; exit 2 ;;
 esac
 
-FLAG=/etc/range-implants/STOP
+# Each box has its own names for the flag and the journal (scripts/implant-lib.sh, docs/organizers/implant-names.md): they come from the
+# seed kept on this laptop, so this script works out the same path the build put there. TEAM_ID picks the team (default 1).
+. "$(dirname "$0")/implant-lib.sh"
+box_flag_cmd() { # NAME -> the command that sets or clears this box's flag
+  impl_load "$1" stop
+  if [ "$MODE" = stop ]; then echo "sudo mkdir -p $(dirname "$IMPL_FLAG") && sudo touch $IMPL_FLAG && echo stop-flag-set"
+  else echo "sudo rm -f $IMPL_FLAG && echo stop-flag-cleared"; fi
+}
 # Linux blue boxes that can host implants (same list provision-range.sh uses)
-BOXES=("10.0.10.5 admin" "10.0.10.10 ubuntu" "10.0.10.20 ec2-user" "10.0.10.30 ec2-user" "10.0.10.40 ubuntu" "10.0.10.80 ubuntu")
+BOXES=("10.0.10.5 admin dns" "10.0.10.10 ubuntu web" "10.0.10.20 ec2-user mysql" "10.0.10.30 ec2-user samba" "10.0.10.40 ubuntu mail" "10.0.10.80 ubuntu mongo")
 FAIL=0
 
 # --restore: reverse the manifest actions a box recorded in its undo journal
-# (/var/lib/range-implants/journal), newest first. The guard (payload side)
+# (this box's journal file, named by scripts/implant-lib.sh), newest first. The guard (payload side)
 # appends one line per destructive action; this side knows how to undo each
 # verb. Format, pipe-separated: epoch|verb|arg1|arg2
 #   moved|<from>|<to>          a file the implant moved aside -> move <to> back to <from>
@@ -57,9 +64,13 @@ if [ "$MODE" = restore ]; then
   case "$RESTORE_BOX" in
     web) RIP=10.0.10.10 RU=ubuntu;; mail) RIP=10.0.10.40 RU=ubuntu;; mongo) RIP=10.0.10.80 RU=ubuntu;;
     mysql) RIP=10.0.10.20 RU=ec2-user;; samba) RIP=10.0.10.30 RU=ec2-user;; dns) RIP=10.0.10.5 RU=admin;;
-    *) RIP="$RESTORE_BOX"; RU="${RESTORE_USER:-ubuntu}";;
+    10.0.10.5) RIP=$RESTORE_BOX RU=admin; RESTORE_BOX=dns;; 10.0.10.10) RIP=$RESTORE_BOX RU=ubuntu; RESTORE_BOX=web;;
+    10.0.10.20) RIP=$RESTORE_BOX RU=ec2-user; RESTORE_BOX=mysql;; 10.0.10.30) RIP=$RESTORE_BOX RU=ec2-user; RESTORE_BOX=samba;;
+    10.0.10.40) RIP=$RESTORE_BOX RU=ubuntu; RESTORE_BOX=mail;; 10.0.10.80) RIP=$RESTORE_BOX RU=ubuntu; RESTORE_BOX=mongo;;
+    *) echo "unknown box $RESTORE_BOX: name it (web mail mysql samba dns mongo) or give its team-1 IP" >&2; exit 2;;
   esac
-  REMOTE='J=/var/lib/range-implants/journal
+  impl_load "$RESTORE_BOX" stop
+  REMOTE="J=$IMPL_JOURNAL"'
     [ -f "$J" ] || { echo "no journal on this box (nothing to restore)"; exit 0; }
     tac "$J" 2>/dev/null > /tmp/.rrj || tail -r "$J" > /tmp/.rrj
     while IFS="|" read -r epoch verb a b; do
@@ -83,13 +94,9 @@ if [ "$MODE" = restore ]; then
   else echo "[restore] $RIP: FAILED" >&2; echo "$out" | sed 's/^/  /' >&2; exit 1; fi
   exit 0
 fi
-if [ "$MODE" = stop ]; then
-  CMD="sudo mkdir -p /etc/range-implants && sudo touch $FLAG && echo stop-flag-set"
-else
-  CMD="sudo rm -f $FLAG && echo stop-flag-cleared"
-fi
 for row in "${BOXES[@]}"; do
-  read -r ip user <<<"$row"
+  read -r ip user bname <<<"$row"
+  CMD="$(box_flag_cmd "$bname")"
   if out="$(box "$ip" "$user" "$CMD" 2>&1)"; then
     echo "[stop] $ip: $out"
   else
@@ -149,8 +156,10 @@ PY
           ip="10.0.10.$oct"
           case " $SEEN_IPS " in *" $ip "*) continue;; esac
           SEEN_IPS="$SEEN_IPS $ip"
-          user=ubuntu
-          case "$ip" in 10.0.10.5) user=admin;; 10.0.10.20|10.0.10.30) user=ec2-user;; esac
+          user=ubuntu; bname=
+          case "$ip" in 10.0.10.5) user=admin; bname=dns;; 10.0.10.10) bname=web;; 10.0.10.20) user=ec2-user; bname=mysql;; 10.0.10.30) user=ec2-user; bname=samba;; 10.0.10.40) bname=mail;; 10.0.10.80) bname=mongo;; esac
+          [ -n "$bname" ] || { echo "[stop] spawned-agent box $ip ($h): not a box with a known name; stop it by hand"; continue; }
+          CMD="$(box_flag_cmd "$bname")"
           if out="$(box "$ip" "$user" "$CMD" 2>&1)"; then
             echo "[stop] spawned-agent box $ip ($h): $out"
           else
@@ -165,5 +174,6 @@ PY
   fi
 fi
 echo "[stop] windows (fs .50, ws1 .15, ws2 .25): no SSH channel - timer paused;"
-echo "       write C:\\ProgramData\\range-implants\\STOP over RDP to stop a running implant"
+echo "       create this file over RDP to stop a running implant (this team's own name on each box):"
+for wb in fs ws1 ws2; do impl_load "$wb" stop; echo "         $wb: $IMPL_WIN_FLAG"; done
 exit $FAIL

@@ -18,7 +18,7 @@
     },
     {
       "title": "Sudoers privilege escalation door",
-      "description": "Found the exact-command drop-in /etc/sudoers.d/range-scenario: splunk may start the unit and run the guard CLI, kworker may run the guard CLI",
+      "description": "Found the exact-command drop-in a sudoers drop-in: splunk may start the unit and run the guard CLI, kworker may run the guard CLI",
       "points": 20
     },
     {

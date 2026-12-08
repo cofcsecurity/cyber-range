@@ -125,6 +125,6 @@ def test_windows_guard_has_the_same_rule():
 
 def test_provisioning_writes_the_marker_only_past_team_10():
     s = (ROOT / "scripts" / "provision-range.sh").read_text()
-    i = s.index("blue-supernet")
-    seg = s[i - 700:i + 600]
-    assert '[ "$team" -gt 10 ]' in seg and "-f1,2).0.0/16" in seg and "chown root:root /etc/range-implants/blue-supernet" in seg
+    i = s.index("impl_load")
+    seg = s[i - 700:i + 700]
+    assert '[ "$team" -gt 10 ]' in seg and "-f1,2).0.0/16" in seg and "chown root:root $IMPL_MARKER" in seg and "/etc/range-implants" not in seg
