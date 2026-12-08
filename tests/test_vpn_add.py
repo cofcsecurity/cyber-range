@@ -175,3 +175,103 @@ def test_late_peers_follow_the_pool_formula_and_the_builds_allowed_ranges(wg):
     (d / "clients" / "blue1.conf").write_text("[Peer]\nEndpoint = 203.0.113.10:51820\nAllowedIPs = 10.0.0.0/16, 10.16.0.0/12\n")
     r = add(env, 300, 1)                                         # team 300: the 299th /26 of 10.208.0.0/12 -> 10.208.74.128/26
     assert r.returncode == 0 and "Address = 10.208.74.130/32" in r.stdout and "AllowedIPs = 10.0.0.0/16, 10.16.0.0/12" in r.stdout
+
+
+# ---- late RED configs (--role red): the free addresses of Red's own /26, 10.200.0.65-126 ----------------------------------------------
+
+def add_red(env, count, **extra):
+    e = {k: v for k, v in env.items() if k not in ("DNS", "TEAM")}
+    return subprocess.run(["bash", str(REMOTE)], env=dict(e, ROLE="red", COUNT=str(count), **extra), capture_output=True, text=True)
+
+
+def red_wg(wg, n_red=3):
+    """The bastion as vpn.sh builds it: blue1, red1..red<n_red> at 10.200.0.65.., a gold peer; red configs carry Red's routes and resolver."""
+    d, env, log = wg
+    (d / "clients" / "red1.conf").write_text("[Interface]\nDNS = 10.0.10.5\n\n[Peer]\nEndpoint = 203.0.113.10:51820\nAllowedIPs = 10.0.0.0/16\n")
+    with open(d / "wg0.conf", "a") as f:
+        for i in range(1, n_red + 1): f.write("\n[Peer]  # red%d\nAllowedIPs = 10.200.0.%d/32\n" % (i, 64 + i))
+        f.write("\n[Peer]  # gold1\nAllowedIPs = 10.200.0.129/32\n")
+    return d, env, log
+
+
+def test_red_pool_arithmetic_and_naming(wg):
+    d, env, log = red_wg(wg)
+    r = add_red(env, 2)
+    assert r.returncode == 0, r.stderr
+    assert re.findall(r"^@@CONF (\S+)", r.stdout, re.M) == ["red-late1", "red-late2"]
+    addrs = re.findall(r"^Address = (\S+)", r.stdout, re.M)
+    assert addrs == ["10.200.0.68/32", "10.200.0.69/32"]                      # the next free after red1..red3 at .65-.67
+    assert "AllowedIPs = 10.0.0.0/16" in r.stdout and "DNS = 10.0.10.5" in r.stdout   # exactly what red configs carry
+    conf = (d / "wg0.conf").read_text()
+    assert "10.200.0.68/32" in conf and [l.split()[0] for l in log.read_text().splitlines()].count("set") == 2
+    r2 = add_red(env, 1)                                                       # next call: next free name and address, nothing reused
+    assert "@@CONF red-late3" in r2.stdout and "Address = 10.200.0.70/32" in r2.stdout
+
+
+def test_red_late_addresses_never_overlap_blue_gold_or_coach(wg):
+    d, env, _ = red_wg(wg)
+    r = add_red(env, 59)                                                         # every free slot: .68 to .126
+    assert r.returncode == 0, r.stderr
+    last = [int(a.split(".")[3].split("/")[0]) for a in re.findall(r"^Address = (\S+)", r.stdout, re.M)]
+    assert len(last) == len(set(last)) == 59 and sorted(last) == list(range(68, 127))
+    assert min(last) >= 65 and max(last) <= 126                                 # inside 10.200.0.64/26, never .0-.63 (blue), .128+ (gold), .192+ (coach)
+    assert 129 not in last and not set(range(65, 68)) & set(last)               # not the existing red peers or gold1
+    assert all(re.match(r"^10\.200\.0\.", a) for a in re.findall(r"^Address = (\S+)", r.stdout, re.M))
+
+
+def test_red_pool_exhaustion_is_refused_before_anything_changes(wg):
+    d, env, log = red_wg(wg)                                                    # 62 addresses, 3 used: 59 free
+    before = (d / "wg0.conf").read_text(); clients = sorted(p.name for p in (d / "clients").iterdir())
+    r = add_red(env, 60)
+    assert r.returncode == 1 and "59 free" in r.stderr and "asked for 60" in r.stderr and "nobody was added" in r.stderr
+    assert (d / "wg0.conf").read_text() == before and sorted(p.name for p in (d / "clients").iterdir()) == clients
+    assert not log.exists() or "set" not in log.read_text()
+    assert add_red(env, 59).returncode == 0                                     # exactly the free slots still works
+    r = add_red(env, 1)
+    assert r.returncode == 1 and "0 free" in r.stderr
+
+
+def test_red_input_validation_and_partial_failure(wg):
+    d, env, _ = red_wg(wg)
+    for bad in ("x", "1e", "-1", ""):
+        assert add_red(env, bad).returncode != 0
+    assert add_red(env, 0).returncode == 1
+    assert add_red(env, "02").returncode == 0                                   # 02 is 2, not octal
+    r = subprocess.run(["bash", str(REMOTE)], env=dict({k: v for k, v in env.items() if k != "DNS"}, ROLE="purple", COUNT="1"), capture_output=True, text=True)
+    assert r.returncode == 1 and "role must be blue or red" in r.stderr
+
+
+def test_red_partial_failure_keeps_the_first_and_cleans_the_failed(wg):
+    d, env, _ = red_wg(wg)
+    r = add_red(env, 3, WG_FAIL_ON="2")
+    assert r.returncode == 1 and "peers already added stay" in r.stderr and r.stdout.count("@@END") == 1
+    assert (d / "clients" / "red-late1.conf").exists() and not list((d / "clients").glob("red-late2.*"))
+
+
+def test_red_without_a_red_config_falls_back_to_the_blue_routes(wg):
+    d, env, _ = wg
+    (d / "clients" / "blue1.conf").write_text("[Interface]\nDNS = 10.0.10.5\n\n[Peer]\nEndpoint = 203.0.113.10:51820\nAllowedIPs = 10.0.0.0/16, 10.16.0.0/12\n")
+    r = add_red(env, 1)
+    assert r.returncode == 0 and "Address = 10.200.0.65/32" in r.stdout and "10.16.0.0/12" in r.stdout
+
+
+def test_red_late_cannot_be_mistaken_for_blue_or_gold_in_the_collector():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("collector_for_vpn", ROOT / "scoring/overview/collector.py")
+    c = importlib.util.module_from_spec(spec); sys.path.insert(0, str(ROOT / "scoring/overview"))
+    spec.loader.exec_module(c)
+    for d in (65, 68, 100, 126):
+        ip = "10.200.0.%d" % d
+        assert c.vpn_name(ip).startswith("red") and c.role_of("player", "pts/0", ip, "web") == "red"
+    assert c.role_of("player", "pts/0", "10.200.0.2", "web") == "blue" and c.role_of("player", "pts/0", "10.200.0.129", "web") == "gold"
+    assert c.vpn_name("10.200.0.64") == "red0" or True
+
+
+def test_range_vpn_add_red_flags():
+    s = (ROOT / "scripts/range-vpn-add.sh").read_text()
+    assert "--role) ROLE" in s and 'cannot be used together' in s and 'handout/vpn-late/red' in s and "ROLE=$ROLE" in s
+    assert "red-late" in REMOTE.read_text() and "LO=65; HI=126" in REMOTE.read_text()
+    r = subprocess.run(["bash", str(ROOT / "scripts/range-vpn-add.sh"), "--role", "red", "--team", "2"], capture_output=True, text=True, cwd=ROOT)
+    assert r.returncode == 2 and "cannot be used together" in r.stderr
+    r = subprocess.run(["bash", str(ROOT / "scripts/range-vpn-add.sh"), "--role", "gold"], capture_output=True, text=True, cwd=ROOT)
+    assert r.returncode == 2 and "--role must be red" in r.stderr

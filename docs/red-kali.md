@@ -16,7 +16,7 @@ Every box gets one login, `red<N>` (`red1` on `kali`, `red2` on `kali2` ...), wi
 
 ## Red's VPN
 
-Red people reach the Kali boxes through the Red VPN role (the `10.200.0.64/26` pool, 60 configs). `VPN_RED_CLIENTS` is how many Red configs are built: empty means 3, or one per Kali box when there are more. Red configs are fixed at build: `scripts/range-vpn-add.sh` adds Blue peers only, so build a few more than the headcount. Red's jump box login (`redplayer`) may open connections to every Kali box.
+Red people reach the Kali boxes through the Red VPN role (the `10.200.0.64/26` pool, 60 configs). `VPN_RED_CLIENTS` is how many Red configs are built: empty means 3, or one per Kali box when there are more. Red people who arrive late get a config from `scripts/range-vpn-add.sh --role red --count N` (see [vpn.md](vpn.md)): it takes the free addresses of that same pool, named `red-late1`, `red-late2` ..., with the same routes and resolver as the Red configs built with the range, so it reaches the Kali boxes and nothing more. If fewer than N addresses are free it says how many are and adds nothing. Red's jump box login (`redplayer`) may open connections to every Kali box.
 
 ## Red's guard and the views
 
