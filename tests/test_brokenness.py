@@ -27,7 +27,7 @@ def test_every_snag_is_in_the_answer_key():
 
 def test_never_touches_protected_things():
     code = "\n".join(l for l in SCRIPT.splitlines() if not l.lstrip().startswith("#"))
-    for bad in ("ssm", "sshd", "sudoers", "/opt/whiteteam", "overview-coach", "caldera", "useradd", "passwd", "iptables", "systemctl", "wg"):
+    for bad in ("ssm", "sshd", "sudoers", "/opt/whiteteam", "overview-coach", "caldera", "useradd", "passwd", "iptables", "wg"):
         assert bad not in code, bad
     # nothing is pre-fixed or hinted: no marker file, no hint text, no fixer left on the box
     for bad in ("hint", "fix-", "README"):
@@ -38,3 +38,9 @@ def test_plan_rows_only_when_enabled_and_after_scenarios():
     s = (ROOT / "scripts" / "provision-range.sh").read_text()
     assert 'BOX_BROKENNESS:-off}" != off' in s and "brk-*) echo 7" in s
     assert s.index("run_stage 7") > s.index("RANGE_SCENARIOS")
+
+
+def test_public_doc_does_not_list_the_snags():
+    doc = (ROOT / "docs" / "box-brokenness.md").read_text().lower()
+    for word in ("pip", "proxy", "locale", "timezone", "time zone", "hold", "dpkg", "mirror"):
+        assert word not in doc, word

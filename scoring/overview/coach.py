@@ -3,6 +3,7 @@
 reached through an SSH tunnel). A coach sees only their own team's boxes: the box list, the site pictures and the
 shell sessions of the staff logins on the Linux boxes, no newer than the coach delay allows (COACH_DELAY_SEC, 0 = live).
 Another team's box answers 404. The public page (8090) never has any of this."""
+from urllib.parse import urlparse
 import fcntl, hashlib, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time
 from flask import Flask, Response, abort, request, send_file, send_from_directory
 from werkzeug.security import check_password_hash
@@ -16,7 +17,7 @@ except ImportError:    # only the interactive part needs it
     Sock = None
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")                      # the page snapshots (png)
-ORG_DIR = os.environ.get("OVERVIEW_ORG_DIR", "/var/lib/overview-org")           # coach.json
+ORG_DIR = os.environ.get("OVERVIEW_COACH_FEED", "/var/lib/overview-coachfeed")  # coach.json, the delayed picture (never the undelayed organizer files)
 COACH_DIR = os.environ.get("COACH_DIR", "/var/lib/overview-coach")              # shell logs
 USERS = os.environ.get("COACH_USERS", "/etc/overview/coach.json")               # {"coach": {"team": "1", "hash": "..."}}
 BOXES_FILE = os.environ.get("OVERVIEW_BOXES", "/etc/overview/boxes.tsv")
@@ -39,7 +40,7 @@ def headers(r):
 
 
 LOCK_AFTER, LOCK_WINDOW, LOCK_SEC, REMEMBER_SEC = 10, 300, 300, 600
-_auth = {"ok": {}, "fails": [], "locked": 0.0}
+_auth = {"ok": {}, "fails": {}, "locked": {}}   # failures and lockouts are per coach login (every request arrives from the tunnel, so an address means nothing)
 
 
 def users():
@@ -53,9 +54,11 @@ def coaches_only():
     if not u:
         return Response("The coach view is not set up: it has no logins yet.", 503, mimetype="text/plain")
     now = time.time()
-    if now < _auth["locked"]:
-        return Response("Too many wrong passwords. Try again in a few minutes.", 429, {"Retry-After": str(int(_auth["locked"] - now) + 1)}, mimetype="text/plain")
     a = request.authorization
+    who = (a.username if a and a.type == "basic" else "") or ""
+    who = who[:64] if who in u else "?"      # unknown names share one bucket, so a flood of made-up names cannot lock real coaches out
+    if now < _auth["locked"].get(who, 0):
+        return Response("Too many wrong passwords. Try again in a few minutes.", 429, {"Retry-After": str(int(_auth["locked"][who] - now) + 1)}, mimetype="text/plain")
     if a and a.type == "basic" and a.password and a.username in u:
         h = u[a.username].get("hash", "")
         key = hashlib.sha256((a.username + "\0" + h + "\0" + a.password).encode()).hexdigest()
@@ -67,9 +70,11 @@ def coaches_only():
             _auth["ok"][key] = now + REMEMBER_SEC
             request.environ["coach.user"] = a.username
             return None
-        _auth["fails"] = [t for t in _auth["fails"] if now - t < LOCK_WINDOW] + [now]
-        if len(_auth["fails"]) >= LOCK_AFTER:
-            _auth["locked"], _auth["fails"] = now + LOCK_SEC, []
+    if a and a.type == "basic" and a.password:
+        f = [t for t in _auth["fails"].get(who, []) if now - t < LOCK_WINDOW] + [now]
+        _auth["fails"][who] = f
+        if len(f) >= LOCK_AFTER:
+            _auth["locked"][who], _auth["fails"][who] = now + LOCK_SEC, []
     return Response("Coaches only.", 401, {"WWW-Authenticate": 'Basic realm="Range coach view", charset="UTF-8"'}, mimetype="text/plain")
 
 
@@ -114,7 +119,7 @@ def guac_for(team):
     entries of coach_guac.py in Guacamole (127.0.0.1:8095, opened in the coach's browser through the SSH tunnel)."""
     if not INTERACTIVE: return {}
     return {b: {m: coach_guac.client_id("%s (%s)" % (v[0], m)) for m in ("view", "control")}
-            for b, v in team_boxes(team).items() if v[1] == "windows" and os.path.isfile(os.path.join(COACH_DIR, "winpw", b))}
+            for b, v in team_boxes(team).items() if v[1] == "windows" and not coach_guac.is_dc(b) and os.path.isfile(os.path.join(COACH_DIR, "winpw", b))}
 
 
 @app.route("/api/shadow/<box>/<mode>", methods=["POST"])
@@ -260,6 +265,10 @@ if Sock is not None:
         """A web terminal onto one player's shared tmux session: mode ro = watch, rw = take over. Everything typed is logged."""
         name, team, ip = coach_box(box)
         if not re.fullmatch(r"[a-z_][a-z0-9_.-]{0,31}", user) or mode not in ("ro", "rw"): abort(404)
+        # a page on another origin cannot open this terminal with the coach's saved login (cross-site WebSocket hijacking)
+        origin = request.headers.get("Origin", "")
+        o = urlparse(origin)
+        if not origin or o.netloc != request.host or o.hostname not in ("localhost", "127.0.0.1", "::1"): abort(403)
         pid, fd = pty.fork()
         if pid == 0:
             os.execvp("ssh", ssh_cmd(box, ip, "%s %s" % (user, mode)))

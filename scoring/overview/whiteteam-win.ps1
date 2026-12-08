@@ -8,7 +8,9 @@ $d = 'C:\ProgramData\whiteteam'
 New-Item -ItemType Directory -Force "$d\snap" | Out-Null
 icacls $d /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
 icacls $d /grant 'BUILTIN\Users:(RX)' | Out-Null   # the picture program runs as the player, so it must be able to read its script
-icacls "$d\snap" /grant 'BUILTIN\Users:(OI)(CI)M' | Out-Null
+# the pictures: a player may create files here and owns what they create (CREATOR OWNER), but cannot list or read anyone else's.
+# Administrators and SYSTEM (the SSM capture, the wt-coach account) read them all.
+icacls "$d\snap" /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' 'CREATOR OWNER:(OI)(CI)(IO)M' 'BUILTIN\Users:(WD,AD)' | Out-Null
 $snap = @'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $me = $env:USERNAME; $out = 'C:\ProgramData\whiteteam\snap\' + $me + '.jpg'
@@ -47,7 +49,8 @@ if ($Mode -eq 'control') { $a += '/control' }
 Start-Process mstsc.exe -ArgumentList $a -Wait
 '@
 Set-Content -Path "$d\shadow.ps1" -Value $shadow
-if ($CoachPw) {
+# never on a domain controller: a "local" account there is a domain account, and a DC is not shadowed
+if ($CoachPw -and (Get-WmiObject Win32_ComputerSystem).DomainRole -lt 4) {
 # shadowing: with the player's consent, never silent
   $ts = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services'
   New-Item -Path $ts -Force | Out-Null
@@ -74,4 +77,4 @@ if ($Station) {
   Remove-NetFirewallRule -DisplayName 'WhiteTeam-Shadow' -ErrorAction SilentlyContinue
   New-NetFirewallRule -DisplayName 'WhiteTeam-Shadow' -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress $Station -Action Allow | Out-Null
 }
-if ($CoachPw -and -not (Get-LocalUser -Name 'wt-coach' -ErrorAction SilentlyContinue)) { 'whiteteam-win: FAILED wt-coach' } else { 'whiteteam-win: ok' }
+if ($CoachPw -and (Get-WmiObject Win32_ComputerSystem).DomainRole -lt 4 -and -not (Get-LocalUser -Name 'wt-coach' -ErrorAction SilentlyContinue)) { 'whiteteam-win: FAILED wt-coach' } else { 'whiteteam-win: ok' }

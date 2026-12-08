@@ -128,7 +128,7 @@ text. How to use them: [selector.md](selector.md).
 **How broken the Blue boxes start** (`BOX_BROKENNESS`)
 
 - `off`: Every box is clean and consistent, as before.
-- `light`: One ordinary admin snag per box (a stale package list, a held package, a dead mirror).
+- `light`: One ordinary admin snag per box.
 - `medium`: Two snags per box.
 - `heavy`: Four snags per box. Every snag can be fixed by a Blue admin login
 

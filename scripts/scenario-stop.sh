@@ -98,9 +98,9 @@ for row in "${BOXES[@]}"; do
 done
 # Caldera: pause/resume the scheduled attacks
 if [ "$MODE" = stop ]; then
-  CCMD='sudo systemctl stop 'caldera-attack*.timer' && echo scheduled-attacks-paused'
+  CCMD="sudo systemctl stop 'caldera-attack*.timer' && echo scheduled-attacks-paused"
 else
-  CCMD='sudo systemctl start 'caldera-attack*.timer' && echo scheduled-attacks-resumed'
+  CCMD="sudo systemctl start 'caldera-attack*.timer' && echo scheduled-attacks-resumed"
 fi
 if out="$(box 10.0.30.20 ubuntu "$CCMD" 2>&1)"; then
   echo "[stop] caldera: $out"

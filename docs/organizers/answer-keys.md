@@ -284,6 +284,6 @@ the coach/capture services, `/opt/whiteteam`, Red's tooling, or Blue's own acces
 | 6 | `locale` | "Setting locale failed" warnings (`en_XX.UTF-8`) | set a real `LANG` (`update-locale LANG=C.UTF-8` or `localectl set-locale`) |
 | 7 | `repo_key` | repository with a missing signing key: NO_PUBKEY / unsigned error | remove `/etc/apt/sources.list.d/extras-backports.list` or `/etc/yum.repos.d/extras-updates.repo` |
 | 8 | `timezone` | `date` shows Pacific/Auckland time | `timedatectl set-timezone UTC` (or the zone Blue wants) |
-| 9 | `path` | `ip`, `service` and other sbin tools "not found" in a login | fix `PATH` in `/etc/environment` (or call them by full path) |
+| 9 | `ntp` | `timedatectl` says "System clock synchronized: no", the time-sync service is disabled | `timedatectl set-ntp true`, or enable the box's time-sync service (`systemd-timesyncd`, `chronyd`) |
 | 10 | `dpkg` | apt: "dpkg was interrupted, run dpkg --configure -a" (apt boxes only) | `sudo dpkg --configure -a` |
 | 11 | `aptlists` | `apt install` finds no packages (apt boxes only) | `sudo apt update` |

@@ -12,6 +12,10 @@ BOXES_FILE = os.environ.get("OVERVIEW_BOXES", "/etc/overview/boxes.tsv")
 OUT = os.environ.get("GUAC_MAPPING", os.path.join(DIR, "guac", "user-mapping.xml"))
 
 
+def is_dc(box):
+    return re.match(r"dc($|[-._])", box) is not None
+
+
 def windows_boxes():
     """{team: [(box id, label, ip)]} for the Blue Windows boxes"""
     out = {}
@@ -20,6 +24,7 @@ def windows_boxes():
     for l in lines:
         f = [x.strip() for x in l.split("|")] + ["-"] * 9
         if not l.strip() or l.lstrip().startswith("#") or f[3] != "blue" or f[4] != "windows": continue
+        if is_dc(f[0]): continue      # never a domain controller: no shadowing there, and no coach accounts (they would be domain accounts)
         out.setdefault(f[8] if f[8] not in ("", "-") else "1", []).append((f[0], f[1], f[2]))
     return out
 

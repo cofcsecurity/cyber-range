@@ -42,6 +42,7 @@ TRAFFIC_LAG_SEC = int(os.environ.get("TRAFFIC_LAG_SEC", "420"))
 # The organizers' live view and health page (stage 7): written here only when the directory exists, and only the
 # organizer app's user can read it (deploy.sh makes it 750 root:overview-org). Never read by the public app.
 ORG_DIR = os.environ.get("OVERVIEW_ORG_DIR", "/var/lib/overview-org")
+COACH_FEED = os.environ.get("OVERVIEW_COACH_FEED", "/var/lib/overview-coachfeed")   # the delayed coach picture (root:overview-coach 750)
 
 # The boxes come from the setup: /etc/overview/boxes.tsv (deploy.sh copies setups/<setup>/overview-boxes.tsv),
 # one line per box:  id|label|ip|zone|os|kind|port:name,port:name|snapshot path
@@ -143,14 +144,15 @@ def jget(path, errors=None):
         return None
 
 
-def write_private(name, obj):
-    """A file in ORG_DIR that only the organizer app's group can read."""
-    tmp = os.path.join(ORG_DIR, name + ".tmp")
+def write_private(name, obj, d=None):
+    """A file in ORG_DIR (or another private directory) that only that directory's group can read."""
+    d = d or ORG_DIR
+    tmp = os.path.join(d, name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
     with os.fdopen(fd, "w") as f: f.write(json.dumps(obj))
-    try: os.chown(tmp, -1, os.stat(ORG_DIR).st_gid)
+    try: os.chown(tmp, -1, os.stat(d).st_gid)
     except OSError: pass
-    os.replace(tmp, os.path.join(ORG_DIR, name))
+    os.replace(tmp, os.path.join(d, name))
 
 
 def probe(ip, port, t=1.5):
@@ -504,7 +506,7 @@ def main():
                     cdue = [h for h in history if h["ts"] <= t0 - COACH_DELAY_SEC]
                     cshown = dict(cdue[-1]) if cdue else {"starting": True, "wait": int(COACH_DELAY_SEC - (t0 - history[0]["ts"]))}
                     cshown.update(delay=COACH_DELAY_SEC, coach=True)
-                    write_private("coach.json", rules.scrub(cshown))
+                    write_private("coach.json", rules.scrub(cshown), COACH_FEED)   # its own directory: the coach service never reads the undelayed organizer files
                 write_private("health.json", rules.scrub(health.report(
                     hl, t0, time.time() - t0, CYCLE_SEC, DELAY_SEC, shown["ts"] if shown else None, nodes,
                     set(SNAPS), snaps, snap_why, traffic if logs else None, DATA)))

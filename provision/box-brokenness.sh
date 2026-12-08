@@ -78,10 +78,12 @@ s_timezone() {       # the clock shows another zone than the rest of the range
   [ -f /etc/timezone ] && echo Pacific/Auckland > /etc/timezone
   return 0
 }
-s_path() {           # /etc/environment without the sbin directories (ip, service and friends are "not found")
-  [ -f /etc/environment ] || return 1
-  grep -q '^PATH=' /etc/environment 2>/dev/null && return 1
-  echo 'PATH="/usr/local/bin:/usr/bin:/bin:/usr/games"' >> /etc/environment
+s_ntp() {            # time sync switched off: timedatectl says the clock is not synchronized
+  local u done=1
+  for u in systemd-timesyncd chronyd chrony ntp ntpd; do
+    systemctl is-enabled "$u" >/dev/null 2>&1 && { systemctl disable --now "$u" >/dev/null 2>&1; done=0; }
+  done
+  return $done
 }
 s_dpkg() {           # an interrupted dpkg: apt refuses until dpkg --configure -a has been run
   [ $APT = 1 ] || return 1
@@ -92,7 +94,7 @@ s_aptlists() {       # no package lists: nothing can be installed until apt upda
   rm -rf /var/lib/apt/lists/* 2>/dev/null; return 0
 }
 
-POOL="repo_dead hold pip hosts proxy locale repo_key timezone path dpkg aptlists"
+POOL="repo_dead hold pip hosts proxy locale repo_key timezone ntp dpkg aptlists"
 set -- $POOL; TOTAL=$#
 START=$(( (TEAM - 1 + IDX) % TOTAL ))
 DONE=""; COUNT=0; i=0

@@ -7,7 +7,7 @@ flowchart TB
   inet((Internet))
   subgraph vpc["VPC 10.0.0.0/16"]
     subgraph pub["Bastion subnet 10.0.0.0/24 (public)"]
-      bastion["Bastion / jump box<br/>Ubuntu, EIP<br/>SSH (player login, nmap)<br/>WireGuard (optional)"]
+      bastion["Bastion / jump box<br/>Ubuntu, EIP<br/>SSH (player login)<br/>WireGuard (optional)"]
       nat["NAT gateway"]
     end
     subgraph white["White subnet 10.0.20.0/24 (out of scope for Blue)"]
