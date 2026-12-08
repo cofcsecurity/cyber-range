@@ -112,7 +112,8 @@ set_valid() { local k=$1 v=$2 spec; spec="$(set_field "$k" 4)"
            [ "$(( $(printf '%s' "$v" | tr -cd ',' | wc -c) + 1 ))" -le "$(max_blue_teams)" ];;
     kali) case "$v" in ''|*[!0-9]*) return 1;; esac; [ "$v" -le "$(max_kali)" ];;
     int) case "$v" in ''|*[!0-9]*) return 1;; *) return 0;; esac;;
-    int:*) case "$v" in ''|*[!0-9]*) return 1;; esac
+    int:*) [ -z "$v" ] && [ -z "$(set_field "$k" 2)" ] && return 0   # a setting whose default is empty may stay empty
+           case "$v" in ''|*[!0-9]*) return 1;; esac
            local lo="${spec#int:}"; local hi="${lo#*-}"; lo="${lo%-*}"
            [ "$v" -ge "$lo" ] && [ "$v" -le "$hi" ];;
     *) case ",$spec," in *",$v,"*) return 0;; *) return 1;; esac;;
