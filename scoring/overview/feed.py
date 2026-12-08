@@ -79,4 +79,7 @@ def sample(state):
             "score": total[0] if total else None,
             "svc_up": sum(1 for s in svcs if s.get("passing")), "svc_total": len(svcs),
             "boxes_up": sum(1 for n in nodes if n.get("up")), "boxes": len(nodes),
-            "owned": sum(1 for b in boxes.values() if b["red"]), "box": boxes}
+            "owned": sum(1 for b in boxes.values() if b["red"]),
+            # only the boxes with something to say: a healthy box with nobody on it is the default, and with 150 teams the
+            # full list would make every sample (and the replay feed) tens of kilobytes
+            "box": {k: b for k, b in boxes.items() if not b["up"] or b["failing"] or b["red"] or b["people"]}}

@@ -70,11 +70,14 @@ def outages(samples):
     """[(box, start, end or None)] from the per-cycle samples: when each box was down."""
     out, open_ = [], {}
     for s in samples:
-        for box, b in (s.get("box") or {}).items():
+        here = s.get("box") or {}
+        for box, b in here.items():
             if b.get("up") is False and box not in open_:
                 open_[box] = s["ts"]
             elif b.get("up") and box in open_:
                 out.append((box, open_.pop(box), s["ts"]))
+        for box in [k for k in open_ if k not in here]:      # a box left out of a sample is a healthy one
+            out.append((box, open_.pop(box), s["ts"]))
     out += [(box, start, None) for box, start in open_.items()]
     return out
 
@@ -99,7 +102,7 @@ def highlights(events, samples, boxes, now):
     if most and most.get("owned"):
         held = [boxes.get(k, (k, ""))[0] for k, b in most["box"].items() if b.get("red")]
         h.append({"key": "held", "title": "Most boxes Red held", "ts": most["ts"],
-                  "text": "%d at once (%s)" % (most["owned"], ", ".join(held))})
+                  "text": "%d at once (%s%s)" % (most["owned"], ", ".join(held[:6]), ", and %d more" % (len(held) - 6) if len(held) > 6 else "")})
     return h
 
 
