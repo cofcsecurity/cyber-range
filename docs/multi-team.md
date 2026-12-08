@@ -64,7 +64,7 @@ Nothing else, including the spectator view, the coach page and the packets, has 
 
 1. **Address plan.** Team 1 is `10.0.10.0/24` and team k is `10.0.<9+k>.0/24`, so team 11 would land on the scoring subnet
    `10.0.20.0/24`. `BLUE_TEAMS_ADDRESS_CEILING` in the same file (10) is that limit, and Terraform refuses a cap above it. Going past 10
-   needs a new address plan (`blue-teams.tf`, `whitenet.tf`, `rednet.tf`, the VPN pools), not an edit to the cap.
+   needs a new address plan (`blue-teams.tf`, `whitenet.tf`, `rednet.tf`, the VPN pools), not an edit to the cap. The plan for hundreds of teams (design only, not built) is [scale-plan.md](scale-plan.md).
 2. **Cost.** About $0.29 an hour for a full team (10 boxes), $0.21 standard (8), $0.07 mini (5), on top of the shared
    boxes. Run `BLUE_TEAMS=... scripts/range-cost.sh` for the real number before you build.
 3. **AWS quota.** Roughly two vCPUs a box, so a full team is about 20 vCPUs. Check the *Running On-Demand Standard instances*
