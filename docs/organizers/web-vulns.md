@@ -6,7 +6,7 @@ themselves.
 The web box (`10.0.10.10`) serves a made-up anvil and rocket company,
 **ACMEE Corporation** (spelled with two Es on purpose), with a public site
 (catalog, customer reviews, support with a case lookup, about, careers, contact,
-manuals), a staff intranet (`/intranet`) and a site admin panel (`/admin`:
+manuals), a staff intranet (`/intranet`, behind a plain staff login: the same logins as the admin panel) and a site admin panel (`/admin`:
 review queue, job applications, contact messages, staff logins). The code is in
 `provision/web/`.
 
