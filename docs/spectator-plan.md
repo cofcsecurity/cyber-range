@@ -85,7 +85,7 @@ a cyber defense competition is. It is remembered like Motion. When it is on:
 
 - the board opens with "What you are looking at": a few sentences that use the current numbers ("Blue
   keeps 13 of 14 scored services up").
-- each step in "What Red did" gets a line on why it matters (`why` from `story.py`, the same wording
+- each step in "Red Activity" gets a line on why it matters (`why` from `story.py`, the same wording
   everywhere);
 - "Reading the map" moves up, under that introduction.
 

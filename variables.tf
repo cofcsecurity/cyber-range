@@ -84,3 +84,9 @@ variable "spectator_traffic" {
   type        = bool
   default     = false
 }
+
+variable "blue_teams" {
+  description = "The Blue teams, 'people:network' each, comma separated (network = full, standard or mini), e.g. '4:mini,4:mini'. Empty: one full team."
+  type        = string
+  default     = ""
+}

@@ -84,6 +84,7 @@ spec_words() { # a registry "allowed" spec in plain words, for prompts, hints an
     int) echo "a whole number";;
     int:*) echo "a whole number from ${1#int:}" | sed 's/-/ to /';;
     file) echo "the name of a file in the runsheets folder";;
+    teams) echo "players:network for each team, comma separated (network full, standard or mini), like 4:mini,4:mini; empty = one full team; at most $(max_blue_teams) teams (an intentional safety net, see blue-teams-max.env)";;
     "") echo "any text";;
     *) echo "one of: $1" | sed 's/,/, /g';;
   esac
@@ -96,12 +97,17 @@ bad_value() { # key value
 #   int | int:lo-hi | a,b,c | file | ip | url | "" (anything)
 # Values end up inside the saved selection file, which bash sources later, so ip
 # and url only admit characters that cannot break out of a quoted string.
+# The cap on Blue teams: one file, blue-teams-max.env, read here, by Terraform and by the docs (an intentional safety net).
+max_blue_teams() { sed -n 's/^MAX_BLUE_TEAMS=\([0-9]*\).*/\1/p' "$REPO/blue-teams-max.env" | head -1; }
 set_valid() { local k=$1 v=$2 spec; spec="$(set_field "$k" 4)"
   case "$spec" in
     "" ) return 0;;
     ip) [ -z "$v" ] && return 0; printf '%s' "$v" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$';;
     url) [ -z "$v" ] && return 0; printf '%s' "$v" | grep -Eq '^https?://[A-Za-z0-9._~:/?&=%@+,#-]+$';;
     file) [ -z "$v" ] && return 0; [ -f "$REPO/setups/${RANGE_SETUP:-acme}/runsheets/$v.tsv" ] && return 0; return 1;;
+    teams) [ -z "$v" ] && return 0
+           printf '%s' "$v" | grep -Eq '^(([1-9]|[1-5][0-9]|60):(full|standard|mini))(,([1-9]|[1-5][0-9]|60):(full|standard|mini))*$' || return 1
+           [ "$(( $(printf '%s' "$v" | tr -cd ',' | wc -c) + 1 ))" -le "$(max_blue_teams)" ];;
     int) case "$v" in ''|*[!0-9]*) return 1;; *) return 0;; esac;;
     int:*) case "$v" in ''|*[!0-9]*) return 1;; esac
            local lo="${spec#int:}"; local hi="${lo#*-}"; lo="${lo%-*}"
@@ -245,7 +251,7 @@ NL=$'\n'
 # one-line cost estimate for what is chosen right now (scripts/range-cost.sh; nothing saved needed)
 cost_line() {
   RANGE_COST_ENV=1 PRACTICE_MIN="$PRACTICE_MIN" ENABLE_KALI="$(getv ENABLE_KALI)" ENABLE_SCORING="$(getv ENABLE_SCORING)" \
-    ENABLE_WINDOWS="$(getv ENABLE_WINDOWS)" ENABLE_CALDERA="$(getv ENABLE_CALDERA)" ENABLE_DESTRUCTIVE="$(getv ENABLE_DESTRUCTIVE)" \
+    ENABLE_WINDOWS="$(getv ENABLE_WINDOWS)" BLUE_TEAMS="$(getv BLUE_TEAMS)" ENABLE_CALDERA="$(getv ENABLE_CALDERA)" ENABLE_DESTRUCTIVE="$(getv ENABLE_DESTRUCTIVE)" \
     "$REPO/scripts/range-cost.sh" --brief 2>/dev/null
 }
 . "$REPO/scripts/range-timing.sh"
@@ -278,6 +284,18 @@ diagnose() {
   d_add() { eval "$1=\"\${$1:+\$$1\$NL}\$2\""; }
   case "$GRACE_MIN" in ""|*[!0-9]*) d_add D_ERR "grace period must be a whole number of minutes"; return 0;; esac
   case "$PRACTICE_MIN" in ""|*[!0-9]*|0) d_add D_ERR "practice length must be a whole number of minutes (60 / 120 / 435 for a full day, or custom)"; return 0;; esac
+  if [ "$(getv ENABLE_SPECTATOR)" = 1 ]; then
+    if [ "$(getv ENABLE_SPECTATOR_DELAY)" = 0 ]; then
+      d_add D_WARN "the public spectator page is LIVE (no delay): Red and Blue players can open it too and watch the range in real time"
+    else
+      d_add D_NOTE "public spectator page: delayed ${SPECTATOR_DELAY_SEC:-300} s"
+    fi
+    case "$(getv BOX_BROKENNESS)" in light|medium|heavy) d_add D_NOTE "box brokenness: $(getv BOX_BROKENNESS) (ordinary admin snags on every Blue Linux box; answer key in docs/organizers/answer-keys.md)";; esac
+    if [ "$(getv ENABLE_COACH)" = 1 ]; then
+      [ "$(getv ENABLE_COACH_DELAY)" = 0 ] && d_add D_NOTE "coach views: LIVE, read-only" || d_add D_NOTE "coach views: delayed ${SPECTATOR_DELAY_SEC:-300} s, read-only"
+      [ "$(getv ENABLE_COACH_INTERACTIVE)" = 1 ] && d_add D_WARN "interactive coaching is ON: coaches can type into players' terminals and sites, live (always, whatever the coach delay says), logged, and Blue is told"
+    fi
+  fi
   # grace suggestion = the maximum GRACE_REC_MIN of the selection; limit = the maximum
   # TIME_LIMIT_MIN (a stack runs as long as its longest scenario)
   for c in $RANGE_SCENARIOS; do
@@ -506,6 +524,12 @@ printf "  %-24s %s\n" "Grace period" "${GRACE_MIN} min"
 printf "  %-24s %s\n" "Practice length" "${PRACTICE_MIN} min"
 printf "  %-24s %s\n" "Cost" "$(cost_line | sed 's/^Estimated cost: //')"
 printf "  %-24s %s\n" "Red tempo" "${TEMPO_PCT}% of the base attack interval"
+if [ -n "$(getv BLUE_TEAMS)" ]; then   # several Blue teams: each team's network and how hard it is (scripts/lib-teams.sh)
+  ( BLUE_TEAMS="$(getv BLUE_TEAMS)" ENABLE_WINDOWS="$(getv ENABLE_WINDOWS)" CALDERA_ATTACK_INTERVAL_MIN="$(config_value CALDERA_ATTACK_INTERVAL_MIN)"; REPO_DIR="$REPO"; . "$REPO/scripts/lib-teams.sh"
+    for k in $(team_ids); do
+      printf "  %-24s %s\n" "Blue team $k" "$(team_people "$k") players, $(team_network "$k") network ($(team_boxes "$k") boxes), load $(team_pressure "$k") = $(team_level "$k"), attacks every $(team_cadence "$k") min"
+    done )
+fi
 printf "  %-24s %s\n" "Web extras" "$([ -n "$WEB_VULNS" ] && echo custom || echo "scenario default")"
 [ -n "$PLANTS_OFF" ] && printf "  %-24s %s\n" "Plants off" "$PLANTS_OFF"
 for k in $(opt_keys); do printf "  %-24s %s\n" "$(opt_field "$k" 3)" "$([ "$(getv "$k")" = 1 ] && echo on || echo off)"; done

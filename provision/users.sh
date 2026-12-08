@@ -46,22 +46,31 @@ echo "${USERS_B64:-}" | base64 -d 2>/dev/null | while IFS=, read -r box user pas
   [ -z "${user:-}" ] && continue
   id "$user" >/dev/null 2>&1 || useradd -m -s /bin/bash "$user"
   echo "$user:$pass" | chpasswd
+  # the coach view's per-account log (provision/whiteteam-shell.sh), if it is already set up: root's directory, the account's own file
+  if [ -d /var/log/whiteteam ]; then f="/var/log/whiteteam/$user.log"; [ -e "$f" ] || : > "$f"; chown "$user" "$f"; chmod 600 "$f"; fi
   [ "$admin" = yes ] && usermod -aG "$ADMINGRP" "$user"
   echo "users: $user ($([ "$admin" = yes ] && echo admin || echo standard))"
 done
 if [ "${USERS_BOX:-}" = bastion ]; then
-  # the VPC resolver is the range DNS box, which may not answer yet: retry instead of failing once
-  for _ in 1 2 3 4 5 6; do command -v nmap >/dev/null && break; apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq nmap >/dev/null 2>&1 || sleep 10; done
   rm -f /etc/ssh/sshd_config.d/10-player.conf
   # Tunnels (ssh -L) are held to the role's part of the range with PermitOpen, the same split as the
   # VPN (provision/vpn.sh): `player` is Blue, `redplayer` is Red. The Match blocks must come last in
   # the main file; an older one is replaced.
-  BLUE_IPS="10.0.10.5:* 10.0.10.10:* 10.0.10.15:* 10.0.10.20:* 10.0.10.25:* 10.0.10.30:* 10.0.10.40:* 10.0.10.50:* 10.0.10.60:* 10.0.10.80:*"
-  sed -i '/^Match User player/,$d' /etc/ssh/sshd_config
-  sed -i '/^Match User redplayer/,$d' /etc/ssh/sshd_config
+  # TEAM_PREFIX / PLAYER_USER / ALL_BLUE_PREFIXES come from provision-range.sh: team 1 is `player` on 10.0.10, team k is
+  # `player<k>` on its own subnet. One Match block per login, replaced on its own so a later team's run keeps the others.
+  TEAM_PREFIX="${TEAM_PREFIX:-10.0.10}"; PLAYER_USER="${PLAYER_USER:-player}"; ALL_BLUE_PREFIXES="${ALL_BLUE_PREFIXES:-10.0.10}"
+  ips_of() { local out="" p o; for p in "$@"; do for o in 5 10 15 20 25 30 40 50 60 80; do out="$out $p.$o:*"; done; done; echo "${out# }"; }
+  BLUE_IPS="$(ips_of "$TEAM_PREFIX")"; ALL_BLUE_IPS="$(ips_of $ALL_BLUE_PREFIXES)"
+  drop_match() { sed -i "/^Match User $1\$/,/^\$/d" /etc/ssh/sshd_config; }
+  # older builds: one block each for player and redplayer written without a blank line at the end
+  drop_match "$PLAYER_USER"
+  if [ "$PLAYER_USER" = player ]; then
+    drop_match redplayer
+  fi
+  # player, redplayer and player<k> must be the last blocks in the file: Match runs to the end of the file
   cat >> /etc/ssh/sshd_config <<SSHD
 
-Match User player
+Match User $PLAYER_USER
     PasswordAuthentication yes
     AllowTcpForwarding local
     PermitOpen $BLUE_IPS 10.0.20.10:80 10.0.20.10:443 10.0.20.10:8080
@@ -70,17 +79,48 @@ Match User player
     X11Forwarding no
     AllowAgentForwarding no
 
+SSHD
+  if [ "$PLAYER_USER" = player ]; then
+    cat >> /etc/ssh/sshd_config <<SSHD
+
 Match User redplayer
     PasswordAuthentication yes
     AllowTcpForwarding local
-    PermitOpen $BLUE_IPS 10.0.30.10:* 10.0.30.20:* 10.0.20.10:80 10.0.20.10:443
+    PermitOpen $ALL_BLUE_IPS 10.0.30.10:* 10.0.30.20:* 10.0.20.10:80 10.0.20.10:443
     GatewayPorts no
     PermitTunnel no
     X11Forwarding no
     AllowAgentForwarding no
+
 SSHD
+  fi
   # the organizer account's files (VPN configs, keys) stay out of the player's reach
   chmod 700 /home/ubuntu 2>/dev/null || true
   if sshd -t; then systemctl reload ssh 2>/dev/null || systemctl reload sshd; else echo "users: sshd config test failed, not reloaded" >&2; fi
-  echo "users: player login enabled, nmap $(command -v nmap)"
+  # The player logins have a shell here, and this subnet can reach every Blue team: hold each login to its own part of the range
+  # (provision/player-jail.sh), and keep the logins' homes private from each other.
+  install -m 755 /tmp/provision/player-jail.sh /usr/local/sbin/range-player-jail
+  /usr/local/sbin/range-player-jail add "$PLAYER_USER" "${TEAM_PREFIX}.0/24" 80,443,8080
+  if [ "$PLAYER_USER" = player ]; then
+    RED_NETS="10.0.30.0/24"; for p in $ALL_BLUE_PREFIXES; do RED_NETS="$RED_NETS,$p.0/24"; done
+    /usr/local/sbin/range-player-jail add redplayer "$RED_NETS" 80,443
+  fi
+  cat > /etc/systemd/system/range-player-jail.service <<'UNIT'
+[Unit]
+Description=Range jump box: hold each player login to its own part of the range
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/range-player-jail apply
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload; systemctl enable range-player-jail >/dev/null 2>&1
+  for h in /home/player /home/player[0-9] /home/redplayer; do [ -d "$h" ] && chmod 750 "$h"; done
+  for u in "$PLAYER_USER" redplayer; do id "$u" >/dev/null 2>&1 && gpasswd -d "$u" sudo >/dev/null 2>&1; done
+  echo "users: player logins held to their own networks"
+  echo "users: player login enabled"
 fi

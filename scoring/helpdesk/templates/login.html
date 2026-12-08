@@ -6,6 +6,6 @@
   <label>Username</label><input name="username" required autofocus>
   <label>Password</label><input type="password" name="password" required>
   <button>Sign in</button>
-  <p class="muted">Logins: <code>blueteam</code>, <code>goldteam</code>.</p>
+  <p class="muted">Logins: {% for l in blue_logins|default(["blueteam"]) %}<code>{{ l }}</code>, {% endfor %}<code>goldteam</code>.</p>
 </form>
 {% endblock %}

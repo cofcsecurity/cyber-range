@@ -49,7 +49,7 @@ resource "aws_security_group" "scoring" {
     from_port   = 8080
     to_port     = 8080
     protocol    = "tcp"
-    cidr_blocks = ["10.0.0.0/24", "10.0.10.0/24"]
+    cidr_blocks = concat(["10.0.0.0/24"], local.blue_cidrs)
     description = "Help Desk from the bastion and blue subnets only"
   }
 

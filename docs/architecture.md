@@ -7,7 +7,7 @@ flowchart TB
   inet((Internet))
   subgraph vpc["VPC 10.0.0.0/16"]
     subgraph pub["Bastion subnet 10.0.0.0/24 (public)"]
-      bastion["Bastion / jump box<br/>Ubuntu, EIP<br/>SSH (player login, nmap)<br/>WireGuard (optional)"]
+      bastion["Bastion / jump box<br/>Ubuntu, EIP<br/>SSH (player login)<br/>WireGuard (optional)"]
       nat["NAT gateway"]
     end
     subgraph white["White subnet 10.0.20.0/24 (out of scope for Blue)"]
@@ -93,7 +93,7 @@ flowchart LR
   user -- "VPN mode: WireGuard" --> bastion
   bastion --> boxes["blue / red boxes"]
   agents["sandcat agents<br/>(splunk user)"] -- "beacon :8888" --> caldera
-  caldera -- "timer: Discovery, Collection, Thief<br/>every 20 min" --> agents
+  caldera -- "timer: Discovery, Collection, Thief<br/>on a timer" --> agents
   clients["blue Linux boxes"] -- "Elastic Agent / syslog" --> so["Security Onion (on-prem)"]
   scoring -- "HTTP / DNS / SQL / SMB / mail checks" --> boxes
   blue2["Blue team"] -- "password-change tickets" --> hd["Help Desk (white subnet)"]

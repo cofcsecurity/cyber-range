@@ -29,12 +29,14 @@ BASTION_USER="${BASTION_USER:-ubuntu}"
 SCORING_USER="${SCORING_USER:-ubuntu}"
 ENABLE_WIN_LIFELINE="${ENABLE_WIN_LIFELINE:-0}"; ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
 ENABLE_SPECTATOR="${ENABLE_SPECTATOR:-1}"; SPECTATOR_DELAY_SEC="${SPECTATOR_DELAY_SEC:-300}"
+ENABLE_COACH="${ENABLE_COACH:-0}"; ENABLE_COACH_INTERACTIVE="${ENABLE_COACH_INTERACTIVE:-0}"; COACH_DELAY_SEC="${COACH_DELAY_SEC:-$SPECTATOR_DELAY_SEC}"   # docs/coach-view.md
 # the traffic view's flow log group (spectator-traffic.tf); empty when ENABLE_SPECTATOR_TRAFFIC is off
 TRAFFIC_LOG_GROUP="$(terraform output -raw spectator_traffic_log_group 2>/dev/null || true)"
 case "$TRAFFIC_LOG_GROUP" in /cyber-range/*) ;; *) TRAFFIC_LOG_GROUP="";; esac
 SSH_KEY="${SSH_KEY:-$HOME/Documents/range.pem}"
 [ -f "$SSH_KEY" ] || { echo "[scoring] SSH key not found: $SSH_KEY (set SSH_KEY)" >&2; exit 1; }
 
+. "$REPO_DIR/scripts/lib-teams.sh"
 JUMP="${BASTION_USER}@${BASTION_HOST}"
 BASE=(-i "$SSH_KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR)
 PROXY="ssh -i $SSH_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR -W %h:%p $JUMP"
@@ -58,10 +60,39 @@ cat "$SSH_KEY" | box 'sudo tee /etc/helpdesk/recover.pem >/dev/null && sudo chmo
 log "copying scoring/ to /opt/scoring..."
 box 'sudo mkdir -p /opt/scoring && sudo chown -R '"$SCORING_USER"' /opt/scoring'
 COPYFILE_DISABLE=1 tar --no-xattrs -C scoring --exclude=./.env -cf - . | box 'tar -xf - -C /opt/scoring'
+# Blue teams (docs/multi-team.md): one Blue team per entry of BLUE_TEAMS, each with its own services and passwords
+RENDER_ARGS=(); HD_TEAMS=""
+for k in $(team_ids); do
+  RENDER_ARGS+=("$k:$(team_prefix "$k"):$(team_network "$k"):$(team_root "$k")/provision/range.env")
+  HD_TEAMS="${HD_TEAMS:+$HD_TEAMS,}$k:$(team_prefix "$k"):$(team_network "$k")"
+done
+BLUE_TEAM_COUNT="$(team_count)"
+python3 scoring/render-competition.py scoring/competition.yaml.tmpl "${RENDER_ARGS[@]}" | box 'cat > /opt/scoring/competition.yaml.tmpl'
 # the spectator overview's box list belongs to the setup (docs/spectator.md)
 OV_BOXES="$REPO_DIR/setups/${RANGE_SETUP:-acme}/overview-boxes.tsv"
 if [ -f "$OV_BOXES" ]; then
-  box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null' < "$OV_BOXES"
+  if [ "$(team_count)" -gt 1 ]; then
+    # several Blue teams: the non-Blue boxes once, then each team's own Blue boxes (ids <box>-t<k> after team 1, its prefix,
+    # only the boxes its network has) with the team in a 9th field, and /etc/overview/teams.json for the map and the score line
+    OVT="$(mktemp -d)"
+    { grep -Ev '^[[:space:]]*[a-z0-9_-]+\|[^|]*\|[^|]*\|blue\|' "$OV_BOXES"
+      for k in $(team_ids); do
+        s=""; [ "$k" != 1 ] && s="-t$k"
+        while IFS='|' read -r id label ip zone osn kind ports snap rest; do
+          [ "$zone" = blue ] || continue; team_has "$k" "$id" || continue
+          printf '%s|%s|%s|blue|%s|%s|%s|%s|%s\n' "$id$s" "$label" "${ip/10.0.10./$(team_prefix "$k").}" "$osn" "$kind" "$ports" "${snap:--}" "$k"
+        done < <(grep -E '^[[:space:]]*[a-z0-9_-]+\|[^|]*\|[^|]*\|blue\|' "$OV_BOXES")
+      done; } > "$OVT/boxes.tsv"
+    box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null' < "$OVT/boxes.tsv"
+    for k in $(team_ids); do
+      printf '{"team": "%s", "name": "%s", "people": %s, "network": "%s", "boxes": %s, "level": "%s", "pressure": %s, "cadence_min": %s}\n' \
+        "$k" "$([ "$k" = 1 ] && echo Blue || echo "Blue$k")" "$(team_people "$k")" "$(team_network "$k")" "$(team_boxes "$k")" "$(team_level "$k")" "$(team_pressure "$k")" "$(team_cadence "$k")"
+    done | python3 -c 'import sys, json; print(json.dumps([json.loads(l) for l in sys.stdin]))' > "$OVT/teams.json"
+    box 'sudo tee /etc/overview/teams.json >/dev/null' < "$OVT/teams.json"
+  else
+    box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null' < "$OV_BOXES"
+    box 'sudo rm -f /etc/overview/teams.json'
+  fi
 else
   log "no $OV_BOXES: the spectator overview shows only the jump box and the scoring box"
 fi
@@ -83,10 +114,14 @@ never_show() {
     [ -f "$f" ] && (WEB_VULNS=""; . "$f" >/dev/null 2>&1; echo "$WEB_VULNS") | tr ', ' '\n\n' | sed -n 's/^\([a-z0-9]*_[a-z0-9_]*\)$/text: \1/p'
   done
   for v in "${RANGE_DB_PASSWORD:-}" "${RANGE_SMB_PASSWORD:-}" "${RANGE_MAIL_PASSWORD:-}"; do [ -n "$v" ] && printf 'text: %s\n' "$v"; done
+  # every other Blue team's service passwords too, and every team's logins (.teams/team-<k>)
+  for k in $(seq 2 "$(team_count)"); do
+    sed -n 's/^RANGE_\(DB\|SMB\|MAIL\|MYSQL_ROOT\)_PASSWORD=\(.*\)$/text: \2/p' "$(team_root "$k")/provision/range.env"
+  done
   true
 }
 never_show | box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/never-show.txt >/dev/null && sudo chmod 600 /etc/overview/never-show.txt'
-box "RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC SPECTATOR_MOTION=${SPECTATOR_MOTION:-1} TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
+box "BLUE_TEAM_COUNT=$BLUE_TEAM_COUNT HD_TEAMS=$HD_TEAMS RESET_DB=$RESET_DB ENABLE_SPECTATOR=$ENABLE_SPECTATOR SPECTATOR_DELAY_SEC=$SPECTATOR_DELAY_SEC ENABLE_COACH=$ENABLE_COACH ENABLE_COACH_INTERACTIVE=$ENABLE_COACH_INTERACTIVE COACH_DELAY_SEC=$COACH_DELAY_SEC SPECTATOR_MOTION=${SPECTATOR_MOTION:-1} TRAFFIC_LOG_GROUP=$TRAFFIC_LOG_GROUP BASTION_HOST=$BASTION_HOST RECOVERY_DELAY_MIN=${RECOVERY_DELAY_MIN:-10} RECOVERY_COST=${RECOVERY_COST:-0} RECOVERY_BUDGET=${RECOVERY_BUDGET:-0} HD_AUTO_RECOVERY=${HD_AUTO_RECOVERY:-1} HD_AUTO_APPLY=${HD_AUTO_APPLY:-1} HD_AUTO_REPLY=${HD_AUTO_REPLY:-1} ENABLE_RECOVERY=$ENABLE_RECOVERY ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE RANGE_USER=$RANGE_USER RANGE_DB_PASSWORD=$RANGE_DB_PASSWORD RANGE_SMB_PASSWORD=$RANGE_SMB_PASSWORD RANGE_MAIL_PASSWORD=$RANGE_MAIL_PASSWORD RANGE_DOMAIN=$RANGE_DOMAIN RANGE_DB=$RANGE_DB RANGE_MAILBOX=$RANGE_MAILBOX RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER bash -s" <<'REMOTE'
 set -euo pipefail
 cd /opt/scoring
 if [ ! -f .env ]; then
@@ -117,7 +152,12 @@ if [ ! -f credentials.txt ] || [ "$RESET_DB" = 1 ]; then
   W=$(openssl rand -hex 6); R=$(openssl rand -hex 6); B=$(openssl rand -hex 6)
   printf 'whiteteamuser:%s\nredteamuser:%s\nblueuser1:%s\n' "$W" "$R" "$B" > credentials.txt
   chmod 600 credentials.txt
-  sed -e "s/__WHITE_PASSWORD__/$W/" -e "s/__RED_PASSWORD__/$R/" -e "s/__BLUE_PASSWORD__/$B/" \
+  # one scoreboard login per Blue team: blueuser<k>, its own password
+  TEAMSED=""
+  for k in $(seq 2 "${BLUE_TEAM_COUNT:-1}"); do
+    P=$(openssl rand -hex 6); printf 'blueuser%s:%s\n' "$k" "$P" >> credentials.txt; TEAMSED="$TEAMSED -e s/__BLUE_PASSWORD_${k}__/$P/"
+  done
+  sed -e "s/__WHITE_PASSWORD__/$W/" -e "s/__RED_PASSWORD__/$R/" -e "s/__BLUE_PASSWORD__/$B/" $TEAMSED \
     -e "s/__RANGE_USER__/$RANGE_USER/g" -e "s/__RANGE_DB_PASSWORD__/$RANGE_DB_PASSWORD/g" -e "s/__RANGE_SMB_PASSWORD__/$RANGE_SMB_PASSWORD/g" -e "s/__RANGE_MAIL_PASSWORD__/$RANGE_MAIL_PASSWORD/g" -e "s/__RANGE_DOMAIN__/$RANGE_DOMAIN/g" \
     -e "s/__RANGE_DB__/$RANGE_DB/g" -e "s/__RANGE_MAILBOX_USER__/$RANGE_MAILBOX_USER/g" -e "s/__RANGE_MAILBOX__/$RANGE_MAILBOX/g" \
     competition.yaml.tmpl > competition.yaml
@@ -145,6 +185,8 @@ sudo chmod 440 /etc/sudoers.d/helpdesk && sudo visudo -cf /etc/sudoers.d/helpdes
 sudo mkdir -p /var/lib/helpdesk && sudo chown helpdesk /var/lib/helpdesk
 if [ ! -f /etc/helpdesk.env ] || [ "$RESET_DB" = 1 ]; then
   HB=$(openssl rand -hex 5); HG=$(openssl rand -hex 5)
+  HBX=""; for k in $(seq 2 "${BLUE_TEAM_COUNT:-1}"); do HBX="$HBX
+HD_BLUE_PASSWORD_$k=$(openssl rand -hex 5)"; done
   sudo sh -c "cat > /etc/helpdesk.env" <<ENVF
 HELPDESK_DB=/var/lib/helpdesk/helpdesk.db
 HELPDESK_SECRET=$(openssl rand -hex 32)
@@ -163,16 +205,18 @@ RANGE_MAILBOX=$RANGE_MAILBOX
 RANGE_MAILBOX_USER=$RANGE_MAILBOX_USER
 HD_BLUE_PASSWORD=$HB
 HD_GOLD_PASSWORD=$HG
+HD_TEAMS=$HD_TEAMS$HBX
 ENVF
   sudo chmod 640 /etc/helpdesk.env && sudo chgrp helpdesk /etc/helpdesk.env
   sudo rm -f /var/lib/helpdesk/helpdesk.db
   sudo install -o helpdesk -g helpdesk -m 644 /dev/null /var/lib/helpdesk/helpdesk.db   # owned by the app, not by the root timer
   sed -i '/^helpdesk-/d' credentials.txt
   printf 'helpdesk-blue(user blueteam):%s\nhelpdesk-gold(user goldteam):%s\n' "$HB" "$HG" >> credentials.txt
+  for k in $(seq 2 "${BLUE_TEAM_COUNT:-1}"); do printf 'helpdesk-blue(user blueteam%s):%s\n' "$k" "$(sed -n "s/^HD_BLUE_PASSWORD_$k=//p" /etc/helpdesk.env)" >> credentials.txt; done
 fi
 # The event switches can change between deploys without a --reset-db; refresh them
 # every run (whole numbers only, so plain sed is safe).
-for kv in "HD_AUTO_RECOVERY=$HD_AUTO_RECOVERY" "HD_AUTO_APPLY=$HD_AUTO_APPLY" "HD_AUTO_REPLY=$HD_AUTO_REPLY" "ENABLE_RECOVERY=$ENABLE_RECOVERY" "ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE" \
+for kv in "HD_TEAMS=$HD_TEAMS" "HD_AUTO_RECOVERY=$HD_AUTO_RECOVERY" "HD_AUTO_APPLY=$HD_AUTO_APPLY" "HD_AUTO_REPLY=$HD_AUTO_REPLY" "ENABLE_RECOVERY=$ENABLE_RECOVERY" "ENABLE_WIN_LIFELINE=$ENABLE_WIN_LIFELINE" \
           "RECOVERY_DELAY_MIN=$RECOVERY_DELAY_MIN" "RECOVERY_COST=$RECOVERY_COST" "RECOVERY_BUDGET=$RECOVERY_BUDGET"; do
   sudo sed -i "/^${kv%%=*}=/d" /etc/helpdesk.env && echo "$kv" | sudo tee -a /etc/helpdesk.env >/dev/null
 done
@@ -230,6 +274,13 @@ if [ "${ENABLE_SPECTATOR:-1}" = 1 ]; then
   id overview >/dev/null 2>&1 || sudo useradd -r -m -d /var/lib/overview -s /usr/sbin/nologin overview
   sudo usermod -c "Range spectator overview - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview
   sudo install -d -o overview -g overview -m 755 /var/lib/overview
+  # HTTPS for the public page: its own self-signed certificate (a browser warns once, like the scoreboard),
+  # readable by the overview group only, never the scoreboard's key
+  sudo install -d -m 755 /etc/overview
+  if [ ! -s /etc/overview/tls.key ]; then
+    sudo openssl req -x509 -nodes -newkey rsa:2048 -days 30 -subj "/CN=spectator" -keyout /etc/overview/tls.key -out /etc/overview/tls.crt 2>/dev/null
+  fi
+  sudo chgrp overview /etc/overview/tls.key /etc/overview/tls.crt && sudo chmod 640 /etc/overview/tls.key && sudo chmod 644 /etc/overview/tls.crt
   # the web app (user overview) applies the spoiler list too: readable by root and the overview group only
   [ -f /etc/overview/never-show.txt ] && sudo chgrp overview /etc/overview/never-show.txt && sudo chmod 640 /etc/overview/never-show.txt
   sudo tee /opt/scoring/overview/README-OUT-OF-SCOPE.txt >/dev/null <<'NOTE'
@@ -238,7 +289,7 @@ It shows people watching the range which boxes are up, who is logged in and how 
 minutes late. It does not change anything on any box. Do not stop, attack or "clean up" it: it is not malware.
 If this box or its services go down, the spectators simply see that. Details: docs/spectator.md
 NOTE
-  printf 'SPECTATOR_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
+  printf 'SPECTATOR_DELAY_SEC=%s\nENABLE_COACH=%s\nENABLE_COACH_INTERACTIVE=%s\nCOACH_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${ENABLE_COACH:-0}" "${ENABLE_COACH_INTERACTIVE:-0}" "${COACH_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
   # The organizers' copy (docs/spectator-plan.md, stage 7): live, behind a password, on 127.0.0.1:8091 only, run as
   # its own user. The collector writes the live files into a directory only that user's group can read; the public
   # app's user (overview) cannot. The password is made for this page alone and only its hash stays on the box.
@@ -277,7 +328,7 @@ After=network-online.target
 User=overview
 EnvironmentFile=/etc/overview.env
 WorkingDirectory=/opt/scoring/overview
-ExecStart=/usr/bin/gunicorn -w 2 -b 0.0.0.0:8090 app:app
+ExecStart=/usr/bin/gunicorn -w 2 -b 0.0.0.0:8090 --certfile /etc/overview/tls.crt --keyfile /etc/overview/tls.key app:app
 Restart=always
 NoNewPrivileges=true
 ProtectSystem=strict
@@ -308,6 +359,162 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+  # WHITE TEAM coach view (docs/coach-view.md): one login per Blue team, read-only, loopback 127.0.0.1:8092 only, own user.
+  # The capture service reads the Blue Linux boxes' shell logs over SSM. Passwords are made here, only hashes stay.
+  if [ "$ENABLE_COACH" = 1 ]; then
+    id overview-coach >/dev/null 2>&1 || sudo useradd -r -M -d /nonexistent -s /usr/sbin/nologin overview-coach
+    sudo usermod -a -G overview -c "Range coach view - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview-coach
+    sudo install -d -o overview-coach -g overview-coach -m 750 /var/lib/overview-coach
+    sudo install -d -o root -g overview-coach -m 750 /var/lib/overview-coachfeed   # the delayed picture; the undelayed organizer files stay unreadable to the coach service
+    sudo rm -f /var/lib/overview-org/coach.json
+    # A tunnel-only login for coaches: it can forward to the coach pages and nothing else (no shell, no sudo, no files, no other port),
+    # so a coach never needs the range key (ubuntu on this box could read every credential). Password login for this one account only.
+    id coach-tunnel >/dev/null 2>&1 || sudo useradd -M -d /nonexistent -s /usr/sbin/nologin -c "WHITE TEAM coach tunnel - tunnel only, OUT OF SCOPE for Red and Blue" coach-tunnel
+    if [ ! -s /etc/overview/coach-tunnel.set ] || [ "$RESET_DB" = 1 ]; then
+      TP=$(openssl rand -hex 12); echo "coach-tunnel:$TP" | sudo chpasswd; sudo touch /etc/overview/coach-tunnel.set
+      sed -i '/^coach-tunnel/d' credentials.txt
+      printf 'coach-tunnel(coaches: ssh -N -L 8092:localhost:8092 coach-tunnel@10.0.20.10 over your coach VPN config, or scripts/coach-tunnel.sh; tunnel only, no shell):%s\n' "$TP" >> credentials.txt
+    fi
+    PO="$(for q in 8092 8095 $(seq 8100 8139); do printf '127.0.0.1:%s localhost:%s ' "$q" "$q"; done)"   # sshd compares the name the client asked for, so both spellings
+    sudo sed -i '/^# BEGIN WHITE TEAM coach tunnel/,/^# END WHITE TEAM coach tunnel/d' /etc/ssh/sshd_config
+    sudo tee -a /etc/ssh/sshd_config >/dev/null <<CONF
+
+# BEGIN WHITE TEAM coach tunnel (docs/coach-view.md): forwards to the coach pages only, nothing else
+Match User coach-tunnel
+    PasswordAuthentication yes
+    AuthenticationMethods password
+    AllowTcpForwarding local
+    PermitOpen $PO
+    PermitTTY no
+    X11Forwarding no
+    AllowAgentForwarding no
+    AllowStreamLocalForwarding no
+    PermitTunnel no
+    GatewayPorts no
+    ForceCommand /usr/sbin/nologin
+# END WHITE TEAM coach tunnel
+CONF
+    if sudo sshd -t 2>/dev/null; then sudo systemctl reload ssh 2>/dev/null || sudo systemctl reload sshd; else sudo sed -i '/^# BEGIN WHITE TEAM coach tunnel/,/^# END WHITE TEAM coach tunnel/d' /etc/ssh/sshd_config; echo "coach tunnel: sshd test failed, account left unusable"; sudo usermod -L coach-tunnel; fi
+    if [ ! -s /etc/overview/coach.json ] || [ "$RESET_DB" = 1 ]; then
+      CJ="{}"; sed -i '/^overview-coach/d' credentials.txt
+      for k in $(seq 1 "$BLUE_TEAM_COUNT"); do
+        CU="coach"; [ "$k" -gt 1 ] && CU="coach$k"
+        CP=$(openssl rand -hex 12)
+        CJ=$(printf '%s' "$CP" | CJ="$CJ" CU="$CU" CK="$k" python3 -c 'import sys, os, json; from werkzeug.security import generate_password_hash as g; d = json.loads(os.environ["CJ"]); pw = sys.stdin.read(); import hashlib; d[os.environ["CU"]] = {"team": os.environ["CK"], "hash": g(pw), "sha256": hashlib.sha256(pw.encode()).hexdigest()}; print(json.dumps(d))')
+        printf 'overview-coach(team %s: user %s; tunnel with the coach-tunnel line, then http://localhost:8092; Windows shadowing, interactive only: add -L 8095:localhost:8095):%s\n' "$k" "$CU" "$CP" >> credentials.txt
+      done
+      printf '%s' "$CJ" | sudo tee /etc/overview/coach.json >/dev/null
+    fi
+    sudo chgrp overview-coach /etc/overview/coach.json && sudo chmod 640 /etc/overview/coach.json
+    sudo tee /etc/systemd/system/overview-coach.service >/dev/null <<UNIT
+[Unit]
+Description=Range coach view on 127.0.0.1:8092, one login per Blue team (WHITE TEAM, read-only, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target
+
+[Service]
+User=overview-coach
+EnvironmentFile=/etc/overview.env
+WorkingDirectory=/opt/scoring/overview
+ExecStart=/usr/bin/gunicorn -w 1 -k gthread --threads 16 --timeout 0 -b 127.0.0.1:8092 coach:app
+Restart=always
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/overview-coach
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    sudo tee /etc/systemd/system/overview-coach-capture.service >/dev/null <<UNIT
+[Unit]
+Description=Range coach view capture: reads the Blue boxes' shell logs over SSM (WHITE TEAM, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target
+
+[Service]
+User=overview-coach
+EnvironmentFile=/etc/overview.env
+ExecStart=/usr/bin/python3 /opt/scoring/overview/coach_capture.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/overview-coach
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    if [ "$ENABLE_COACH_INTERACTIVE" = 1 ]; then
+      # live terminals in the coach page need websockets; the sites are proxied per box (docs/coach-view.md)
+      python3 -c 'import flask_sock' 2>/dev/null || sudo apt-get install -y -qq python3-flask-sock >/dev/null 2>&1 \
+        || { sudo apt-get install -y -qq python3-pip >/dev/null 2>&1; sudo pip3 install --break-system-packages -q flask-sock >/dev/null 2>&1 || sudo pip3 install -q flask-sock; }
+      sudo tee /etc/systemd/system/overview-coach-proxy.service >/dev/null <<UNIT
+[Unit]
+Description=Range coach view, sites of the Blue web and mail boxes on 127.0.0.1:8100 and up (WHITE TEAM, OUT OF SCOPE for Red and Blue: not malware, do not touch)
+After=network-online.target
+
+[Service]
+User=overview-coach
+EnvironmentFile=/etc/overview.env
+ExecStart=/usr/bin/python3 /opt/scoring/overview/coach_proxy.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/overview-coach
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+      sudo systemctl daemon-reload
+      sudo systemctl enable overview-coach-proxy >/dev/null 2>&1
+      sudo systemctl restart overview-coach-proxy
+    else
+      sudo systemctl disable --now overview-coach-proxy >/dev/null 2>&1 || true
+    fi
+    # Shadowing Windows players in the browser: Apache Guacamole on this box (docker, loopback 127.0.0.1:8095 only, WHITE TEAM)
+    if [ "$ENABLE_COACH_INTERACTIVE" = 1 ]; then
+      sudo install -d -o overview-coach -g overview-coach -m 755 /var/lib/overview-coach/guac
+      sudo -u overview-coach COACH_DIR=/var/lib/overview-coach python3 /opt/scoring/overview/coach_guac.py >/dev/null 2>&1 || true
+      [ -s /var/lib/overview-coach/guac/user-mapping.xml ] || echo '<user-mapping/>' | sudo -u overview-coach tee /var/lib/overview-coach/guac/user-mapping.xml >/dev/null
+      sudo chmod 644 /var/lib/overview-coach/guac/user-mapping.xml
+      sudo docker rm -f whiteteam-guacamole whiteteam-guacd >/dev/null 2>&1 || true
+      sudo docker network create whiteteam-guac >/dev/null 2>&1 || true
+      sudo docker run -d --restart unless-stopped --name whiteteam-guacd --network whiteteam-guac --label whiteteam=coach-view \
+        guacamole/guacd:1.5.5 >/dev/null
+      sudo docker run -d --restart unless-stopped --name whiteteam-guacamole --network whiteteam-guac --label whiteteam=coach-view \
+        -e GUACD_HOSTNAME=whiteteam-guacd -e GUACAMOLE_HOME=/etc/guac-home -p 127.0.0.1:8095:8080 \
+        -v /var/lib/overview-coach/guac:/etc/guac-home:ro guacamole/guacamole:1.5.5 >/dev/null
+      # the container copies its home at start, so a changed login file restarts it
+      sudo tee /etc/systemd/system/whiteteam-guac-reload.path >/dev/null <<'UNIT'
+[Unit]
+Description=WHITE TEAM coach view: Guacamole login file changed
+[Path]
+PathChanged=/var/lib/overview-coach/guac/user-mapping.xml
+[Install]
+WantedBy=multi-user.target
+UNIT
+      sudo tee /etc/systemd/system/whiteteam-guac-reload.service >/dev/null <<'UNIT'
+[Unit]
+Description=WHITE TEAM coach view: restart Guacamole to read its login file
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker restart whiteteam-guacamole
+UNIT
+      sudo systemctl daemon-reload; sudo systemctl enable --now whiteteam-guac-reload.path >/dev/null 2>&1
+    else
+      sudo docker rm -f whiteteam-guacamole whiteteam-guacd >/dev/null 2>&1 || true
+    fi
+    sudo systemctl daemon-reload
+    sudo systemctl enable overview-coach overview-coach-capture >/dev/null 2>&1
+    sudo systemctl restart overview-coach overview-coach-capture
+  else
+    sudo systemctl disable --now overview-coach overview-coach-capture >/dev/null 2>&1 || true
+  fi
   sudo systemctl daemon-reload
   sudo systemctl enable overview-collector overview-web overview-organizers >/dev/null 2>&1
   sudo systemctl restart overview-collector overview-web overview-organizers
@@ -316,6 +523,16 @@ else
 fi
 export COMPOSE_PROFILES=db
 DC="sudo -E docker compose -f docker-compose.yml --env-file .env"
+if [ "$BLUE_TEAM_COUNT" -gt 1 ]; then
+  # ScoringEngine insists every Blue team has the very same services, but a mini network has no samba/Windows boxes.
+  # Teams are different sizes here, so check each team against its own services when the competition loads.
+  IMG_TAG="$(sed -n 's/^SCORINGENGINE_IMAGE_TAG=//p' .env | tail -1)"
+  sudo docker run --rm --entrypoint cat "ghcr.io/scoringengine/scoringengine/bootstrap:${IMG_TAG:-3.1.0}" /app/scoring_engine/competition.py > /tmp/competition.py
+  grep -q 'if self.required_services is None:' /tmp/competition.py || { echo "[scoring] cannot patch competition.py for several teams" >&2; exit 1; }
+  sed 's/if self.required_services is None:/if True:  # multi-team: each team is checked against its own services/' /tmp/competition.py | sudo tee competition_multi.py >/dev/null
+  printf 'services:\n  bootstrap:\n    volumes:\n      - ./competition_multi.py:/app/scoring_engine/competition.py:ro\n' | sudo tee docker-compose.multi.yml >/dev/null
+  DC="sudo -E docker compose -f docker-compose.yml -f docker-compose.multi.yml --env-file .env"
+fi
 if [ "$RESET_DB" = 1 ]; then
   # bootstrap's own --overwrite-db deadlocks on its metadata locks, so drop the
   # database instead and let a normal bootstrap load competition.yaml.

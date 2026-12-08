@@ -13,7 +13,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 [ -z "${RANGE_COST_ENV:-}" ] && [ -f "$REPO/.range-selection.env" ] && { set -a; . "$REPO/.range-selection.env"; set +a; }
 BRIEF=0; HOURS=""
 while [ $# -gt 0 ]; do case "$1" in --brief) BRIEF=1;; --hours) HOURS="$2"; shift;; -h|--help) sed -n 2,10p "$0"; exit 0;; *) echo "unknown option: $1" >&2; exit 2;; esac; shift; done
-python3 - "$BRIEF" "$HOURS" <<'PY'
+REPO_DIR="$REPO" python3 - "$BRIEF" "$HOURS" <<'PY'
 import os, sys
 brief, hours_arg = sys.argv[1] == "1", sys.argv[2]
 e = lambda k, d="1": os.environ.get(k, d) not in ("0", "")
@@ -30,12 +30,32 @@ BOXES = [  # name, type, GB, group (None = always built)
     ("kali", "t2.micro", 30, "ENABLE_KALI"),
 ]
 caldera_box = e("ENABLE_CALDERA") or e("ENABLE_DESTRUCTIVE", "0")
-rows, tot = [], 0.0
+# Blue teams (docs/multi-team.md): BLUE_TEAMS = "players:network,..." (empty = one full team of 8). The Blue boxes above are
+# one team's; every further team adds its own set, only the boxes its network has.
+BLUE = ("dns", "web", "mysql", "samba", "mail", "mongo", "dc", "fs", "ws1", "ws2")
+MISSING = {"full": set(), "standard": {"fs", "ws2"}, "mini": {"samba", "dc", "fs", "ws1", "ws2"}}
+teams = []
+for part in [s.strip() for s in os.environ.get("BLUE_TEAMS", "").split(",") if s.strip()] or ["8:full"]:
+    ppl, _, net = part.partition(":"); teams.append((int(ppl or 8), net or "full"))
+# the cap lives in blue-teams-max.env (an intentional safety net): say so here rather than quoting a number of our own
+try:
+    import re as _re
+    _cap = int(_re.search(r"^MAX_BLUE_TEAMS=(\d+)", open(os.path.join(os.environ.get("REPO_DIR", "."), "blue-teams-max.env")).read(), _re.M).group(1))
+    if len(teams) > _cap: print("NOTE: %d Blue teams is over the cap of %d in blue-teams-max.env; Terraform will refuse this range (docs/multi-team.md, Raising the cap)." % (len(teams), _cap), file=sys.stderr)
+except (OSError, AttributeError, ValueError): pass
+def has(net, box): return box not in MISSING.get(net, set()) and (box not in ("dc", "fs", "ws1", "ws2") or e("ENABLE_WINDOWS"))
+rows, tot, team_h = [], 0.0, {}
 for name, typ, gb, grp in BOXES:
     on = True if grp is None else (caldera_box if grp == "CALDERA_BOX" else e(grp))
     if not on: continue
-    h = P[typ] + gb * 0.08 / 730            # instance + gp3 volume
-    rows.append((name, typ.replace("w.", "") + (" (Windows)" if typ.startswith("w.") else ""), h)); tot += h
+    for k, (ppl, net) in enumerate(teams, 1):
+        if name in BLUE:
+            if not has(net, name): continue
+        elif k > 1: break
+        h = P[typ] + gb * 0.08 / 730            # instance + gp3 volume
+        label = name + (" (team %d)" % k if k > 1 else "")
+        rows.append((label, typ.replace("w.", "") + (" (Windows)" if typ.startswith("w.") else ""), h)); tot += h
+        if name in BLUE: team_h[k] = team_h.get(k, 0.0) + h
 extra = [("NAT gateway", .045), ("public addresses", .005 * (3 if e("ENABLE_SCORING") else 2))]
 for n, h in extra: rows.append((n, "", h)); tot += h
 practice = float(os.environ.get("PRACTICE_MIN", "120") or 120) / 60
@@ -44,6 +64,15 @@ build = 0.5 + (0.2 if e("ENABLE_CALDERA") else 0) + (0.15 if e("ENABLE_WINDOWS")
 hours = float(hours_arg) if hours_arg else build + practice
 nat_data = 0.05                              # ~1 GB through the NAT gateway
 total = tot * hours + nat_data
+def pressure(k):   # boxes per player against a full network of 8 (1.00); see docs/multi-team.md
+    ppl, net = teams[k - 1]; n = sum(1 for b in BLUE if has(net, b))
+    return (n / max(ppl, 1)) / (10 / 8)
+def level(p): return "Easy" if p < 0.8 else "Even" if p <= 1.25 else "Hard"
+def cadence(p): return int(float(os.environ.get("CALDERA_ATTACK_INTERVAL_MIN", "20")) / min(2, max(0.5, p)) + 0.5)
+if brief and len(teams) > 1:
+    print("Estimated cost: about $%.2f for %d Blue teams (%s)" % (tot * ((float(hours_arg) if hours_arg else 0.5 + (0.2 if e("ENABLE_CALDERA") else 0) + (0.15 if e("ENABLE_WINDOWS") else 0) + practice)) + 0.05, len(teams),
+          ", ".join("%d players %s %s" % (p, n, level(pressure(i))) for i, (p, n) in enumerate(teams, 1))))
+    sys.exit(0)
 if brief:
     print("Estimated cost: about $%.2f (%d boxes, $%.2f/hour, %.1f h = %.1f h build + %.1f h practice). Destroy the range when done: scripts/range-down.sh" %
           (total, len(rows) - len(extra), tot, hours, build, practice) if not hours_arg else
@@ -52,6 +81,11 @@ if brief:
 print("%-18s %-22s %s" % ("what", "type", "$/hour"))
 for n, t, h in rows: print("%-18s %-22s %.4f" % (n, t, h))
 print("%-18s %-22s %.4f" % ("TOTAL", "", tot))
+if len(teams) > 1 or os.environ.get("BLUE_TEAMS"):
+    print(); print("%-8s %-8s %-9s %-6s %-9s %-10s %-9s %s" % ("team", "players", "network", "boxes", "$/hour", "load/person", "level", "attack every"))
+    for k, (ppl, net) in enumerate(teams, 1):
+        p = pressure(k); print("%-8s %-8d %-9s %-6d %-9.3f %-10.2f %-9s %d min" % ("Blue" + ("" if k == 1 else str(k)), ppl, net, sum(1 for b in BLUE if has(net, b)), team_h.get(k, 0), p, level(p), cadence(p)))
+    print("load/person = boxes per player against a full network of 8 players (1.00). Red attacks a smaller or lighter team less often.")
 print()
 print("Build ~%.1f h + practice %.1f h = %.1f h  ->  about $%.2f" % (build, practice, hours, total))
 print("Left running a full day: about $%.2f.  Stopped (scripts/range-pause.sh): disks, NAT and addresses only, about $%.2f/hour." % (tot * 24 + nat_data,

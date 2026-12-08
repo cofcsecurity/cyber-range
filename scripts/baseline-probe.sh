@@ -26,7 +26,7 @@
 set -uo pipefail
 export AWS_PAGER=""
 
-RANGE_DNS="${RANGE_DNS:-10.0.10.5}"
+RANGE_DNS="${RANGE_DNS:-${BLUE_PREFIX:-10.0.10}.5}"
 TS="$(date +%Y%m%d-%H%M%S)"
 REPORT="baseline-${TS}.txt"
 : > "$REPORT"
@@ -35,16 +35,16 @@ log() { echo "$*" | tee -a "$REPORT"; }
 
 # name|ip|os|ports(comma-sep)
 BOXES=(
-  "blue_dns|10.0.10.5|linux|53"
-  "blue_web|10.0.10.10|linux|80,443,8000"
-  "blue_CODB|10.0.10.20|linux|3306"
-  "blue_centos_samba|10.0.10.30|linux|139,445"
-  "blue_ubuntu_mail|10.0.10.40|linux|25,143,587,993"
-  "blue_windows_db|10.0.10.50|windows|1433,3389"
-  "blue_windows_ad|10.0.10.60|windows|53,88,389,636,3268,445,3389"
-  "blue_ubuntu|10.0.10.80|linux|27017"
-  "windows-server-1|10.0.10.15|windows|445,3389,5985"
-  "windows-server-2|10.0.10.25|windows|445,3389,5985"
+  "blue_dns|${BLUE_PREFIX:-10.0.10}.5|linux|53"
+  "blue_web|${BLUE_PREFIX:-10.0.10}.10|linux|80,443,8000"
+  "blue_CODB|${BLUE_PREFIX:-10.0.10}.20|linux|3306"
+  "blue_centos_samba|${BLUE_PREFIX:-10.0.10}.30|linux|139,445"
+  "blue_ubuntu_mail|${BLUE_PREFIX:-10.0.10}.40|linux|25,143,587,993"
+  "blue_windows_db|${BLUE_PREFIX:-10.0.10}.50|windows|1433,3389"
+  "blue_windows_ad|${BLUE_PREFIX:-10.0.10}.60|windows|53,88,389,636,3268,445,3389"
+  "blue_ubuntu|${BLUE_PREFIX:-10.0.10}.80|linux|27017"
+  "windows-server-1|${BLUE_PREFIX:-10.0.10}.15|windows|445,3389,5985"
+  "windows-server-2|${BLUE_PREFIX:-10.0.10}.25|windows|445,3389,5985"
 )
 
 # Optional per-box SSH user map: "box:user box:user ...".

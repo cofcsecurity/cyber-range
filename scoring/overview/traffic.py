@@ -28,6 +28,8 @@ KNOWN = {21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "dns", 80: "http", 
 PROTO = {6: "tcp", 17: "udp", 1: "icmp"}
 # a network name for an address that is in the range but not a box on the map
 NETS = [(ipaddress.ip_network("10.0.0.0/24"), "edge", "Edge network"), (ipaddress.ip_network("10.0.10.0/24"), "blue", "Blue network"),
+        # Blue teams 2-6 (docs/multi-team.md): 10.0.11.0/24 ...
+        *[(ipaddress.ip_network("10.0.%d.0/24" % (9 + k)), "blue", "Blue team %d network" % k) for k in range(2, 7)],
         (ipaddress.ip_network("10.0.20.0/24"), "white", "White network"), (ipaddress.ip_network("10.0.30.0/24"), "red", "Red network")]
 RANGE = ipaddress.ip_network("10.0.0.0/16")
 AWS_DNS = "10.0.0.2"           # the VPC resolver: every box's lookups, nothing to watch

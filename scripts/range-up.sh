@@ -39,11 +39,20 @@ export PLANTS_OFF="${PLANTS_OFF:-}" CALDERA_ADVERSARIES="${CALDERA_ADVERSARIES:-
 # optional boxes: a box that is not built costs nothing (docs/options.md). The Caldera box also hosts the
 # trigger clock, so it stays whenever Caldera or any destructive hit is on.
 export ENABLE_SPECTATOR="${ENABLE_SPECTATOR:-1}"
+# delays (docs/coach-view.md): ENABLE_SPECTATOR_DELAY off = the public page is live; the length stays SPECTATOR_DELAY_SEC (default 300)
+export ENABLE_SPECTATOR_DELAY="${ENABLE_SPECTATOR_DELAY:-1}" ENABLE_COACH="${ENABLE_COACH:-0}" ENABLE_COACH_DELAY="${ENABLE_COACH_DELAY:-1}" ENABLE_COACH_INTERACTIVE="${ENABLE_COACH_INTERACTIVE:-0}"
+SPECTATOR_DELAY_SEC="${SPECTATOR_DELAY_SEC:-300}"; COACH_DELAY_SEC="$SPECTATOR_DELAY_SEC"
+[ "$ENABLE_SPECTATOR_DELAY" = 0 ] && SPECTATOR_DELAY_SEC=0
+[ "$ENABLE_COACH_DELAY" = 0 ] && COACH_DELAY_SEC=0
+export SPECTATOR_DELAY_SEC COACH_DELAY_SEC
 export ENABLE_KALI="${ENABLE_KALI:-1}" ENABLE_SCORING="${ENABLE_SCORING:-1}" ENABLE_WINDOWS="${ENABLE_WINDOWS:-1}"
 export TF_VAR_enable_kali="$([ "$ENABLE_KALI" = 0 ] && echo false || echo true)"
 export TF_VAR_enable_scoring="$([ "$ENABLE_SCORING" = 0 ] && echo false || echo true)"
 # who may open the spectator overview (port 8090): space-separated CIDRs, default anyone outside the range
 [ -n "${SPECTATOR_CIDRS:-}" ] && export TF_VAR_spectator_cidrs="[\"$(echo "$SPECTATOR_CIDRS" | sed 's/  */","/g')\"]"
+# Blue teams (docs/multi-team.md): "players:network" per team; empty = one full team, the range as it always was
+export BLUE_TEAMS="${BLUE_TEAMS:-}" TF_VAR_blue_teams="${BLUE_TEAMS:-}"
+[ -n "$BLUE_TEAMS" ] && python3 "$(cd "$(dirname "$0")/.." && pwd)/scripts/range-teams.py" "$BLUE_TEAMS"
 export TF_VAR_enable_windows="$([ "$ENABLE_WINDOWS" = 0 ] && echo false || echo true)"
 export TF_VAR_enable_caldera_box="$([ "$ENABLE_CALDERA" = 0 ] && [ "${ENABLE_DESTRUCTIVE:-0}" = 0 ] && echo false || echo true)"
 export ENABLE_DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}" ENABLE_LOCKOUT="${ENABLE_LOCKOUT:-0}" ENABLE_RECOVERY="${ENABLE_RECOVERY:-0}"
@@ -57,6 +66,10 @@ export TF_VAR_scenario_name="$RANGE_SCENARIO"
 export TF_VAR_scenario_names="$RANGE_SCENARIOS"
 # Security Onion (docs/security-onion.md). SO_CLIENTS=manual leaves the clients for Blue to set up.
 export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}" SO_SYSLOG_PORT="${SO_SYSLOG_PORT:-514}" SO_CLIENTS="${SO_CLIENTS:-install}"
+# Box brokenness (docs/box-brokenness.md): off, light, medium or heavy
+export BOX_BROKENNESS="${BOX_BROKENNESS:-off}"
+# Spare WireGuard configs per Blue team, made at build and kept back for late arrivals (docs/vpn.md)
+export VPN_SPARES="${VPN_SPARES:-2}"
 ENABLE_VPN="${ENABLE_VPN:-1}"; export ENABLE_VPN
 AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"
 export AWS_PROFILE
@@ -155,7 +168,7 @@ if [ "$STATUS" -eq 0 ]; then
     echo "SSH command:            ssh -i ~/Documents/range.pem ubuntu@${BASTION_IP:-<jumpbox>}"
     echo "Scoreboard:             ${SCORING_IP:+https://$SCORING_IP}  (IP ${SCORING_IP:-unavailable}, self-signed cert)"
     echo "Scoreboard logins:      ssh to the scoring box, cat /opt/scoring/credentials.txt"
-    [ "${ENABLE_SPECTATOR:-1}" != 0 ] && echo "Spectator overview:     ${SCORING_IP:+http://$SCORING_IP:8090}  (public, no login, ${SPECTATOR_DELAY_SEC:-300} s behind the range; closed to Red and Blue inside the range)"
+    [ "${ENABLE_SPECTATOR:-1}" != 0 ] && echo "Spectator overview:     ${SCORING_IP:+https://$SCORING_IP:8090}  (public, no login, self-signed cert, ${SPECTATOR_DELAY_SEC:-300} s behind the range; closed to Red and Blue inside the range)"
     echo "$SEL_LINE"
     echo "$VPN_LINE"
     echo "$CALDERA_LINE"
@@ -190,6 +203,8 @@ Per-box logins: setups/${RANGE_SETUP:-acme}/users.csv"
   else
     osascript -e "display notification \"Range build complete (jumpbox IP unavailable)\" with title \"Cyber Range\" subtitle \"$SUB\" sound name \"Glass\""
   fi
+  # Hand-out folder: Discord message (clipboard), credentials, VPN configs, the Blue team packet; opens it in Finder.
+  "$REPO_DIR/scripts/range-handout.sh" 2>&1 | tee -a "$LOG_FILE" | grep -v -i "password" || true
   mark end=ok warnings=$PROV_WARN
 else
   osascript -e "display notification \"Range build FAILED - see $LOG_FILE\" with title \"Cyber Range\" sound name \"Basso\""

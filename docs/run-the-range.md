@@ -34,7 +34,7 @@ You need macOS or Linux with these installed: `terraform`, `aws` (AWS CLI v2),
 
 | You want | Run |
 |---|---|
-| A full event (tier-5 web bugs, VPN, Caldera attacking after 15 minutes) | `scripts/range-up.sh --preset event` |
+| A full event (tier-5 web bugs, VPN, Caldera attacking after a grace period) | `scripts/range-up.sh --preset event` |
 | Quick practice, SSH only, nothing planted, cheapest | `scripts/range-up.sh --preset quick-practice` |
 | Cheapest useful range: web bugs only, no Windows, scoring, Kali, Caldera or VPN | `scripts/range-up.sh --preset budget-practice` |
 | Just you, exploring: tiers 5, 6 and 7 planted, nothing fires by itself, you fire each hit by hand | `scripts/range-up.sh --preset solo-explore`, then `scripts/range-smoke.sh` |
@@ -59,7 +59,7 @@ You should see, at the end:
 =============== Range is up ===============
 Jumpbox (SSH, ubuntu):  <IP>
 Scoreboard:             https://<IP>
-Spectator overview:     http://<IP>:8090
+Spectator overview:     https://<IP>:8090
 ```
 
 The summary is also on your clipboard. Logs are in
@@ -77,7 +77,7 @@ Terraform message.
    `scripts/range-ssh.sh scoring sudo cat /opt/scoring/credentials.txt`.
 2. Wait for two scoring rounds. **Every service should be green.** Windows
    checks can take 15 minutes to turn green.
-3. Open the spectator view (`http://<scoring IP>:8090`). The header should say
+3. Open the spectator view (`https://<scoring IP>:8090`). The header should say
    `5:00 behind` and, after five minutes, show every box with its services ticked.
 4. If you turned Caldera on: `scripts/caldera-attack.sh list` should show three
    agents.
@@ -106,7 +106,7 @@ their own file from `vpn-configs/` in a direct message: `blueN.conf` for Blue, `
 for Red, `goldN.conf` for Gold. Never give the same file to two people. Player setup for
 every system: [vpn.md](vpn.md).
 
-Share the spectator view (`http://<scoring IP>:8090`) with anyone watching: a screen at
+Share the spectator view (`https://<scoring IP>:8090`) with anyone watching: a screen at
 the venue, friends and family. It needs no login and runs five minutes behind the range.
 
 **Competition mode:** set T0 at the moment of handover with
