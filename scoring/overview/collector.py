@@ -39,7 +39,7 @@ TRAFFIC_WINDOW_SEC = int(os.environ.get("TRAFFIC_WINDOW_SEC", "120"))
 # flow logs reach CloudWatch a few minutes after the fact, so the window ends at least this long ago, and
 # never less than the spectator delay
 TRAFFIC_LAG_SEC = int(os.environ.get("TRAFFIC_LAG_SEC", "420"))
-# The organizers' live view and health page (stage 7): written here only when the directory exists, and only the
+# The organizer live view and health page (stage 7): written here only when the directory exists, and only the
 # organizer app's user can read it (deploy.sh makes it 750 root:overview-org). Never read by the public app.
 ORG_DIR = os.environ.get("OVERVIEW_ORG_DIR", "/var/lib/overview-org")
 COACH_FEED = os.environ.get("OVERVIEW_COACH_FEED", "/var/lib/overview-coachfeed")   # the delayed coach picture (root:overview-coach 750)
@@ -287,7 +287,7 @@ def vpn_name(ip):
     return None
 
 
-# the organizers sign in with the instance's own default login (their key pair) or the gold account; players never get these
+# organizers sign in with the instance's own default login (their key pair) or the gold account; players never get these
 GOLD_USERS = {"ubuntu", "ec2-user", "admin", "ssm-user"}
 
 
@@ -357,7 +357,7 @@ def main():
         if t0 - last_snap >= 30:
             for n, (_, ip, port, path) in SNAPS.items():
                 if n in spoilers.load().nosnap:
-                    snaps.pop(n, None); snap_why[n] = "the organizers do not show this page"; continue
+                    snaps.pop(n, None); snap_why[n] = "this page is not shown"; continue
                 ts, why = snapshot(n, ip, port, path)
                 if ts: snaps[n] = ts; snap_why.pop(n, None); hl.ok("pictures")
                 else: snap_why[n] = why; hl.fail("pictures", "%s: %s" % (n, why))
@@ -453,7 +453,7 @@ def main():
         paused = bool(isinstance(rnd, dict) and rnd.get("engine_paused"))
         if cache.get("paused") is not None and paused != cache["paused"]:
             events.append({"ts": int(t0), "kind": "round", "act": "paused" if paused else "resumed",
-                           "text": "The organizers paused the event" if paused else "The event is running again"})
+                           "text": "The event was paused" if paused else "The event is running again"})
         cache["paused"] = paused
         state = {"ts": int(t0), "title": TITLE, "round": rnd, "score": {"labels": bar.get("labels", []), "service": bar.get("service_scores", []),
                  "inject": bar.get("inject_scores", []), "total": bar.get("adjusted_scores", [])},
@@ -483,7 +483,7 @@ def main():
         tmp = os.path.join(DATA, "state.json.tmp")
         open(tmp, "w").write(json.dumps(spoilers.load().scrub(out))); os.replace(tmp, os.path.join(DATA, "state.json"))
         if os.path.isdir(ORG_DIR):
-            # the organizers' view: the newest state, no delay; still scrubbed, in case it is on a screen in the room
+            # the organizer view: the newest state, no delay; still scrubbed, in case it is on a screen in the room
             live = dict(state, delay=0, organizer=True, motion_default=MOTION_DEFAULT)
             if logs: live["traffic"] = dict(traffic, error=traffic_err) if traffic else {"rows": [], "boxes": {}, "waiting": not traffic_err, "error": traffic_err}
             try:

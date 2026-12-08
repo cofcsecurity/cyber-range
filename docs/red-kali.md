@@ -12,7 +12,7 @@ The boxes are `kali`, `kali2`, `kali3` ... at `10.0.30.10`, `.11`, `.12` ... in 
 
 ## Red logins
 
-Every box gets one login, `red<N>` (`red1` on `kali`, `red2` on `kali2` ...), with its own random password made at build time by `provision/kali-red.sh`. No login or password works on more than one box. The image's own `kali` account stops accepting passwords (the organizers' key login is untouched), and password login is allowed for that one login only. The passwords are kept in `.range-kali/` (git-ignored, one file per box) and the Red list is `handout/red-credentials.txt`: one `login password` line each, in no box order and with no box named, to give Red as one list. A re-run keeps each box's password so nobody is locked out.
+Every box gets one login, `red<N>` (`red1` on `kali`, `red2` on `kali2` ...), with its own random password made at build time by `provision/kali-red.sh`. No login or password works on more than one box. The image's own `kali` account stops accepting passwords (the key login used to build the range is untouched), and password login is allowed for that one login only. The passwords are kept in `.range-kali/` (git-ignored, one file per box) and the Red list is `handout/red-credentials.txt`: one `login password` line each, in no box order and with no box named, to give Red as one list. A re-run keeps each box's password so nobody is locked out.
 
 ## Red's VPN
 

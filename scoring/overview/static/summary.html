@@ -34,7 +34,6 @@
   td.t { white-space:nowrap; color:var(--mute); font-variant-numeric:tabular-nums; width:6.5em; }
   td .why { display:block; color:var(--mute); font-size:13px; }
   .none { color:var(--mute); }
-  footer { color:var(--mute); font-size:12px; margin-top:22px; }
   @media print {
     body { background:#fff; } .bar { display:none; }
     main { box-shadow:none; margin:0; padding:0; max-width:none; }
@@ -108,8 +107,7 @@ function page() {
     <h2>Highlights</h2>${hl.length ? `<div class="hl">${hl.map(h => `<div><b>${esc(h.title)}</b>${esc(h.text)}</div>`).join("")}</div>` : `<p class="none">None yet.</p>`}
     <h2>Score over time</h2>${svg}
     <h2>What happened${tl.length >= 40 ? ", the last 40 steps" : ""}</h2>
-    ${tl.length ? `<table>${tl.map(e => `<tr><td class="t">${esc(clock(e.ts))}</td><td>${esc(e.text)}${e.why ? `<span class="why">${esc(e.why)}</span>` : ""}</td></tr>`).join("")}</table>` : `<p class="none">Nothing yet: no footholds, no outages.</p>`}
-    <footer>From the spectator overview, run by the organizers. Times are in this browser's time zone.</footer>`;
+    ${tl.length ? `<table>${tl.map(e => `<tr><td class="t">${esc(clock(e.ts))}</td><td>${esc(e.text)}${e.why ? `<span class="why">${esc(e.why)}</span>` : ""}</td></tr>`).join("")}</table>` : `<p class="none">Nothing yet: no footholds, no outages.</p>`}`;
   $("sum").removeAttribute("aria-busy");
   document.title = S.title + ": event summary";
 }
@@ -154,7 +152,6 @@ function image() {
   for (const e of tl) { y += 34; text(clock(e.ts), pad, y, font(400, 16), mute); text(e.text, pad + 110, y, font(400, 18), ink, W - 2 * pad - 110);
     g.strokeStyle = line; g.beginPath(); g.moveTo(pad, y + 11); g.lineTo(W - pad, y + 11); g.stroke(); }
   if (!tl.length) { y += 30; text("Nothing yet: no footholds, no outages.", pad, y, font(400, 17), mute); }
-  text("From the spectator overview, run by the organizers.", pad, H - 28, font(400, 14), mute);
   return cv;
 }
 

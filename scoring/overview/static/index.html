@@ -357,7 +357,7 @@
   <button id="explain" class="tg" type="button" role="switch" aria-checked="false" title="Plain-language notes on what the map shows"><span class="sw" aria-hidden="true"></span><span id="explainlbl">Explain off</span></button>
   <button id="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
 </header>
-<div id="pause" role="status"><svg class="i" aria-hidden="true" style="width:14px;height:14px"><use href="#i-round"/></svg><span id="pausetext">Paused by the organizers</span></div>
+<div id="pause" role="status"><svg class="i" aria-hidden="true" style="width:14px;height:14px"><use href="#i-round"/></svg><span id="pausetext">Paused</span></div>
 <main>
   <div id="stage"><svg id="map" viewBox="0 0 1280 780" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Network map of the range. Each box is a button that opens its detail."></svg>
     <div id="offline"><p>Lost the connection to the overview. This picture is out of date; retrying.</p></div>
@@ -850,7 +850,7 @@ function storyChrome() {
   $("caption").textContent = replayTs ? (at ? "At " + clock(replayTs) + ": " + at.text + " (" + clock(at.ts) + ")." : "At " + clock(replayTs) + ".")
                            : story && story.caption && !p ? story.caption : "";   // the banner says it while paused
   document.body.classList.toggle("paused", !!p && !replayTs);
-  $("pausetext").textContent = p ? "Paused by the organizers since " + clock(p) + ". The clock has stopped and nothing is scored until it starts again." : "";
+  $("pausetext").textContent = p ? "Paused since " + clock(p) + ". The clock has stopped and nothing is scored until it starts again." : "";
 }
 
 // explain mode: what this is, in a few sentences built on the numbers on screen
@@ -861,7 +861,7 @@ function introSection() {
   return `<h2>What you are looking at</h2><div class="intro">
     <p>This is a cyber defense competition. The Blue team runs a small company's network: the ${blues} computers in the blue area of the map. Their job is to keep its services working and to keep attackers out.</p>
     <p>The Red team attacks those computers. A Blue box with a red outline is one Red has signed in on. ${own ? `Right now Red is inside ${own} of them.` : "Right now Red is not inside any of them."}</p>
-    <p>Every round, a scoring engine checks each scored service, such as a website or email, and Blue earns points for each one that answers: ${s.length ? `${pass} of ${s.length} right now` : "none are listed yet"}. The Gold team is the organizers, who run the event.</p>
+    <p>Every round, a scoring engine checks each scored service, such as a website or email, and Blue earns points for each one that answers: ${s.length ? `${pass} of ${s.length} right now` : "none are listed yet"}. The Gold team runs the event.</p>
     ${late ? `<p>Everything here is ${late} minute${late === 1 ? "" : "s"} behind the game, so no team can use this page while it plays.</p>` : ""}</div>` + LEGEND;
 }
 // projector mode: the story in large type, nothing to open
@@ -897,7 +897,7 @@ function board() {
   const svc = s.length ? `<div class="svcgrid">${svcShown(s).map(x => `<span class="${x.passing ? "" : "down"}">${x.passing ? icon("ok", "ok") : icon("no", "bad")}${esc(x.name.replace(/^range-/, ""))}</span>`).join("")}</div>${svcMore(s)}` : `<div class="none">No scored services yet</div>`;
   return (explaining() ? introSection() : "") + leaderboard() + sec("red", "Red team") + sec("blue", "Blue team") + sec("gold", "Gold team") +
     `<h2>Scored services<span class="n">${s.filter(x => x.passing).length} of ${s.length}</span></h2>${svc}` + timelineSection() + chartSection() + highlightsSection() + (state.replay ? "" : trafficSection(null)) + (explaining() ? "" : LEGEND) + tools() +
-    `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is run by the organizers and is not part of the game.</p>`;
+    `<p class="hint">Pick a box for its health, who is on it and what its site looks like. Addresses are inside the range; players' own networks are never shown. ${state.traffic ? " Traffic is counted from connection records kept by the network, never what was sent, and runs a few minutes later than the map." : ""} This page is not part of the game.</p>`;
 }
 
 function detail(n) {
@@ -1067,11 +1067,11 @@ function header() {
   if (state.delay) { d.className = "badge delay"; d.textContent = Math.floor(state.delay / 60) + ":" + String(state.delay % 60).padStart(2, "0") + " behind"; }
   else { d.className = "badge live"; d.textContent = "Live, for testing"; }
   let sub = "Picture from " + clock(state.ts);
-  // the organizers' copy (stage 7): live, behind a password, on the scoring box's loopback only
+  // the organizer copy (stage 7): live, behind a password, on the scoring box's loopback only
   if (state.organizer) { d.className = "badge stale"; d.textContent = "Live: organizers only"; sub = "Not delayed. Keep this screen away from players."; }
   const ps = !state.replay && story && story.paused_since;
   if (state.replay) { d.className = "badge live"; d.textContent = "Replay"; sub = "Replaying " + clock(state.ts); }
-  if (ps) { d.className = "badge delay"; d.textContent = "Paused"; sub = "Clock stopped at " + clock(ps) + " while the organizers pause the event"; }
+  if (ps) { d.className = "badge delay"; d.textContent = "Paused"; sub = "Clock stopped at " + clock(ps) + " while the event is paused"; }
   if (state.telemetry_age > 240) sub = "Box health is " + Math.round(state.telemetry_age / 60) + " minutes old. " + sub;
   $("sub").textContent = sub;
   const up = state.nodes.filter(n => n.up).length;
@@ -1204,7 +1204,7 @@ function setMotion(v, remember) {
 }
 $("motion").addEventListener("click", () => setMotion(still() ? "on" : "off", true));
 motionButton();
-// the organizers can turn motion off by default for everyone (SPECTATOR_MOTION=0); a visitor's own choice still wins
+// motion can be turned off by default for everyone (SPECTATOR_MOTION=0); a visitor's own choice still wins
 function serverDefault() {
   let saved = null; try { saved = localStorage.getItem("overview-motion"); } catch (e) {}
   if (saved === null && state && state.motion_default === "off" && !still()) setMotion("off", false);

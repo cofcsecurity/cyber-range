@@ -2,7 +2,7 @@
 # One Kali box for Red (docs/red-kali.md). Run as root on the box by scripts/provision-range.sh, which sends KALI_N, KALI_LOGIN and
 # KALI_PASSWORD on stdin first. Kali has no SSM agent by design, so this is reached over ssh like any other box.
 #   - one login per box (red<N>) with its own random password: no login or password is valid on two boxes
-#   - the image's own `kali` account stops accepting passwords (its key login, the organizers' way in, is untouched)
+#   - the image's own `kali` account stops accepting passwords (its key login, the build's way in, is untouched)
 #   - password logins are allowed for that one login only; the block goes at the END of sshd_config because a Match block runs to
 #     the end of the file, so a drop-in (read first) would swallow the rest of the config
 # Idempotent: safe to re-run (the password is set again to the value it is given).

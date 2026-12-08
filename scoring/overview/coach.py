@@ -225,7 +225,7 @@ def vendor(name):
 
 
 def audit(coach, team, event, **kw):
-    """One line per coach action, for the organizers' record (never on the public feed)."""
+    """One line per coach action, for the organizer record (never on the public feed)."""
     try:
         with open(AUDIT, "a") as f: f.write(json.dumps({"ts": int(time.time()), "coach": coach, "team": team, "event": event, **kw}) + "\n")
     except OSError: pass

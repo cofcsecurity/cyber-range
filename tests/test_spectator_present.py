@@ -28,8 +28,8 @@ def test_every_timeline_step_says_why_it_matters():
           {"ts": 2, "kind": "down", "box": "web", "svc": "http"}, {"ts": 3, "kind": "up", "box": "web", "svc": "http"},
           {"ts": 4, "kind": "down", "box": "web"}, {"ts": 5, "kind": "up", "box": "web"},
           {"ts": 6, "kind": "left", "role": "red", "box": "web"},
-          {"ts": 7, "act": "paused", "kind": "info", "text": "The organizers paused the event"},
-          {"ts": 8, "act": "resumed", "kind": "info", "text": "The organizers started the event again"},
+          {"ts": 7, "act": "paused", "kind": "info", "text": "The event was paused"},
+          {"ts": 8, "act": "resumed", "kind": "info", "text": "The event started again"},
           # steps on a box that is not Blue's are explained too: they do not touch Blue's points
           {"ts": 9, "kind": "down", "box": "kali", "svc": "ssh"}, {"ts": 10, "kind": "up", "box": "kali", "svc": "ssh"},
           {"ts": 11, "kind": "down", "box": "kali"}, {"ts": 12, "kind": "up", "box": "kali"}]
