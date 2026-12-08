@@ -29,11 +29,15 @@ REHITS="${ENABLE_REHITS:-0}"
 REHIT_MIN="${REHIT_MIN:-30}"
 SPREAD="${SPREAD:-hop}"
 
-# shared guard + guard.env are staged once; per-box files (manifest, sudoers
-# drop-in, sample) are added to STAGE before each upload
-cp sim/guard.py "$STAGE/guard.py"
-printf '# tier-2 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\nSPREAD=%s\n' \
-    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" "$SPREAD" > "$STAGE/guard.env"
+# The deployed guard and its files get this box's own names (scripts/implant-lib.sh, docs/organizers/implant-names.md): nothing on a box
+# says "guard" or names the set, and no two boxes share a path. Staged per box before each upload.
+. scripts/implant-lib.sh
+stage_box() { # $1 = box name: the guard copies, the settings file, then the box's own parts are added by the caller
+  impl_load "$1" tier-2; rm -f "$STAGE"/*
+  impl_stage_guard "$STAGE"
+  printf 'DESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\nSPREAD=%s\n' \
+      "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" "$SPREAD" > "$STAGE/g.env"
+}
 
 upload() { # $1=ip: (re)create /tmp/tier2-stage on the box and unpack STAGE
   COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | \
@@ -53,9 +57,9 @@ for pair in "web 10.0.10.10" "mongo 10.0.10.80"; do
   echo "[tier-2] planting on $name ($ip); rival unit $UNIT"
 
   # --- stage this box's files (each part gated by PLANTS_OFF) ---
-  rm -f "$STAGE/kworker_helper.py" "$STAGE/helper.env" "$STAGE/tier-2.conf" "$STAGE/sudoers-range-scenario"
+  stage_box "$name"
   off anvil-unit || {
-    cp setups/acme/scenarios/tier-2/sim/kworker_helper.py "$STAGE/kworker_helper.py"
+    impl_stage_sample setups/acme/scenarios/tier-2/sim/kworker_helper.py "$STAGE/kworker_helper.py"
     echo 'PERCENT=80' > "$STAGE/helper.env"
   }
   off anvil-rivalkill || {
@@ -73,21 +77,19 @@ for pair in "web 10.0.10.10" "mongo 10.0.10.80"; do
     HAS_SPLUNK=$(bx "$ip" 'id -u splunk >/dev/null 2>&1 && echo 1 || echo 0')
     # built locally: the detected unit and box name are known here, and the
     # remote string would have to survive two quoting layers
+    G="/usr/bin/python3 $IMPL_SHARED_GUARD"
     {
-      echo '# tier-2 Free Anvils: exact-command sudoers door (spec 3.1)'
       if [ "$HAS_SPLUNK" = 1 ]; then
-        echo '# Caldera on-demand path (agent runs as splunk)'
         echo 'splunk ALL=(root) NOPASSWD: /usr/bin/systemctl start kworker-helper.service'
-        echo "splunk ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt stop-unit $UNIT"
-        echo "splunk ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt mask-unit $UNIT"
-        echo 'splunk ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt kill-proc kworkerex|xmrig|kinsing'
-        echo "splunk ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt note Free Anvils full-burn escalation on $name"
+        echo "splunk ALL=(root) NOPASSWD: $G disrupt stop-unit $UNIT"
+        echo "splunk ALL=(root) NOPASSWD: $G disrupt mask-unit $UNIT"
+        echo "splunk ALL=(root) NOPASSWD: $G disrupt kill-proc kworkerex|xmrig|kinsing"
+        echo "splunk ALL=(root) NOPASSWD: $G disrupt note Free Anvils full-burn escalation on $name"
       fi
-      # helper timed path (runs as kworker)
-      echo "kworker ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt stop-unit $UNIT"
-      echo "kworker ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt mask-unit $UNIT"
-      echo 'kworker ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt kill-proc kworkerex|xmrig|kinsing'
-      echo "kworker ALL=(root) NOPASSWD: /usr/bin/python3 /usr/local/lib/range-implants/guard.py disrupt note Free Anvils full-burn escalation on $name"
+      echo "kworker ALL=(root) NOPASSWD: $G disrupt stop-unit $UNIT"
+      echo "kworker ALL=(root) NOPASSWD: $G disrupt mask-unit $UNIT"
+      echo "kworker ALL=(root) NOPASSWD: $G disrupt kill-proc kworkerex|xmrig|kinsing"
+      echo "kworker ALL=(root) NOPASSWD: $G disrupt note Free Anvils full-burn escalation on $name"
     } > "$STAGE/sudoers-range-scenario"
   }
 
@@ -97,15 +99,13 @@ for pair in "web 10.0.10.10" "mongo 10.0.10.80"; do
   if off anvil-unit; then
     echo "  skipping anvil-unit (PLANTS_OFF)"
   else
-    bx "$ip" 'id -u kworker >/dev/null 2>&1 || sudo useradd -r -s /usr/sbin/nologin -d /nonexistent kworker
+    bx "$ip" "id -u kworker >/dev/null 2>&1 || sudo useradd -r -s /usr/sbin/nologin -d /nonexistent kworker
 sudo install -d -m 755 /usr/local/lib/kworker-helper
 sudo install -m 755 /tmp/tier2-stage/kworker_helper.py /usr/local/lib/kworker-helper/kworker_helper.py
-sudo install -m 644 /tmp/tier2-stage/guard.py /usr/local/lib/kworker-helper/guard.py
+sudo install -m 644 /tmp/tier2-stage/$IMPL_LIB_MOD.py /usr/local/lib/kworker-helper/$IMPL_LIB_MOD.py
 sudo install -m 644 /tmp/tier2-stage/helper.env /usr/local/lib/kworker-helper/helper.env
-# kworker owns the sample dir: at full burn it rewrites helper.env
-# atomically (tmp file + rename in the same directory)
 sudo chown -R kworker:kworker /usr/local/lib/kworker-helper
-sudo touch /usr/local/lib/kworker-helper/.installed'
+printf '%s\\n%s\\n' $IMPL_SHARED_GUARD $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE | sudo tee /usr/local/lib/kworker-helper/.installed >/dev/null"
     bx "$ip" "sudo bash -c \"printf '%s\\n' '[Unit]' 'Description=kworker helper' 'After=network.target' '' '[Service]' 'User=kworker' 'ExecStart=/usr/bin/python3 /usr/local/lib/kworker-helper/kworker_helper.py' 'Restart=no' '' '[Install]' 'WantedBy=multi-user.target' | tee /etc/systemd/system/kworker-helper.service >/dev/null\""
     bx "$ip" 'sudo systemctl daemon-reload
 sudo systemctl enable kworker-helper.service >/dev/null 2>&1 || true
@@ -123,37 +123,26 @@ sudo systemctl stop kworker-helper.service >/dev/null 2>&1 || true'
   if off anvil-sudoers; then
     echo "  skipping anvil-sudoers (PLANTS_OFF)"
   else
-    bx "$ip" 'sudo install -m 440 /tmp/tier2-stage/sudoers-range-scenario /etc/sudoers.d/range-scenario
-sudo visudo -cf /etc/sudoers.d/range-scenario'
+    bx "$ip" 'sudo install -m 440 /tmp/tier2-stage/sudoers-range-scenario /etc/sudoers.d/$IMPL_SUDOERS
+sudo visudo -cf /etc/sudoers.d/$IMPL_SUDOERS'
   fi
 
   # --- anvil-rivalkill: this box's manifest (the helper's source of truth) ---
   if off anvil-rivalkill; then
     echo "  skipping anvil-rivalkill (PLANTS_OFF)"
   else
-    bx "$ip" 'sudo install -D -m 644 /tmp/tier2-stage/tier-2.conf /etc/range-implants/manifest.d/tier-2.conf'
+    bx "$ip" "sudo install -D -m 644 /tmp/tier2-stage/tier-2.conf $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE"
   fi
 done
 
 # --- infrastructure on every box, regardless of PLANTS_OFF:
-#     shared guard install, guard.env, range-implants group, journal
+#     the shared guard install, its settings file, group and journal (this box's names)
 for pair in "web 10.0.10.10" "mongo 10.0.10.80"; do
   set -- $pair; name=$1; ip=$2
+  stage_box "$name"; STAGE_DIR=/tmp/tier2-stage
   upload "$ip"
-  bx "$ip" 'sudo install -d -m 755 /usr/local/lib/range-implants
-sudo install -m 644 /tmp/tier2-stage/guard.py /usr/local/lib/range-implants/guard.py
-sudo install -d -m 755 /etc/range-implants
-sudo install -D -m 644 /tmp/tier2-stage/guard.env /etc/range-implants/guard.env
-sudo chown root:root /etc/range-implants/guard.env
-id -u range-implants >/dev/null 2>&1 || sudo groupadd -r range-implants
-id -u kworker >/dev/null 2>&1 && sudo usermod -aG range-implants kworker || true
-id -u splunk >/dev/null 2>&1 && sudo usermod -aG range-implants splunk || true
-sudo install -d -m 755 /var/lib/range-implants
-sudo touch /var/lib/range-implants/journal
-sudo chown root:range-implants /var/lib/range-implants/journal
-sudo chmod 620 /var/lib/range-implants/journal
-sudo chattr +a /var/lib/range-implants/journal 2>/dev/null || true
-sudo rm -rf /tmp/tier2-stage'
+  bx "$ip" "$(impl_infra_script kworker splunk)
+sudo rm -rf /tmp/tier2-stage"
 done
 
 echo "[tier-2] done: unit enabled but STOPPED on web+mongo; the Caldera Free Anvils profile starts it"
