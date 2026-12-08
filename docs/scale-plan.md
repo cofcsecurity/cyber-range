@@ -81,6 +81,10 @@ generation time, handout generation time, all in a scratch copy at 50, 100 and 3
 
 Stage 4 only if more than about 100 teams are really needed.
 
+## Verified live (one range of 3 mini Blue teams, destroyed afterwards)
+
+Stage 1 and 2 were built and checked once at 3 teams: every team could reach its own web box (22 and 80) and none could reach either other team's, in all six directions; Kali, the scoring box and the jump box reached every team; every team reached the scoring box on 443 and the internet through the shared NAT and route table (HTTP 200 from each); the live network ACLs held 6 rules per direction in the planned order; the VPN server had the team pools in 10.208.0.0/12 with the planned firewall chains and the coach pool limited to ssh to the scoring box; the jump box logins were limited to their own team; the coach tunnel login had stream-local forwarding off; an account created after provisioning got its own log through `mklog`. **Not verified:** a real WireGuard client tunnel (no root on the test machine), the umask and player-created-file case in a live shell, anything past 3 teams.
+
 ## Unverified without a live run
 
 AWS limit behaviour and quotas, SSM throughput, real round time, TGW or peering routing, NAT under load, and everything at more
