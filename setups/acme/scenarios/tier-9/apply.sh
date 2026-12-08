@@ -19,35 +19,36 @@ PROXY="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHost
 bx()   { local ip=$1 u=$2; shift 2; ssh -n "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$u@$ip" "$@"; }
 bxin() { local ip=$1 u=$2; shift 2; ssh    "${OPTS[@]}" -o "ProxyCommand=$PROXY" "$u@$ip" "$@"; }
 
-# guard.env for the mongo box: guard.py is staged there and the mongo-drop
-# verb is gated by it (fail-closed without the file). Gates come from the
-# provision env, same write as tier-6's apply.sh.
+# The guard and its files get this box's own names (scripts/implant-lib.sh, docs/organizers/implant-names.md). The mongo box
+# runs the guard (the mongo-drop verb is gated by its settings file, fail-closed without it); dns and web carry only a manifest.
+# Gates come from the provision env, same write as tier-6's apply.sh.
 DESTRUCTIVE="${ENABLE_DESTRUCTIVE:-0}"
 LOCKOUT="${ENABLE_LOCKOUT:-0}"
 REHITS="${ENABLE_REHITS:-0}"
 REHIT_MIN="${REHIT_MIN:-30}"
-printf '# tier-9 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\n' \
-    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" > "$STAGE/guard.env"
+. scripts/implant-lib.sh
 
 # ---------------------------------------------------------------- mongo (10.0.10.80)
 echo "[tier-9] mongo: sender + cron + seed + manifest"
-cp setups/acme/scenarios/tier-9/sim/dns_sender.py "$STAGE/"
-cp setups/acme/scenarios/tier-9/disrupt/mongo.conf "$STAGE/mongo.conf"
-cp sim/guard.py "$STAGE/"
+impl_load mongo tier-9; rm -rf "${STAGE:?}"/*
+impl_stage_guard "$STAGE"
+printf 'DESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\n' \
+    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" > "$STAGE/g.env"
+impl_stage_sample setups/acme/scenarios/tier-9/sim/dns_sender.py "$STAGE/dns_sender.py"
+cp setups/acme/scenarios/tier-9/disrupt/mongo.conf "$STAGE/m.conf"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | bxin 10.0.10.80 ubuntu \
   'umask 022; rm -rf /tmp/tier9 && mkdir -p /tmp/tier9 && tar -xf - -C /tmp/tier9'
-bx 10.0.10.80 ubuntu 'command -v dig >/dev/null 2>&1 || { sudo apt-get update -qq; sudo apt-get install -y -qq dnsutils; }
-            sudo install -d -m 755 /usr/local/lib/dns-metrics
-            sudo install -m 755 /tmp/tier9/dns_sender.py /usr/local/lib/dns-metrics/sender.py
-            sudo install -m 644 /tmp/tier9/guard.py /usr/local/lib/dns-metrics/guard.py
-            sudo install -m 644 /tmp/tier9/guard.env /etc/range-implants/guard.env
-            sudo chown root:root /etc/range-implants/guard.env
-            sudo touch /usr/local/lib/dns-metrics/.installed
-            sudo install -D -m 644 /tmp/tier9/mongo.conf /etc/range-implants/manifest.d/tier-9.conf
-            sudo rm -rf /tmp/tier9
-            printf "*/5 * * * * splunk /usr/bin/python3 /usr/local/lib/dns-metrics/sender.py\n" | sudo tee /etc/cron.d/tier9-dns-metrics >/dev/null
-            sudo chmod 644 /etc/cron.d/tier9-dns-metrics
-            # seed the collection the sender exports (made-up customers)
+bx 10.0.10.80 ubuntu "command -v dig >/dev/null 2>&1 || { sudo apt-get update -qq; sudo apt-get install -y -qq dnsutils; }
+$(STAGE_DIR=/tmp/tier9 impl_infra_script)
+sudo install -d -m 755 /usr/local/lib/dns-metrics
+sudo install -m 755 /tmp/tier9/dns_sender.py /usr/local/lib/dns-metrics/sender.py
+sudo install -m 644 /tmp/tier9/$IMPL_LIB_MOD.py /usr/local/lib/dns-metrics/$IMPL_LIB_MOD.py
+printf '%s\\n%s\\n' $IMPL_SHARED_GUARD $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE | sudo tee /usr/local/lib/dns-metrics/.installed >/dev/null
+sudo install -D -m 644 /tmp/tier9/m.conf $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE
+sudo rm -rf /tmp/tier9
+printf '*/5 * * * * splunk /usr/bin/python3 /usr/local/lib/dns-metrics/sender.py\\n' | sudo tee /etc/cron.d/tier9-dns-metrics >/dev/null
+sudo chmod 644 /etc/cron.d/tier9-dns-metrics"
+bx 10.0.10.80 ubuntu '# seed the collection the sender exports (made-up customers)
             mongosh --quiet --eval "
               const d = db.getSiblingDB(\"appdb\");
               if (d.customers_export.countDocuments() === 0) {
@@ -61,12 +62,13 @@ bx 10.0.10.80 ubuntu 'command -v dig >/dev/null 2>&1 || { sudo apt-get update -q
 
 # ---------------------------------------------------------------- dns (10.0.10.5)
 echo "[tier-9] dns: query logging on + manifest"
+impl_load dns tier-9; rm -rf "${STAGE:?}"/*
 cp setups/acme/scenarios/tier-9/disrupt/dns.conf "$STAGE/dns.conf"
 cp setups/acme/scenarios/tier-9/sim/dns-redirects.txt "$STAGE/dns-redirects.txt"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | bxin 10.0.10.5 ubuntu \
   'umask 022; rm -rf /tmp/tier9 && mkdir -p /tmp/tier9 && tar -xf - -C /tmp/tier9'
-bx 10.0.10.5 admin 'sudo install -D -m 644 /tmp/tier9/dns.conf /etc/range-implants/manifest.d/tier-9.conf
-             sudo install -m 644 /tmp/tier9/dns-redirects.txt /tmp/tier9/dns-redirects.txt'
+bx 10.0.10.5 admin "sudo install -D -m 644 /tmp/tier9/dns.conf $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE
+             sudo install -m 644 /tmp/tier9/dns-redirects.txt /tmp/tier9/dns-redirects.txt"
 bx 10.0.10.5 admin 'sudo tee /etc/dnsmasq.d/range-log.conf >/dev/null <<"LOG"
 # tier-9: keep every query so the exfil run leaves evidence
 log-queries
@@ -79,12 +81,13 @@ LOG
 
 # ---------------------------------------------------------------- web (10.0.10.10)
 echo "[tier-9] web: uploaded-file evidence + manifest + deface"
+impl_load web tier-9; rm -rf "${STAGE:?}"/*
 cp setups/acme/scenarios/tier-9/disrupt/web.conf "$STAGE/web.conf"
 cp setups/acme/scenarios/tier-9/sim/defaced-news.html "$STAGE/defaced-news.html"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | bxin 10.0.10.10 ubuntu \
   'umask 022; rm -rf /tmp/tier9 && mkdir -p /tmp/tier9 && tar -xf - -C /tmp/tier9'
-bx 10.0.10.10 ubuntu 'sudo install -D -m 644 /tmp/tier9/web.conf /etc/range-implants/manifest.d/tier-9.conf
-             sudo install -m 644 /tmp/tier9/defaced-news.html /opt/rangeweb/uploads/defaced-news.html
+bx 10.0.10.10 ubuntu "sudo install -D -m 644 /tmp/tier9/web.conf $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE"
+bx 10.0.10.10 ubuntu 'sudo install -m 644 /tmp/tier9/defaced-news.html /opt/rangeweb/uploads/defaced-news.html
              sudo install -d -m 755 /opt/rangeweb/uploads
              if [ ! -f /opt/rangeweb/uploads/9f3c1a7b2e04.txt ]; then
                sudo tee /opt/rangeweb/uploads/9f3c1a7b2e04.txt >/dev/null <<"SHELL"
