@@ -16,7 +16,7 @@ import base64, json, os, re, socket, ssl, sys, time, urllib.request
 from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import feed, health, picture, spoilers  # noqa: E402  (siblings: the shared feed, health, pictures, spoiler control)
+import feed, health, picture, spoilers, ssm_fanout  # noqa: E402  (siblings: the shared feed, health, pictures, spoiler control)
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
 TELEMETRY_SEC = int(os.environ.get("TELEMETRY_SEC", "60"))
@@ -241,7 +241,8 @@ def snapshot(name, ip, port, path):
 def telemetry(ssm, ec2, cache):
     """-> {private_ip: parsed dict} for every running instance that answers SSM."""
     insts = {}
-    for r in ec2.describe_instances(Filters=[{"Name": "instance-state-name", "Values": ["running"]}, {"Name": "tag:Project", "Values": ["cyber-range"]}])["Reservations"]:
+    for page in ec2.get_paginator("describe_instances").paginate(Filters=[{"Name": "instance-state-name", "Values": ["running"]}, {"Name": "tag:Project", "Values": ["cyber-range"]}]):
+      for r in page["Reservations"]:
         for i in r["Instances"]:
             insts[i["InstanceId"]] = (i.get("PrivateIpAddress"), "windows" if i.get("Platform") == "windows" else "linux")
             if {t["Key"]: t["Value"] for t in i.get("Tags", [])}.get("Name", "").lower() == "bastion":
@@ -253,27 +254,10 @@ def telemetry(ssm, ec2, cache):
         online |= {i["InstanceId"] for i in page["InstanceInformationList"]}
     insts = {i: v for i, v in insts.items() if i in online}
     out = {}
-    sent = []
     for osn, doc, script in (("linux", "AWS-RunShellScript", LINUX), ("windows", "AWS-RunPowerShellScript", WINDOWS)):
         ids = [i for i, v in insts.items() if v[1] == osn]
-        if ids:
-            try:
-                cid = ssm.send_command(InstanceIds=ids, DocumentName=doc, Parameters={"commands": [script]}, TimeoutSeconds=30)["Command"]["CommandId"]
-                sent.append((cid, ids))
-            except Exception as e:
-                print("ssm send failed:", e, file=sys.stderr)
-    deadline = time.time() + 40
-    pending = [(cid, i) for cid, ids in sent for i in ids]
-    while pending and time.time() < deadline:
-        time.sleep(3); still = []
-        for cid, iid in pending:
-            try:
-                r = ssm.get_command_invocation(CommandId=cid, InstanceId=iid)
-            except Exception:
-                still.append((cid, iid)); continue
-            if r["Status"] in ("Pending", "InProgress", "Delayed"): still.append((cid, iid)); continue
-            if r["Status"] == "Success": out[insts[iid][0]] = parse(r.get("StandardOutputContent", ""))
-        pending = still
+        for iid, (status, text) in ssm_fanout.run(ssm, ids, doc, [script]).items():
+            if status == "Success": out[insts[iid][0]] = parse(text)
     return out
 
 
