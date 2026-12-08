@@ -249,6 +249,8 @@ password hidden and example addresses:
 
 ![Blue packet, team 2](docs/screenshots/blue-packet-team2.png)
 
+The packet is themed per setup (company name, colors, optional logo): [docs/blue-packet.md](docs/blue-packet.md). A finished sample is in [docs/examples/](docs/examples/blue-team-packet-example.pdf).
+
 ## Organizer docs
 
 [docs/organizers/](docs/organizers/) holds the account map, the web

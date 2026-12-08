@@ -44,6 +44,9 @@ Some things are not part of the company and are not an attack. Leave them alone:
   and `overview-web`. They feed a read-only display for the people watching.
 - The AWS Systems Manager agent on each box, and the commands it runs.
 - Service checks from 10.0.20.10, which is the scoring box.
+- The `gold` login on the Linux boxes and the files under `/opt/whiteteam`: the Gold Team's own.
+- A `[WHITE TEAM]` line in the status bar of a command-line session: the White Team can see that
+  session. It is a stated rule, not a fault.
 
 Everything else that does not fit this brief is still worth a closer look.
 

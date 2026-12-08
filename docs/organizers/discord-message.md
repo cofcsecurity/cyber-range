@@ -35,7 +35,8 @@ Jump box: `{{JUMP_IP}}`
 ssh {{PLAYER_USER}}@{{JUMP_IP}}
 Password: {{PLAYER_PASSWORD}}
 ```
-The jump box is your only way into the network.
+Everyone on your team uses the jump box with this login, each in their own session.
+It is deliberately minimal: no scanning tools, no sudo for players, and it reaches only your own team's network.
 
 **What is on the network**
 Servers you are responsible for:
@@ -49,7 +50,7 @@ Servers you are responsible for:
 - Windows file server
 - Two Windows employee workstations
 
-The network is `10.0.10.0/24`. Log in to the jump box, then connect to the first box in the network, `10.0.10.5`.
+The network is `10.0.10.0/24`. Log in to the jump box (bring the VPN up first if you have one), then connect to the first box in the network, `10.0.10.5`.
 
 **Accounts**
 `player-credentials.txt` (attached) lists every login IT knows about, with its
@@ -66,7 +67,7 @@ RDP client: localhost:50000
 You will need a valid login for that machine (local or domain).
 
 <!-- vpn -->
-**VPN (optional, instead of the jump box)**
+**VPN (optional)**
 You will get your own WireGuard config file in a direct message. Do not share it.
 1. Install WireGuard: <https://www.wireguard.com/install/> (Windows, macOS, Linux, phones).
 2. In WireGuard, **Import tunnel from file**, pick your file, then **Activate**.
@@ -92,4 +93,6 @@ White Team links, or ask in this channel.
 - The jump box is not a target. Do not attack the scoreboard, Help Desk,
   injects portal or spectator view.
 - Do not break services you are scored on.
-- Red team activity is part of the event and comes from inside the network.
+- Red Team activity is part of the event. It may come at any time, and a quiet stretch means nothing.
+- Your command-line sessions on the Linux boxes may be watched by the White Team: a `[WHITE TEAM]` line in
+  the status bar says so. The `gold` login and the files under `/opt/whiteteam` are theirs. Leave them alone.

@@ -34,7 +34,7 @@ flowchart TD
   p --> f["vpn-configs.sh fetches<br/>vpn-configs/client1..10.conf"]
   f --> h["Give one file per teammate"]
   h --> i["WireGuard app > Import tunnel > Activate"]
-  i --> j["Browse web.range.internal, ssh, nmap 10.0.0.0/16<br/>DNS 10.0.10.5"]
+  i --> j["Browse web.range.internal, ssh to the boxes<br/>DNS 10.0.10.5"]
   s -- "range-up-ssh.sh / --no-vpn" --> k["No WireGuard, no configs"]
   k --> l["scripts/range-ssh.sh BOX [-L local:remote]"]
   t["Toggle later"] --> t1["ENABLE_VPN=1 scripts/provision-range.sh vpn<br/>then scripts/vpn-configs.sh"]

@@ -1,0 +1,40 @@
+{
+  "name": "ACMEE Corporation",
+  "short": "ACMEE",
+  "tagline": "Heavy goods, delivered.",
+  "event": "Cyber Defense Range",
+  "logo": "logo.svg",
+  "colors": {
+    "ink": "#1d1d1b",
+    "paper": "#ffffff",
+    "accent": "#d8541c",
+    "accent2": "#f2b60f",
+    "tint": "#fdf3e3",
+    "muted": "#6a645c"
+  },
+  "fonts": {
+    "heading": "Rockwell, 'Rockwell Nova', 'Roboto Slab', 'Arial Black', Georgia, serif",
+    "body": "Georgia, 'Iowan Old Style', 'Times New Roman', serif",
+    "mono": "Menlo, Consolas, 'Courier New', monospace"
+  },
+  "footer": "ACMEE Corporation. Internal.",
+  "blurb": "ACMEE Corporation sells anvils, rockets, giant magnets and other heavy goods by mail order.",
+  "intro": {
+    "title": "A note from Human Resources",
+    "paragraphs": [
+      "Welcome to ACMEE. We sell anvils, rockets, giant magnets and other heavy goods by mail order, and about a hundred of us in nine departments keep that running: IT, Finance, Sales, HR, Legal, Marketing, Engineering, Customer Returns and Customer Support.",
+      "The administrator who looked after our systems left recently. He left some notes. Nobody in the building is certain what was changed in the last few months, and that is the reason you are here.",
+      "Our largest customer, W. E. Cayote, orders most weeks. He also files a return, a review and a letter from his lawyers on the same schedule. Legal relies on the accuracy of his case history, so the website, the database behind it and the mail that reaches Legal need to stay up and stay correct.",
+      "Please read the company brief and the staff roster that came with this packet. HR keeps the roster up to date. HR does not know which systems anyone signs in to. That part is now yours.",
+      "Everything you manage is in use today. Customers are placing orders, staff are signing in, and the scoreboard checks every service on a schedule. Keep it all running, and write down what you do."
+    ],
+    "from": "Grace Hopper",
+    "role": "HR Manager, on behalf of ACMEE Corporation"
+  },
+  "glossary_extra": [
+    [
+      "Cayote",
+      "W. E. Cayote, ACMEE's largest customer. His case history is the one record Legal asks about by name."
+    ]
+  ]
+}
