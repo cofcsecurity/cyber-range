@@ -195,8 +195,8 @@ range. The tunnel carries the range VPC
   `10.0.30.20:8888` on the red subnet. Sandcat agents run as an unprivileged
   user on web, mail and mongo, under ordinary-looking names (listed in
   `docs/organizers/answer-keys.md`). A systemd timer runs a stock
-  adversary (`Discovery`, `Collection`, `Thief`, in turn) every 20 minutes,
-  starting after the grace period (10 minutes by default); settings are in
+  adversary on a timer (see `docs/organizers/red-cadence.md`),
+  starting after the grace period; settings are in
   `provision/range.env`. Control it with
   `scripts/caldera-attack.sh creds|list|run <name>|next|pause|resume|status`.
   UI without the VPN: `scripts/range-ssh.sh caldera -L 8888:localhost:8888`.

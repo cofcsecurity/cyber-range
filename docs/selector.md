@@ -48,7 +48,7 @@ individual plants or hits off (see each scenario's `plants.tsv`). The
 scripts/range-up.sh --select          # macOS dialogs (the Shortcut uses this)
 scripts/range-up.sh --pick            # numbered toggles in the terminal
 scripts/range-up.sh --last            # previous choice, no questions
-scripts/range-up.sh --preset event            # tier-5, VPN, Caldera, 15 min grace
+scripts/range-up.sh --preset event            # tier-5, VPN, Caldera, with a grace period
 scripts/range-up.sh --preset quick-practice
 scripts/range-up.sh --preset solo-explore    # just you: planted, nothing automatic; then scripts/range-smoke.sh
 scripts/range-select.sh --list        # what exists (setups, scenarios, options, settings, presets, runsheets)
@@ -223,9 +223,9 @@ Everything is measured from **T0** (`event-start.sh`), not from the build:
   An adversary with no `caldera` row does not run; `event-start.sh` warns.
 - Without a runsheet, the rotation timer starts at the build. Running
   `event-start.sh` restarts it so the grace period counts from T0.
-- The rotation interval defaults to the `range.env` value (20 min). With a
+- The rotation interval defaults to the `range.env` value. With a
   practice length it is worked out instead, so each adversary runs about once
-  after the grace period (never under 5 min, no upper limit).
+  after the grace period (figures: `docs/organizers/red-cadence.md`).
 - **Difficulty** scales the interval. Each scenario carries `DIFFICULTY` 1 (easy)
   to 5 (hard), from the organizer difficulty table; the selector turns the
   average of the selection into a tempo (1 = 150% of the interval, 2 = 125%,
