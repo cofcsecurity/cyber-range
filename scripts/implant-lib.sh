@@ -9,7 +9,7 @@
 #   impl_infra_script USER...         the remote script that installs the shared guard, settings, group and journal (users join the group)
 #   impl_note_script                  what an ability reads from the sample's .installed marker: shared guard path, manifest file path
 IMPL_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/stage-implant.py"
-impl_box_of_ip() { case "${1##*.}" in 5) echo dns;; 10) echo web;; 20) echo mysql;; 30) echo samba;; 40) echo mail;; 80) echo mongo;; *) echo "box$1";; esac; }   # by the last octet, so a scenario and the stop script agree on a box whatever it calls it
+impl_box_of_ip() { [ "$1" = 10.0.30.20 ] && { echo caldera; return; }; case "${1##*.}" in 5) echo dns;; 10) echo web;; 20) echo mysql;; 30) echo samba;; 40) echo mail;; 80) echo mongo;; *) echo "box$1";; esac; }   # by the last octet, so a scenario and the stop script agree on a box whatever it calls it
 impl_load() { eval "$(python3 "$IMPL_PY" names --team "${TEAM_ID:-1}" --box "$1" --scenario "$2")"; IMPL_BOX="$1"; IMPL_SC="$2"; }
 impl_stage_guard() {
   python3 "$IMPL_PY" guard --team "${TEAM_ID:-1}" --box "$IMPL_BOX" --scenario shared --in "$(dirname "$IMPL_PY")/../sim/guard.py" --out "$1/g.shared"

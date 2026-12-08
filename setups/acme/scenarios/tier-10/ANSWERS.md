@@ -80,7 +80,7 @@ IT accounts' passwords are changed to random values; non-IT accounts are disable
 
 ### Kill switch
 
-`/etc/range-implants/STOP` (written by `scripts/scenario-stop.sh`, cleared with `--resume`).
+the per-box stop flag (written by `scripts/scenario-stop.sh`, cleared with `--resume`).
 
 ## Demo notes
 
