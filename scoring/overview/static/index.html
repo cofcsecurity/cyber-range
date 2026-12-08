@@ -365,6 +365,7 @@
       <button id="rp-open" class="rbtn" type="button">Replay the last 2 hours</button>
       <span id="rp-ctl" hidden style="display:contents">
         <button id="rp-play" class="rbtn" type="button" aria-pressed="false">Play</button>
+        <button id="rp-speed" class="rbtn" type="button" aria-label="Playback speed: 1 times. Press to change.">Speed 1×</button>
         <input id="rp-range" type="range" step="10" aria-label="Replay time">
         <span id="rp-time"></span>
         <label class="sr" for="rp-link">Link to this moment</label><input id="rp-link" readonly>
@@ -419,7 +420,7 @@ function fmtRate(b) { if (!b && b !== 0) return "–"; const u = ["B/s","kB/s","
 function fmtUp(s) { if (s === null || s === undefined || s === "") return "–"; s = +s; const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60); return d ? d+"d "+h+"h" : h ? h+"h "+m+"m" : m+"m"; }
 function fmtBytes(b) { const u = ["B","kB","MB","GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return b.toFixed(i && b < 10 ? 1 : 0) + " " + u[i]; }
 function ago(ts) { const m = Math.max(0, Math.round((state.ts - ts) / 60)); return m < 1 ? "under a minute" : m === 1 ? "1 minute" : m + " minutes"; }
-function clock(ts) { return new Date(ts * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"}); }
+function clock(ts) { return new Date(ts * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit", timeZoneName:"short"}); }
 
 // a port can answer while the service behind it is broken (a 502): the scoring engine's check decides.
 // The scored check's name is the one shown everywhere, so a service has one name on the map, the board and the tape.
@@ -794,10 +795,22 @@ function stopPlay() { clearInterval(playTimer); playTimer = null; $("rp-play").s
 $("rp-open").addEventListener("click", () => { if (feedData && feedData.samples.length) { setReplay(feedData.samples[0].ts); $("rp-range").focus(); } });
 $("rp-range").addEventListener("input", e => { stopPlay(); setReplay(+e.target.value); });
 $("rp-live").addEventListener("click", () => { stopPlay(); setReplay(null); $("rp-open").focus(); });
+// Speed: each tick moves the replay 30 s; the toggle multiplies that (1x, 2x, 5x, 10x). Changing it while playing keeps playing.
+const SPEEDS = [1, 2, 5, 10]; let speedIx = 0;
+function startPlay() {
+  clearInterval(playTimer);
+  playTimer = setInterval(() => { if (replayTs >= feedData.upto) return stopPlay(); setReplay(replayTs + 30 * SPEEDS[speedIx]); }, 400);
+}
+$("rp-speed").addEventListener("click", () => {
+  speedIx = (speedIx + 1) % SPEEDS.length; const x = SPEEDS[speedIx];
+  $("rp-speed").textContent = "Speed " + x + "×"; $("rp-speed").setAttribute("aria-label", "Playback speed: " + x + " times. Press to change.");
+  if (playTimer) startPlay();
+});
 $("rp-play").addEventListener("click", () => {
   if (playTimer) return stopPlay();
+  if (replayTs >= feedData.upto && feedData.samples.length) setReplay(feedData.samples[0].ts);   // Play at the end starts over
   $("rp-play").setAttribute("aria-pressed", "true"); $("rp-play").textContent = "Pause";
-  playTimer = setInterval(() => { if (replayTs >= feedData.upto) return stopPlay(); setReplay(replayTs + 30); }, 400);
+  startPlay();
 });
 $("rp-copy").addEventListener("click", () => {
   const l = $("rp-link"), done = () => { $("rp-copy").textContent = "Copied"; setTimeout(() => $("rp-copy").textContent = "Copy link", 1500); };
