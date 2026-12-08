@@ -125,7 +125,7 @@ CAPTION_SEC = 600
 def caption(story, samples, now):
     """One short sentence for someone who does not know the scenario."""
     if story.get("paused_since"):
-        return "The organizers have paused the event; nothing is scored until it starts again."
+        return "The event is paused; nothing is scored until it starts again."
     recent = [t for t in story.get("timeline", []) if now - t["ts"] <= CAPTION_SEC]
     if recent:
         t = recent[0]["text"]

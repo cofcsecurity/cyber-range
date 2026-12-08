@@ -1,6 +1,6 @@
-# Scaling to hundreds of Blue teams: PLAN, stages 0-1 partly built offline only
+# Scaling to hundreds of Blue teams: stages 0-3 built offline, stages 1-2 checked once live at 3 teams
 
-Status: stage 2's VPN pools and parallel per-team handouts too (see below); stage 0 (`scripts/scale-check.sh`, an offline plan-size harness) and the Terraform part of stage 1 (address plan past 10 teams, one shared route table, constant-size NACLs, secondary CIDR blocks) are written and checked **offline only** (`terraform plan` in a scratch copy, tests); nothing has been applied or tested live. Everything else below is still a plan. Today the range supports 1 to 10 teams (see [multi-team.md](multi-team.md)), and
+Status: stage 3 (guard, cadence cap, batch provisioning, SSM fan-out, scoring load model) is built and tested **offline only** (see "Stage 3: built" below); stage 2's VPN pools and parallel per-team handouts too; stage 0 (`scripts/scale-check.sh`, an offline plan-size harness) and the Terraform part of stage 1 (address plan past 10 teams, one shared route table, constant-size NACLs, secondary CIDR blocks) are written and checked **offline only** (`terraform plan` in a scratch copy, tests); nothing has been applied or tested live. Everything else below is still a plan. Today the range supports 1 to 10 teams (see [multi-team.md](multi-team.md)), and
 `MAX_BLUE_TEAMS=6` is an intentional spending safety net. **Hard rule: no live range with more than 6 Blue teams, in any test.**
 Anything at 50, 100 or 300 teams is checked offline only (arithmetic, address-plan tests, config generation timing,
 `terraform validate`), with no AWS resources and no apply.
@@ -76,10 +76,38 @@ generation time, handout generation time, all in a scratch copy at 50, 100 and 3
 | 0 | Offline harness and measurements | about 0.5 day | none | low |
 | 1 | Address plan, shared route table, constant-size NACL, ceiling raised | 1 to 1.5 days | live isolation test at 6 teams or fewer | medium: touches every team's isolation |
 | 2 | VPN pool re-plan, parallel per-team handouts | about 1 day | none | low |
-| 3 | Scoring and spectator scaling, batch provisioning | 2 to 3 days | live test within the 6-team rule | medium |
+| 3 | Red's guard for the supernet, cadence cap, scoring load model, batch provisioning, SSM fan-out limits (**built offline**) | 2 to 3 days | live test within the 6-team rule (menu below) | medium |
 | 4 | Pods, peering or TGW, sharded scorer | 3 to 5 days | two small pods | high |
 
 Stage 4 only if more than about 100 teams are really needed.
+
+## Stage 3: built (offline, untested live)
+
+| Piece | What it does | Where |
+|---|---|---|
+| Red's guard | Teams 11 and up live in `10.16.0.0/12`. The guard still treats only the VPC block as range, and adds a `/16` of the supernet only if it is listed in a root-owned, not group/world-writable marker (`/etc/range-implants/blue-supernet`, `C:\ProgramData\range-implants\blue-supernet` on Windows). Entries must be a `/16` or narrower inside the supernet; one bad line makes the whole file ignored. Deny by default, names and non-range addresses always refused. Provisioning writes the marker only past team 10. | `sim/guard.py`, `sim/Guard.ps1`, `scripts/provision-range.sh`, `tests/test_guard_range.py` |
+| Caldera cadence | One global cap: no team is attacked more often than `ceil(N x CALDERA_OP_MIN / CALDERA_PARALLEL_OPS)` minutes (defaults 2 and 4, so no change up to 10 teams), on top of the per-team pressure. First attacks are spread over one interval so teams do not fire together. Same formula in three places, tested to agree. At 300 teams the floor is 150 min. | `scripts/range-timing.sh` (`team_interval`, `team_offset`), `provision/caldera.sh`, `scripts/event-start.sh`, `tests/test_cadence.py` |
+| Scoring load | Checks per round -> workers (`ceil(checks x 3 s / (60 s x 4 threads x 0.6))`, max 12); past 12 workers the round is lengthened in 30 s steps, no check is dropped. `deploy.sh` runs `docker compose up --scale worker=N` and writes `scale.env`. Model numbers: 300 mini teams = 1,800 checks = 12 workers and a 210 s round. **Whether the engine's own round setting follows `ROUND_SEC` is not wired: it is printed and recorded only.** | `scoring/scoring_load.py`, `scoring/deploy.sh`, `tests/test_scoring_load.py` |
+| Provisioning batches | `scripts/provision-range.sh --batch N [--stagger S]`: at most N boxes at once (default 5), starts S seconds apart (default 1 when N is over 5). Every ssh goes through the one bastion, so N is also the cap on its new connections. The wait loop prunes finished jobs, so its cost is N per box, not boxes squared. | `scripts/provision-range.sh`, `tests/test_ssm_fanout.py` |
+| SSM fan-out | Collector and coach capture send in chunks of 50 ids (SSM's limit), 0.5 s apart, retry throttling with back-off, read status once per chunk per poll and each box's output once; `describe_instances` is paginated; coach key installs are capped at 40 per cycle. About `N/50` sends + `N` output reads per cycle, never `N x polls`. | `scoring/overview/ssm_fanout.py`, `collector.py`, `coach_capture.py` |
+
+Still a plan: the engine's round-time setting, pods or peering (stage 4), and every number above that says model.
+
+## Live check menu (everything owed; all at 6 teams or fewer, none run yet)
+
+Prices are estimates from the hourly list prices in `scripts/range-cost.sh` (run it on the real selection before each build and trust it over these). A mini team is about $0.10/hour, a full team with Windows about $0.8 to $1/hour, the shared core (Kali, scoring, Caldera, bastion) about $0.5/hour; a build takes 30 to 50 minutes, a Windows build longer. Always destroy, `scripts/check-leaks.sh --expect-down`, delete `.range-selection.env`.
+
+| # | Check | Proves | Teams | Range hours / $ | Needs on the laptop |
+|---|---|---|---|---|---|
+| 1 | Real WireGuard client into `10.208.x`, one team and the coach role (ssh only to scoring) | pools, routes, masquerade and the coach restriction from a real client | 2 mini | 0.3 h / <$0.2 | `wg`, sudo/root to bring up the tunnel |
+| 2 | `range-vpn-add` live: add a peer, hand out spare configs, use one | add-peer path and spares really work | 2 mini | 0.3 h / <$0.2 | `wg` (sudo only for the tunnel) |
+| 3 | Brokenness light and medium; the mail, mongo and team 2 boxes | snags apply and are fixable; mail and mongo boxes behave per team | 2 mini | 0.5 h / <$0.3 | none |
+| 4 | Player-created-file umask case in an interactive shell | a file a player makes is logged and readable per team | 2 mini | 0.1 h / ~$0 | none |
+| 5 | Stage 3 on a real range: guard marker written only past team 10, cadence and `--batch`, SSM chunking, `--scale worker` | the new offline pieces run on boxes. Past 10 teams cannot be tried at 6, so the marker is checked only as "absent at 2 to 6 teams" and its writing by a unit test; the guard on a team-11 address stays offline | 3 mini | 0.5 h / <$0.3 | none |
+| 6 | Windows shadow control and the clean-build Windows logon fixes | Guacamole shadowing and the logon fixes on a fresh build | 1 full + 1 mini | 1.5 h / $2 to 3 | none |
+| 7 | Several Kali boxes (`KALI_COUNT=3`, `VPN_RED_CLIENTS=4`): each `red<N>` login works on its own box only and the baked `kali` password does not; `redplayer` can reach box 2 and 3; Red VPN configs 1 to 4 connect and reach every Kali; one spectator tile per Kali with Red presence on the right one; `range-ssh.sh kali3`; then `range-vpn-add.sh --role red --count 2`: the two `red-late` configs connect, reach every Kali, and appear as Red on the spectator view. See [red-kali.md](red-kali.md) | 3 mini + 3 Kali | 0.7 h / <$0.4 | `wg`, sudo for the tunnel |
+
+**Order, fewest builds.** Build A (cheapest sufficient): 3 mini teams with 3 Kali boxes, the coach role, brokenness medium and the spare configs: checks 1, 2, 3, 4, 5, 7 in about 1.5 hours, about **$1 to $1.6** in range cost, roughly 30 to 45 turns of your usage (most of it waiting on the build). Build B (full): A plus one full team with Windows for check 6, about 3 hours, about **$4 to $6**, 55 to 75 turns. Skippable with least risk: check 4 (one shell setting, low blast radius, tested offline) and the light brokenness half of 3; check 6 only matters if Windows is used at the event. Check 7 can share the VPN client of check 1. Do not skip 1, 5 or 7 if Red will be larger than one person: nothing else shows a real client tunnel or the new code on a box.
 
 ## Verified live (one range of 3 mini Blue teams, destroyed afterwards)
 

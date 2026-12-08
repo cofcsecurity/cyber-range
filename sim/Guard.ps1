@@ -88,12 +88,39 @@ function Get-GuardLocalIPv4 {
     return $ips | Select-Object -Unique
 }
 
+# Blue teams 11 and up live in 10.16.0.0/12 (scripts/addrplan.py). That space counts as the range ONLY when a marker file lists the /16
+# blocks the build added, inside the blue supernet and no wider than a /16, and nobody but SYSTEM/Administrators can write the file.
+# No marker, or anything wrong with it: the range is 10.0.0.0/16 and nothing else. Same rule as sim/guard.py.
+$script:GuardSupernetMarker = 'C:\ProgramData\range-implants\blue-supernet'
+function Get-GuardExtraBlocks {
+    if (-not (Test-Path -LiteralPath $script:GuardSupernetMarker -PathType Leaf)) { return @() }
+    try {
+        foreach ($ace in (Get-Acl -LiteralPath $script:GuardSupernetMarker).Access) {
+            if ($ace.AccessControlType -eq 'Allow' -and ($ace.FileSystemRights -band 0x40116) -and
+                $ace.IdentityReference.Value -notmatch '^(NT AUTHORITY\\SYSTEM|BUILTIN\\Administrators|NT SERVICE\\TrustedInstaller)$') { return @() }
+        }
+        $out = @()
+        foreach ($t in ((Get-Content -LiteralPath $script:GuardSupernetMarker -Raw) -split '\s+' | Where-Object { $_ })) {
+            if ($t -notmatch '^10\.(\d{1,3})\.0\.0/16$') { return @() }
+            $second = [int]$Matches[1]
+            if ($second -lt 16 -or $second -gt 31) { return @() }
+            $out += $second
+        }
+        return $out
+    } catch { return @() }
+}
+function Test-GuardInRangeBytes([byte[]]$o) {
+    if ($o.Length -ne 4 -or $o[0] -ne 10) { return $false }
+    if ($o[1] -eq 0) { return $true }
+    return ((Get-GuardExtraBlocks) -contains [int]$o[1])
+}
+
 function Test-GuardHostInRange {
     foreach ($ip in Get-GuardLocalIPv4) {
         $b = $null
         if ([System.Net.IPAddress]::TryParse($ip, [ref]$b)) {
             $o = $b.GetAddressBytes()
-            if ($o.Length -eq 4 -and $o[0] -eq 10 -and $o[1] -eq 0) { return $true }
+            if (Test-GuardInRangeBytes $o) { return $true }
         }
     }
     return $false
@@ -104,7 +131,7 @@ function Test-GuardDest {
     $b = $null
     if (-not [System.Net.IPAddress]::TryParse($Dest, [ref]$b)) { return $false }  # IP literal only
     $o = $b.GetAddressBytes()
-    if ($o.Length -ne 4 -or $o[0] -ne 10 -or $o[1] -ne 0) { return $false }
+    if (-not (Test-GuardInRangeBytes $o)) { return $false }
     if ($PSBoundParameters.ContainsKey('DestAllow') -and $DestAllow) {
         if ($DestAllow -notcontains $Dest) { return $false }
     }
@@ -360,7 +387,7 @@ function Test-GuardLateralOk {
         return $false, 'destination is not a valid IP literal'
     }
     $o = $b.GetAddressBytes()
-    if ($o.Length -ne 4 -or $o[0] -ne 10 -or $o[1] -ne 0) {
+    if (-not (Test-GuardInRangeBytes $o)) {
         return $false, 'destination outside range'
     }
 

@@ -6,6 +6,7 @@ the shell output its ordinary logins produced since the last ask (provision/whit
 Read-only on the range: the only command sent reads and empties the whiteteam log files."""
 import base64, json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ssm_fanout  # noqa: E402
 
 DIR = os.environ.get("COACH_DIR", "/var/lib/overview-coach")
 BOXES_FILE = os.environ.get("OVERVIEW_BOXES", "/etc/overview/boxes.tsv")
@@ -93,14 +94,19 @@ def enroll_script(pub):
             "chown wt-coach:wt-coach /home/wt-coach/.ssh/authorized_keys; chmod 600 /home/wt-coach/.ssh/authorized_keys\n")
 
 
+ENROLL_MAX = int(os.environ.get("COACH_ENROLL_MAX", "40"))   # key installs per cycle: each box has its own key, so one send each; the rest wait for the next cycle
+
+
 def enroll(ssm, ids, done):
+    sent = 0
     for iid, box in ids.items():
         if time.time() - done.get(iid, 0) < ENROLL_EVERY: continue
+        if sent >= ENROLL_MAX: break
         try:
             _, pub = box_key(box)
-            ssm.send_command(InstanceIds=[iid], DocumentName="AWS-RunShellScript", Parameters={"commands": [enroll_script(pub)]},
-                             TimeoutSeconds=30, Comment="whiteteam coach view: install the coach key")
-            done[iid] = time.time()
+            ssm_fanout.retry(lambda: ssm.send_command(InstanceIds=[iid], DocumentName="AWS-RunShellScript", Parameters={"commands": [enroll_script(pub)]},
+                             TimeoutSeconds=30, Comment="whiteteam coach view: install the coach key"))
+            done[iid] = time.time(); sent += 1
         except Exception as e:
             print("coach enroll failed:", box, e, file=sys.stderr)
 
@@ -130,18 +136,8 @@ def win_password(box):
 
 def win_run(ssm, ids, commands, wait=40):
     """Run PowerShell on the Windows instances, returns {instance id: output}"""
-    out = {}
-    cid = ssm.send_command(InstanceIds=list(ids), DocumentName="AWS-RunPowerShellScript", Parameters={"commands": commands}, TimeoutSeconds=60,
-                           Comment="whiteteam coach view: windows")["Command"]["CommandId"]
-    pending, deadline = list(ids), time.time() + wait
-    while pending and time.time() < deadline:
-        time.sleep(3); still = []
-        for iid in pending:
-            try: r = ssm.get_command_invocation(CommandId=cid, InstanceId=iid)
-            except Exception: still.append(iid); continue
-            if r["Status"] in ("Pending", "InProgress", "Delayed"): still.append(iid); continue
-            out[iid] = r.get("StandardOutputContent", "")
-        pending = still
+    res = ssm_fanout.run(ssm, list(ids), "AWS-RunPowerShellScript", commands, comment="whiteteam coach view: windows", wait=wait, timeout_sec=60)
+    out = {iid: text for iid, (_, text) in res.items()}
     return out
 
 
@@ -213,18 +209,9 @@ def main():
             ids = {i: b for i, b in ids.items() if i in online}
             if ids and INTERACTIVE: enroll(ssm, ids, enrolled)
             if ids:
-                cid = ssm.send_command(InstanceIds=list(ids), DocumentName="AWS-RunShellScript", Parameters={"commands": [PULL]}, TimeoutSeconds=30,
-                                       Comment="whiteteam coach view: read shell logs")["Command"]["CommandId"]
-                pending, deadline = list(ids), time.time() + 40
-                while pending and time.time() < deadline:
-                    time.sleep(3); still = []
-                    for iid in pending:
-                        try: r = ssm.get_command_invocation(CommandId=cid, InstanceId=iid)
-                        except Exception: still.append(iid); continue
-                        if r["Status"] in ("Pending", "InProgress", "Delayed"): still.append(iid); continue
-                        if r["Status"] in ("Success", "Failed"):  # output of the files that could be read still counts
-                            for u, t in parse(r.get("StandardOutputContent", "")): append(ids[iid], u, t, int(time.time()))
-                    pending = still
+                for iid, (status, text) in ssm_fanout.run(ssm, list(ids), "AWS-RunShellScript", [PULL], comment="whiteteam coach view: read shell logs").items():
+                    if status in ("Success", "Failed"):  # output of the files that could be read still counts
+                        for u, t in parse(text): append(ids[iid], u, t, int(time.time()))
         except Exception as e:
             print("coach capture failed:", e, file=sys.stderr)
         try: win_cycle(ssm, ec2, win_done)

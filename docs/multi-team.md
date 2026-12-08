@@ -80,6 +80,14 @@ Nothing else, including the spectator view, the coach page and the packets, has 
    network first, check `scripts/range-status.sh`, each team's packet and VPN, then destroy it. Offline, `tests/test_blue_team_cap.py` checks the cap, the
    raised cap and the ceiling with `terraform plan`.
 
+## Many teams: how load scales
+
+- Caldera: each team's timer is `max(base / pressure, ceil(N x op time / workers))` minutes, first attacks spread over one interval. With 10 teams or fewer nothing changes. Tune with `CALDERA_OP_MIN` (default 2) and `CALDERA_PARALLEL_OPS` (default 4).
+- Scoring: `scoring/deploy.sh` sizes workers and records the round time from the number of checks (`scoring/scoring_load.py`).
+- Provisioning: `scripts/provision-range.sh --batch N --stagger S` caps boxes at once; the bastion is the single ssh entry.
+- Spectator and coach collectors talk to SSM in chunks of 50 with back-off.
+- Red's guard knows teams past 10 only through the root-owned marker provisioning writes. Details and the live checks still owed: [scale-plan.md](scale-plan.md).
+
 ## Costs
 
 `scripts/range-cost.sh` prints a per-team box count and cost table.

@@ -85,6 +85,7 @@ spec_words() { # a registry "allowed" spec in plain words, for prompts, hints an
     int:*) echo "a whole number from ${1#int:}" | sed 's/-/ to /';;
     file) echo "the name of a file in the runsheets folder";;
     teams) echo "players:network for each team, comma separated (network full, standard or mini), like 4:mini,4:mini; empty = one full team; at most $(max_blue_teams) teams (an intentional safety net, see blue-teams-max.env)";;
+    kali) echo "a whole number from 0 to $(max_kali) (an intentional safety net, see kali-max.env)";;
     "") echo "any text";;
     *) echo "one of: $1" | sed 's/,/, /g';;
   esac
@@ -99,6 +100,7 @@ bad_value() { # key value
 # and url only admit characters that cannot break out of a quoted string.
 # The cap on Blue teams: one file, blue-teams-max.env, read here, by Terraform and by the docs (an intentional safety net).
 max_blue_teams() { sed -n 's/^MAX_BLUE_TEAMS=\([0-9]*\).*/\1/p' "$REPO/blue-teams-max.env" | head -1; }
+max_kali() { sed -n 's/^MAX_KALI=\([0-9]*\).*/\1/p' "$REPO/kali-max.env" | head -1; }
 set_valid() { local k=$1 v=$2 spec; spec="$(set_field "$k" 4)"
   case "$spec" in
     "" ) return 0;;
@@ -108,8 +110,10 @@ set_valid() { local k=$1 v=$2 spec; spec="$(set_field "$k" 4)"
     teams) [ -z "$v" ] && return 0
            printf '%s' "$v" | grep -Eq '^(([1-9]|[1-5][0-9]|60):(full|standard|mini))(,([1-9]|[1-5][0-9]|60):(full|standard|mini))*$' || return 1
            [ "$(( $(printf '%s' "$v" | tr -cd ',' | wc -c) + 1 ))" -le "$(max_blue_teams)" ];;
+    kali) case "$v" in ''|*[!0-9]*) return 1;; esac; [ "$v" -le "$(max_kali)" ];;
     int) case "$v" in ''|*[!0-9]*) return 1;; *) return 0;; esac;;
-    int:*) case "$v" in ''|*[!0-9]*) return 1;; esac
+    int:*) [ -z "$v" ] && [ -z "$(set_field "$k" 2)" ] && return 0   # a setting whose default is empty may stay empty
+           case "$v" in ''|*[!0-9]*) return 1;; esac
            local lo="${spec#int:}"; local hi="${lo#*-}"; lo="${lo%-*}"
            [ "$v" -ge "$lo" ] && [ "$v" -le "$hi" ];;
     *) case ",$spec," in *",$v,"*) return 0;; *) return 1;; esac;;
@@ -250,7 +254,7 @@ cascade_off() { local k n; for _ in 1 2 3; do for k in $(opt_keys); do for n in 
 NL=$'\n'
 # one-line cost estimate for what is chosen right now (scripts/range-cost.sh; nothing saved needed)
 cost_line() {
-  RANGE_COST_ENV=1 PRACTICE_MIN="$PRACTICE_MIN" ENABLE_KALI="$(getv ENABLE_KALI)" ENABLE_SCORING="$(getv ENABLE_SCORING)" \
+  RANGE_COST_ENV=1 PRACTICE_MIN="$PRACTICE_MIN" ENABLE_KALI="$(getv ENABLE_KALI)" KALI_COUNT="$(getv KALI_COUNT)" KALI_TYPE="$(getv KALI_TYPE)" ENABLE_SCORING="$(getv ENABLE_SCORING)" \
     ENABLE_WINDOWS="$(getv ENABLE_WINDOWS)" BLUE_TEAMS="$(getv BLUE_TEAMS)" ENABLE_CALDERA="$(getv ENABLE_CALDERA)" ENABLE_DESTRUCTIVE="$(getv ENABLE_DESTRUCTIVE)" \
     "$REPO/scripts/range-cost.sh" --brief 2>/dev/null
 }

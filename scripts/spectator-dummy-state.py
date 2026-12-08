@@ -22,12 +22,12 @@ BOX = {"dns": ("DNS", "linux", "server", [(53, "dns")]), "web": ("Web server", "
 LONG = ["Blue", "The Fabulous Anvil Defence Syndicate of Greater Metropolitan Acmeville", "Ünïcödé Team Ñ", "Team <b>bold</b> & co", "X"]
 
 
-def make(n, seed=1, now=None):
+def make(n, seed=1, now=None, kali=1):
     rnd = random.Random(seed); now = int(now or time.time())
     nodes, services, teams, labels, svc_sc, inj_sc, tot_sc, edges = [], [], [], [], [], [], [], []
     edge = [{"id": "bastion", "label": "Jump box + VPN", "ip": "203.0.113.10", "zone": "edge", "os": "linux", "kind": "gateway", "svcs": [{"port": 22, "name": "ssh", "up": True, "ms": 3}]},
             {"id": "scoring", "label": "Scoring + help desk", "ip": "10.0.20.10", "zone": "white", "os": "linux", "kind": "server", "svcs": [{"port": 443, "name": "scoreboard", "up": True, "ms": 5}]},
-            {"id": "kali", "label": "Kali (red toolkit)", "ip": "10.0.30.10", "zone": "red", "os": "linux", "kind": "pc", "svcs": [{"port": 22, "name": "ssh", "up": True, "ms": 5}]},
+            *[{"id": "kali" if i == 1 else "kali%d" % i, "label": "Kali (red toolkit)" if i == 1 else "Kali %d" % i, "ip": "10.0.30.%d" % (9 + i), "zone": "red", "os": "linux", "kind": "pc", "svcs": [{"port": 22, "name": "ssh", "up": True, "ms": 5}]} for i in range(1, kali + 1)],
             {"id": "caldera", "label": "Caldera + clock", "ip": "10.0.30.20", "zone": "red", "os": "linux", "kind": "server", "svcs": [{"port": 8888, "name": "caldera", "up": True, "ms": 5}]}]
     for b in edge: b.update(up=True, load=0.1, mem=30, uptime="1h", failed=0, rate={}, people=[], conns={}, telemetry=True); nodes.append(b)
     events = []
@@ -60,7 +60,7 @@ def make(n, seed=1, now=None):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--teams", type=int, default=6); ap.add_argument("--out", required=True); ap.add_argument("--seed", type=int, default=1)
+    ap = argparse.ArgumentParser(); ap.add_argument("--teams", type=int, default=6); ap.add_argument("--out", required=True); ap.add_argument("--seed", type=int, default=1); ap.add_argument("--kali", type=int, default=1)
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True)
-    s = make(a.teams, a.seed)
+    s = make(a.teams, a.seed, kali=a.kali)
     open(os.path.join(a.out, "state.json"), "w").write(json.dumps(s)); print("%d teams, %d nodes, %d bytes" % (a.teams, len(s["nodes"]), len(json.dumps(s))))

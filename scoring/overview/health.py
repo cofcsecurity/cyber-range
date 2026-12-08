@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Spectator overview: how the overview itself is doing, for the organizers' health page (stage 7,
+"""Spectator overview: how the overview itself is doing, for the organizer health page (stage 7,
 docs/spectator-plan.md). The collector records each source's successes and errors here and writes the result
 to /var/lib/overview-org/health.json, which only the organizer app can read.
 """

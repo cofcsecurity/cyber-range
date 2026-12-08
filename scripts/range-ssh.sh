@@ -23,6 +23,7 @@ samba 10.0.10.30 ec2-user
 mail 10.0.10.40 ubuntu
 mongo 10.0.10.80 ubuntu
 kali 10.0.30.10 kali
+$(for n in $(awk -v m="$(sed -n 's/^MAX_KALI=\([0-9]*\).*/\1/p' "$REPO_DIR/kali-max.env")" 'BEGIN{for(i=2;i<=m;i++)print i}'); do echo "kali$n 10.0.30.$((9 + n)) kali"; done)
 caldera 10.0.30.20 ubuntu
 scoring - ubuntu"
 if [ $# -eq 0 ]; then echo "boxes:"; echo "$BOXES" | awk '{printf "  %-8s %s\n",$1,($2=="-"?"":$2)}'; exit 0; fi

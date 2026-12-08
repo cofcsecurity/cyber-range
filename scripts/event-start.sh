@@ -140,8 +140,12 @@ caldera_rearm_rotation() {
   if [ -f "$REPO/scripts/lib-teams.sh" ]; then
     . "$REPO/scripts/lib-teams.sh"
     if [ "$(team_count)" -gt 1 ]; then
-      for k in $(team_ids); do tp="$tp $k:$(team_pressure "$k")"; done
-      iv="$(awk -v iv="$base_iv" -v p="$(team_pressure 1)" 'BEGIN{ if (p < 0.5) p = 0.5; if (p > 2) p = 2; v = int(iv / p + 0.5); if (v < 5) v = 5; print v }')"
+      local n i=0 tv; n="$(team_count)"
+      for k in $(team_ids); do
+        tv="$(team_interval "$base_iv" "$(team_pressure "$k")" "$n" "${CALDERA_OP_MIN:-2}" "${CALDERA_PARALLEL_OPS:-4}")"
+        tp="$tp $k:$(team_pressure "$k"):$tv:$(team_offset "$tv" "$n" "$i")"; i=$((i+1))
+      done
+      iv="$(team_interval "$base_iv" "$(team_pressure 1)" "$n" "${CALDERA_OP_MIN:-2}" "${CALDERA_PARALLEL_OPS:-4}")"
     fi
   fi
   calin "sudo bash -s" <<REMOTE || { echo "  caldera rotation: could not re-arm the timer (is the Caldera box up?)" >&2; return 1; }
@@ -161,10 +165,9 @@ systemctl daemon-reload
 systemctl enable caldera-attack.timer >/dev/null 2>&1
 systemctl restart caldera-attack.timer
 for e in $tp; do
-  k=\${e%%:*}; p=\${e#*:}; [ "\$k" = 1 ] && continue
-  v=\$(awk -v iv="$base_iv" -v p="\$p" 'BEGIN{ if (p < 0.5) p = 0.5; if (p > 2) p = 2; v = int(iv / p + 0.5); if (v < 5) v = 5; print v }')
+  IFS=: read -r k p v o <<<"\$e"; [ "\$k" = 1 ] && continue
   [ -f /etc/systemd/system/caldera-attack-t\$k.service ] || continue
-  printf '[Unit]\\nDescription=Scheduled Caldera attacks (Blue team %s, pressure %s)\\n[Timer]\\nAccuracySec=1s\\nOnActiveSec=${delay}min\\nOnUnitActiveSec=%smin\\n[Install]\\nWantedBy=timers.target\\n' "\$k" "\$p" "\$v" > /etc/systemd/system/caldera-attack-t\$k.timer
+  printf '[Unit]\\nDescription=Scheduled Caldera attacks (Blue team %s, pressure %s)\\n[Timer]\\nAccuracySec=1s\\nOnActiveSec=%smin\\nOnUnitActiveSec=%smin\\n[Install]\\nWantedBy=timers.target\\n' "\$k" "\$p" "\$(( $delay + o ))" "\$v" > /etc/systemd/system/caldera-attack-t\$k.timer
   systemctl daemon-reload; systemctl enable caldera-attack-t\$k.timer >/dev/null 2>&1; systemctl restart caldera-attack-t\$k.timer
 done
 REMOTE

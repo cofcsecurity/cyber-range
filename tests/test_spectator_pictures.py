@@ -41,7 +41,7 @@ def test_render_keeps_only_the_png(pic, monkeypatch, tmp_path):
 def test_collector_records_why_a_box_has_no_picture():
     src = open(os.path.join(REPO, "scoring/overview/collector.py")).read()
     assert '"snap_why": dict(snap_why)' in src and '"snaps": dict(snaps)' in src
-    assert "the organizers do not show this page" in src and "the page did not answer" in src
+    assert "this page is not shown" in src and "the page did not answer" in src
 
 
 def test_deploy_installs_a_renderer():

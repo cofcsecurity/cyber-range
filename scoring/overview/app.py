@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import feed, spoilers, story  # noqa: E402
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
-# The organizers' copy of this app (stage 7, docs/spectator-plan.md): OVERVIEW_ORGANIZERS=1, bound to 127.0.0.1:8091
+# The organizer copy of this app (stage 7, docs/spectator-plan.md): OVERVIEW_ORGANIZERS=1, bound to 127.0.0.1:8091
 # by its own systemd unit and user. It serves the collector's live files instead of the delayed ones, behind a
 # password, and adds the health page. The public app (8090) never has these routes and never reads ORG_DIR.
 ORGANIZERS = os.environ.get("OVERVIEW_ORGANIZERS") == "1"
@@ -35,7 +35,7 @@ def headers(r):
     return r
 
 
-# ---- the organizers' password: HTTP Basic, checked on every request; wrong guesses lock everyone out a while
+# ---- the organizer password: HTTP Basic, checked on every request; wrong guesses lock everyone out a while
 LOCK_AFTER, LOCK_WINDOW, LOCK_SEC, REMEMBER_SEC = 10, 300, 300, 600
 _auth = {"ok": {}, "fails": [], "locked": 0.0}
 
@@ -81,7 +81,7 @@ def summary():
 
 
 def state_file():
-    """The delayed picture for spectators; the live one for the organizers' app."""
+    """The delayed picture for spectators; the live one for the organizer app."""
     return os.path.join(ORG_DIR, "live.json") if ORGANIZERS else os.path.join(DATA, "state.json")
 
 

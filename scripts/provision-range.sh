@@ -6,10 +6,18 @@
 #
 #   scripts/provision-range.sh            all boxes
 #   scripts/provision-range.sh web mail   just those
+#   scripts/provision-range.sh --batch 8  at most 8 boxes at once (default 5; every ssh goes through the one bastion,
+#                                         so this is also the cap on its new connections); --stagger S starts
+#                                         each box S seconds after the last (default 1 above 5 at once, else 0)
 #
 # Windows boxes (ad, fs, ws1, ws2) are not handled here: their EC2 user data
 # sets them up (provision/windows-box.ps1.tftpl).
 set -uo pipefail
+while [ "${1:-}" = --batch ] || [ "${1:-}" = --stagger ]; do
+  case "${2:-}" in ''|*[!0-9]*) echo "usage: $1 needs a whole number" >&2; exit 2;; esac
+  [ "$1" = --batch ] && { [ "$2" -ge 1 ] || { echo "--batch needs at least 1" >&2; exit 2; }; PROVISION_JOBS="$2"; } || PROVISION_STAGGER="$2"
+  shift 2
+done
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 export AWS_PAGER=""
@@ -72,6 +80,9 @@ for k in $(team_ids); do
   team_has "$k" samba && PLAN+=("samba$s  $p.30  ec2-user")
   PLAN+=("mongo$s  $p.80  ubuntu")
 done
+# Kali boxes for Red (docs/red-kali.md): kali, kali2 ... at 10.0.30.10 and up, ssh as kali with the range key (no SSM agent by design)
+KALI_N="${KALI_COUNT:-1}"; [ "${ENABLE_KALI:-1}" = 0 ] && KALI_N=0
+for n in $(awk -v n="$KALI_N" 'BEGIN{for(i=1;i<=n;i++)print i}'); do PLAN+=("kali$([ "$n" -gt 1 ] && echo "$n") 10.0.30.$((9 + n)) kali"); done
 PLAN+=("caldera 10.0.30.20 ubuntu")   # red-team automation server (Docker build: several minutes)
 for k in $(team_ids); do
   p="$(team_prefix "$k")"; s=""; [ "$k" != 1 ] && s=".t$k"
@@ -105,9 +116,24 @@ WANT=" ${*:-} "; FAIL=0
 
 # One box (one PLAN row). Output goes to stdout, so the caller can run several at once and keep
 # each box's lines together.
+# One Kali box: its own red<N> login and a random password kept in .range-kali/ (git-ignored); the Red list is built from those files
+# after the stage (no box named in it). Re-running keeps a box's password, so a re-run never locks Red out.
+prov_kali() {
+  local name="$1" ip="$2" user="$3" n pw ok=0
+  n="${name#kali}"; n="${n:-1}"
+  mkdir -p .range-kali; chmod 700 .range-kali
+  [ -s ".range-kali/$name.pw" ] || { umask 077; openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | cut -c1-16 > ".range-kali/$name.pw"; }
+  pw="$(cat ".range-kali/$name.pw")"
+  echo "[provision] $name ($ip)..."
+  for _ in $(seq 1 60); do box "$ip" "$user" true 2>/dev/null && { ok=1; break; }; sleep 5; done
+  [ "$ok" = 1 ] || { echo "[provision] $name: unreachable, skipping" >&2; return 1; }
+  { printf 'export %q\n' "KALI_N=$n" "KALI_LOGIN=red$n" "KALI_PASSWORD=$pw"; cat provision/kali-red.sh; } | boxin "$ip" "$user" "$(remote_bash)" 2>&1 | grep -v -i "warning\|^$" | tail -2
+  [ "${PIPESTATUS[1]}" -eq 0 ]
+}
 prov_row() {
   local row="$1" name ip user rc=0 ok base team troot
   read -r name ip user <<<"$row"
+  case "$name" in kali|kali[0-9]*) prov_kali "$name" "$ip" "$user"; return;; esac
   base="${name%.t[0-9]*}"; team=1; [ "$base" != "$name" ] && team="${name##*.t}"
   troot="$(team_root "$team")"
   echo "[provision] $name ($ip)..."
@@ -145,14 +171,22 @@ prov_row() {
   if [ "$team" != 1 ] && [ "$base" != dns ] && [ "$base" != users-bastion ] && [[ "$base" != so-* ]]; then
     { printf 'export %q\n' "TEAM_DNS=$(team_prefix "$team").5"; cat provision/resolver.sh; } | boxin "$ip" "$user" "$(remote_bash)" 2>&1 | tail -1
   fi
+  # Teams past 10 are in the blue supernet 10.16.0.0/12: tell Red's containment guard (sim/guard.py) which /16 blocks this build added, so
+  # the planted samples on those boxes may treat them as the range. Root-owned, never for a team within the first 10, and never wider than a /16.
+  if [ "$team" -gt 10 ] && [ "$base" != users-bastion ] && [[ "$base" != so-* ]] && [[ "$base" != wt-* ]]; then
+    blocks="$(for k in $(team_ids); do [ "$k" -gt 10 ] && echo "$(team_prefix "$k" | cut -d. -f1,2).0.0/16"; done | sort -u)"
+    printf '%s\n' "$blocks" | boxin "$ip" "$user" 'sudo install -d -m 755 /etc/range-implants && sudo tee /etc/range-implants/blue-supernet >/dev/null && sudo chown root:root /etc/range-implants/blue-supernet && sudo chmod 644 /etc/range-implants/blue-supernet' 2>&1 | tail -1
+  fi
   # NUM_CLIENTS controls how many WireGuard client configs are generated (consumed by provision/vpn.sh)
   # Default to 10 if not set (backward compatible: same behavior as before)
   NUM_CLIENTS="${NUM_CLIENTS:-10}"
+  # Red's VPN configs: at least one per Kali box (default 3 as always); every one past 3 is added to the total so Blue's share stays the same
+  RED_VPN="${VPN_RED_CLIENTS:-$(( ${KALI_N:-1} > 3 ? ${KALI_N:-1} : 3 ))}"; [ "$RED_VPN" -gt 3 ] && NUM_CLIENTS=$(( NUM_CLIENTS + RED_VPN - 3 ))
   # settings go in on stdin, not the command line, so they stay out of the box's sudo log
-  if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=${VPN_RED_CLIENTS:-3}" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "VPN_SPARES=${VPN_SPARES:-0}" "VPN_COACH_CLIENTS=$([ "${ENABLE_COACH:-0}" = 1 ] && echo "${VPN_COACH_CLIENTS:-$(team_ids | wc -l | tr -d " ")}" || echo 0)" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
+  if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=$RED_VPN" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "VPN_SPARES=${VPN_SPARES:-0}" "VPN_COACH_CLIENTS=$([ "${ENABLE_COACH:-0}" = 1 ] && echo "${VPN_COACH_CLIENTS:-$(team_ids | wc -l | tr -d " ")}" || echo 0)" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
          "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
          "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}" "SO_SYSLOG_PORT=${SO_SYSLOG_PORT:-514}" \
-         "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "BOX_BROKENNESS=${BOX_BROKENNESS:-off}" "BREAK_BOX=$BREAK_BOX" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
+         "KALI_COUNT=${KALI_N:-1}" "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "BOX_BROKENNESS=${BOX_BROKENNESS:-off}" "BREAK_BOX=$BREAK_BOX" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
          "VPN_TEAM_SIZES=$(for k in $(team_ids); do team_people "$k"; done | tr '\n' ' ')" \
          "TEAM_PRESSURES=$(for k in $(team_ids); do echo "$k:$(team_pressure "$k")"; done | tr '\n' ' ')"
        cat "provision/$script.sh"; } | boxin "$ip" "$user" "$(remote_bash)" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi
@@ -163,7 +197,7 @@ prov_row() {
 
 # Which rows run for this selection (the --only list, the option switches)
 wanted() { # name ip -> 0 if this row should run
-  local name="$1"; name="${name%.t[0-9]*}"
+  local name="$1"; name="${name%.t[0-9]*}"; case "$name" in kali[0-9]*) name=kali;; esac   # "kali" means every Kali box
   [ "$WANT" = "  " ] || [[ "$WANT" == *" $name "* || "$WANT" == *" ${name%%-*} "* ]] || return 1
   [ "${ENABLE_CALDERA:-1}" = 0 ] && [ "$name" = caldera ] && return 1
   { [ "${ENABLE_BEACONS:-1}" = 0 ] || [ "${ENABLE_CALDERA:-1}" = 0 ]; } && [[ "$name" == agents-* ]] && return 1
@@ -178,9 +212,9 @@ wanted() { # name ip -> 0 if this row should run
 #   1 dns   2 mysql mail samba mongo caldera   3 web (needs mysql)   4 agents, Security Onion clients   5 accounts   6 VPN
 stage_of() {
   local n="${1%.t[0-9]*}"; set -- "$n"
-  case "$1" in dns) echo 1;; mysql|mail|samba|mongo|caldera) echo 2;; web) echo 3;; agents-*|so-*) echo 4;; vpn) echo 6;; brk-*) echo 7;; *) echo 5;; esac   # vpn and users-bastion share the bastion's package lock
+  case "$1" in dns) echo 1;; mysql|mail|samba|mongo|caldera) echo 2;; web) echo 3;; agents-*|so-*) echo 4;; vpn) echo 6;; kali*) echo 2;; brk-*) echo 7;; *) echo 5;; esac   # vpn and users-bastion share the bastion's package lock
 }
-JOBS="${PROVISION_JOBS:-5}"; OUT="$(mktemp -d)"; trap 'rm -f "$KH"; rm -rf "$OUT"' EXIT
+JOBS="${PROVISION_JOBS:-5}"; STAGGER="${PROVISION_STAGGER:-$([ "$JOBS" -gt 5 ] && echo 1 || echo 0)}"; OUT="$(mktemp -d)"; trap 'rm -f "$KH"; rm -rf "$OUT"' EXIT
 # Progress marks for scripts/range-status.sh, only when range-up.sh asks (RANGE_PROGRESS_MARKS=1):
 # "#progress step=<n>/<total> label=..." before each stage and each scenario hook.
 STEP=0; STEPS=0
@@ -220,11 +254,18 @@ run_stage() {
   while [ $i -lt ${#names[@]} ]; do
     n="${names[$i]}"; r="${rows[$i]}"; lim="$(limit_of "$n")"; read -r _ hip _ <<<"$r"
     # one row per host at a time: two rows on one box share /tmp/provision, /tmp/range.env, sshd_config and the jail file
+    # wait for a free slot and a free host; the live lists are pruned each poll, so the cost is JOBS per row, not rows
     while :; do
-      busy=0; for j in "${!pids[@]}"; do [ "${hosts[$j]}" = "$hip" ] && kill -0 "${pids[$j]}" 2>/dev/null && busy=1; done
-      [ "$busy" = 0 ] && [ "$(running ${pids[@]+"${pids[@]}"})" -lt "$JOBS" ] && break
+      lp=(); lh=(); busy=0
+      for j in "${!pids[@]}"; do
+        kill -0 "${pids[$j]}" 2>/dev/null || continue
+        lp+=("${pids[$j]}"); lh+=("${hosts[$j]}"); [ "${hosts[$j]}" = "$hip" ] && busy=1
+      done
+      pids=(${lp[@]+"${lp[@]}"}); hosts=(${lh[@]+"${lh[@]}"})
+      [ "$busy" = 0 ] && [ "${#pids[@]}" -lt "$JOBS" ] && break
       sleep 1
     done
+    [ "$STAGGER" -gt 0 ] && [ "$i" -gt 0 ] && sleep "$STAGGER"
     ( PROV_TAG="prov-$n-$$-$RANDOM" PROV_LIM="$lim"; export PROV_TAG PROV_LIM; echo "$PROV_TAG" > "$OUT/$n.tag"; prov_row "$r" > "$OUT/$n.log" 2>&1; echo $? > "$OUT/$n.rc" ) &
     p=$!; pids+=("$p"); hosts+=("$hip")
     ( sleep "$lim"; if kill -0 "$p" 2>/dev/null; then echo "$lim" > "$OUT/$n.timeout"; stop_remote "$r" "$n"; kill_tree "$p"; fi ) &
@@ -245,6 +286,13 @@ run_stage() {
   done
 }
 for stage in 1 2 3 4 5 6; do run_stage "$stage"; done
+# The Red credential list (docs/red-kali.md): login and password, one line each, in no box order and with no box named (give it to Red as
+# one list). Built from every Kali box of this build that has a saved password, so a partial re-run still writes the whole list.
+if [ "${KALI_N:-0}" -gt 0 ] && [ -z "${*:-}" ] || [[ " ${*:-} " == *" kali "* ]]; then
+  mkdir -p handout; chmod 700 handout
+  for n in $(awk -v n="${KALI_N:-0}" 'BEGIN{for(i=1;i<=n;i++)print i}'); do f=".range-kali/kali$([ "$n" -gt 1 ] && echo "$n").pw"; [ -s "$f" ] && echo "red$n $(cat "$f")"; done | sort -R > handout/red-credentials.txt
+  chmod 600 handout/red-credentials.txt
+fi
 # scenario hooks: plant every selected scenario's weaknesses, in order
 # (setups/<setup>/scenarios/<name>/apply.sh). Each inherits the red-behaviour
 # switches and PLANTS_OFF from the environment exported above.

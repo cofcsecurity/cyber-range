@@ -68,6 +68,13 @@ import sys
 import time
 
 RANGE_NET = ipaddress.ip_network("10.0.0.0/16")
+# Blue teams 11 and up live in 10.16.0.0/12 (scripts/addrplan.py, docs/scale-plan.md). That space is NOT in the range by default: it counts
+# only when a root-owned marker file on this box lists the /16 blocks the build really added to the VPC (provision-range.sh writes it for
+# teams past 10), and only blocks inside the blue supernet and no wider than a /16 are believed. No marker, or any problem with it: the
+# range is 10.0.0.0/16 and nothing else, exactly as before.
+BLUE_SUPERNET = ipaddress.ip_network("10.16.0.0/12")
+SUPERNET_MARKER = "/etc/range-implants/blue-supernet"
+_MARKER_OWNER_UID = 0
 STOP_FLAG = "/etc/range-implants/STOP"
 POLL_INTERVAL = 3
 EXIT_REFUSED = 2
@@ -155,11 +162,37 @@ def _local_ipv4s():
     return ips
 
 
+def _extra_nets():
+    """The blue /16 blocks this build added, from the marker file; () for no marker or a marker that is not trustworthy."""
+    try:
+        st = os.stat(SUPERNET_MARKER)
+        if st.st_uid != _MARKER_OWNER_UID or st.st_mode & 0o022 or not os.path.isfile(SUPERNET_MARKER):
+            return ()
+        nets = []
+        for line in open(SUPERNET_MARKER).read().split():
+            n = ipaddress.ip_network(line, strict=True)
+            if n.version != 4 or not n.subnet_of(BLUE_SUPERNET) or n.prefixlen < 16:
+                return ()                      # one bad entry and the whole file is ignored
+            nets.append(n)
+        return tuple(nets)
+    except (OSError, ValueError):
+        return ()
+
+
+def range_nets():
+    """Every network that counts as the range on this box: 10.0.0.0/16 plus the marker's blue blocks, if any."""
+    return (RANGE_NET,) + _extra_nets()
+
+
+def _in_range(addr):
+    return any(addr in n for n in range_nets())
+
+
 def host_in_range():
-    """True when this host has at least one address in 10.0.0.0/16."""
+    """True when this host has at least one address in the range."""
     for ip in _local_ipv4s():
         try:
-            if ipaddress.ip_address(ip) in RANGE_NET:
+            if _in_range(ipaddress.ip_address(ip)):
                 return True
         except ValueError:
             continue
@@ -172,7 +205,7 @@ def dest_ok(dest, dest_allow=None):
         addr = ipaddress.ip_address(dest)  # IP literal only; names never resolve
     except (ValueError, TypeError):
         return False
-    if addr not in RANGE_NET:
+    if not _in_range(addr):
         return False
     if dest_allow is not None:
         try:
@@ -402,7 +435,7 @@ def _lateral_ok_check(dest_ip, user, env):
     except ValueError:
         return False, "destination is not a valid IP literal"
 
-    if dest_addr not in RANGE_NET:
+    if not _in_range(dest_addr):
         return False, "destination outside range"
 
     # Check protected IPs

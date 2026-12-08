@@ -36,7 +36,7 @@ def build():
         out.append("| %s | `%s` | %s | %s | %s |" % (lab, k, "on" if default == "1" else "off", needs or "", desc))
     out += ["", "## Settings (values)", "",
             "| Setting | Name in files | Default | Accepts |", "|---|---|---|---|"]
-    plain = {"ip": "an IPv4 address", "url": "a web address", "int": "a whole number", "file": "a runsheet name", "teams": "players:network per team, like 4:mini,4:mini", "": "any text"}
+    plain = {"ip": "an IPv4 address", "url": "a web address", "int": "a whole number", "file": "a runsheet name", "teams": "players:network per team, like 4:mini,4:mini", "kali": "a whole number from 0 to the Kali cap (below)", "": "any text"}
     details = []
     for k, default, lab, allowed, *rest in rows("range-settings.tsv"):
         acc = plain.get(allowed) or (re.sub(r"^int:(\d+)-(\d+)$", r"a whole number from \1 to \2", allowed) if allowed.startswith("int:") else allowed.replace(",", ", "))
@@ -51,6 +51,10 @@ def build():
             "`BLUE_TEAMS` may list at most %s teams. That is an intentional safety net against an accidental huge range and AWS bill, set once in "
             "`blue-teams-max.env` (`MAX_BLUE_TEAMS`) and read by Terraform, the selector and this page. The address plan allows %s at most. "
             "Why, and how to raise it step by step: [multi-team.md](multi-team.md#the-team-cap)." % (mx, ceil), ""]
+    kc = open(os.path.join(REPO, "kali-max.env")).read()
+    out += ["## The Kali cap", "",
+            "`KALI_COUNT` may be at most %s. Like the Blue team cap it is an intentional safety net, set once in `kali-max.env` (`MAX_KALI`) and read by "
+            "Terraform, the selector and this page. How to raise it, and the logins, VPN and cost: [red-kali.md](red-kali.md)." % re.search(r"^MAX_KALI=(\d+)", kc, re.M).group(1), ""]
     out += ["## Presets", "", "Load one with `scripts/range-up.sh --preset NAME`, or from the menu.", "",
             "| Preset | What it is |", "|---|---|"]
     d = os.path.join(REPO, "presets")
