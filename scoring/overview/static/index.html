@@ -768,7 +768,7 @@ function replayed(live, ts) {
   });
   const services = live.services.map(x => { const n = nodes.find(m => m.ip === x.host), sv = n && n.svcs.find(v => +v.port === +x.port); return {...x, passing: !!(n && n.up && (!sv || sv.up))}; });
   return {...live, ts: s.ts, replay: true, nodes, services, edges: [], traffic: undefined, snaps: {}, snap_why: {}, vpn: {}, telemetry_age: 0,
-          score: {...(live.score || {}), total: [s.score]}, round: {number: s.round, engine_paused: s.paused},
+          score: {...(live.score || {}), total: (s.scores && s.scores.length === ((live.score || {}).labels || []).length) ? s.scores : [s.score]}, round: {number: s.round, engine_paused: s.paused},
           events: feedData.events.filter(e => e.ts <= s.ts).slice(-60)};
 }
 function setReplay(ts) {

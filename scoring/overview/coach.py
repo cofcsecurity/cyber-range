@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """WHITE TEAM coach view (docs/coach-view.md): one login per Blue team, read-only, loopback only (127.0.0.1:8092,
 reached through an SSH tunnel). A coach sees only their own team's boxes: the box list, the site pictures and the
-shell sessions of the staff logins on the Linux boxes, no newer than the coach delay allows (COACH_DELAY_SEC, 0 = live).
+shell sessions of the ordinary (employee) logins on the Linux boxes, no newer than the coach delay allows (COACH_DELAY_SEC, 0 = live).
 Another team's box answers 404. The public page (8090) never has any of this."""
 from urllib.parse import urlparse
 import fcntl, hashlib, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time

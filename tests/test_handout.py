@@ -44,7 +44,7 @@ def message(path, **env):
     """Run the script in a copy of the files it reads, so a local .range-selection.env does not leak in."""
     root = path.parent / "repo"
     for f in ("scripts/range-discord.sh", "scripts/range-creds.sh", "docs/organizers/discord-message.md",
-              "setups/acme/users.csv", "provision/range.env"):
+              "setups/acme/users.csv", "provision/range.env", "scripts/lib-teams.sh"):
         (root / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(os.path.join(REPO, f), root / f)
     e = {**os.environ, "PATH": "%s:%s" % (path, os.environ["PATH"]), **env}
@@ -64,3 +64,15 @@ def test_discord_message_drops_what_the_build_lacks(fake_terraform):
     m = message(fake_terraform, ENABLE_VPN="0", ENABLE_SPECTATOR="0")
     assert "{{" not in m and "<!--" not in m
     assert ":8090" not in m and "WireGuard" not in m
+
+
+def test_discord_box_list_matches_the_teams_network(fake_terraform):
+    full = message(fake_terraform, ENABLE_VPN="1")
+    assert "Samba" in full and "domain controller" in full and "Windows file server" in full and "Two Windows employee workstations" in full
+    std = message(fake_terraform, ENABLE_VPN="1", BLUE_TEAMS="4:standard")
+    assert "Samba" in std and "domain controller" in std and "Windows file server" not in std and "One Windows employee workstation\n" in std
+    mini = message(fake_terraform, ENABLE_VPN="1", BLUE_TEAMS="4:mini")
+    assert "Samba" not in mini and "domain controller" not in mini and "Windows employee" not in mini and "RDP" not in mini
+    assert "{{" not in mini and "<!--" not in mini
+    nowin = message(fake_terraform, ENABLE_VPN="1", ENABLE_WINDOWS="0")
+    assert "Windows employee" not in nowin and "domain controller" not in nowin and "RDP" not in nowin and "Samba" in nowin

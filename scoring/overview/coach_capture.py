@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """WHITE TEAM coach view, capture side (docs/coach-view.md). Every ~20 s asks each Blue Linux box, over AWS SSM, for
-the shell output its staff logins produced since the last ask (provision/whiteteam-shell.sh copies it to
+the shell output its ordinary logins produced since the last ask (provision/whiteteam-shell.sh copies it to
 /var/log/whiteteam), clears it on the box, strips the terminal escapes and appends it, with the time, to
 /var/lib/overview-coach/shell/<box id>.jsonl. The coach page serves it no newer than the coach delay allows.
 Read-only on the range: the only command sent reads and empties the whiteteam log files."""

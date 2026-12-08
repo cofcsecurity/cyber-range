@@ -115,3 +115,15 @@ def test_deploy_builds_the_never_show_list():
     src = open(os.path.join(REPO, "scoring/deploy.sh")).read()
     assert "spectator-never-show.txt" in src and "/etc/overview/never-show.txt" in src
     assert "RANGE_DB_PASSWORD" in src.split("never_show() {")[1].split("\n}\n")[0]
+
+
+def test_sample_keeps_every_teams_score_for_replay(fd):
+    s = fd.sample({"ts": 5, "score": {"total": [900, 450, 300]}, "services": [], "nodes": []})
+    assert s["scores"] == [900, 450, 300]
+    one = fd.sample({"ts": 5, "score": {"total": [900]}, "services": [], "nodes": []})
+    assert "scores" not in one
+
+
+def test_replay_uses_the_replayed_moments_per_team_scores():
+    html = open("scoring/overview/static/index.html").read()
+    assert "s.scores && s.scores.length ===" in html and ": [s.score]" in html   # falls back to one score only for old samples
