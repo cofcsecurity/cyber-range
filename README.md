@@ -1,5 +1,8 @@
 # cyber-range
 
+
+Several Blue teams on separate networks: see [docs/multi-team.md](docs/multi-team.md) (up to 6 Blue teams by an intentional safety net; how to raise it is there).
+Box brokenness (off, light, medium, heavy: ordinary admin snags on every Blue Linux box): see [docs/box-brokenness.md](docs/box-brokenness.md).
 The Range is a very WIP infrastructure as code style AWS environment. 
 
 It is intended to be used for infosec training purposes including red/blue team simulations, incidence response training, etc.
@@ -28,7 +31,7 @@ The build prints these addresses at the end (and copies them to the clipboard);
 | VPN | players and Gold | WireGuard config from `vpn-configs/` (`blueN`, `redN`, `goldN`), one per person; setup for every system in [docs/vpn.md](docs/vpn.md) |
 | Scoreboard | everyone | `https://<scoring box IP>` in a browser (self-signed certificate) |
 | Help desk | Blue and Gold | `http://10.0.20.10:8080` over the VPN, or `ssh -L 8080:10.0.20.10:8080 player@<jump box IP>` then `http://localhost:8080` |
-| Spectator view | anyone watching | `http://<scoring box IP>:8090`, public, no login, 5 minutes behind ([docs/spectator.md](docs/spectator.md)) |
+| Spectator view | anyone watching | `https://<scoring box IP>:8090`, public, no login, 5 minutes behind ([docs/spectator.md](docs/spectator.md)) |
 | Caldera | organizers | `scripts/range-ssh.sh caldera -L 8888:localhost:8888`, then `http://localhost:8888` |
 
 Do not run `terraform apply` or `terraform destroy` by hand: the scripts also
@@ -127,7 +130,7 @@ From a terminal: `scripts/range-up.sh --pick` (numbered toggles),
 ## Spectator overview
 
 A public, read-only picture of the range for people watching, at
-`http://<scoring box>:8090` with no login and no tunnel (the build prints the address).
+`https://<scoring box>:8090` with no login and no tunnel (the build prints the address).
 It is a Packet Tracer style map built from the setup's box list. It shows every box and
 its services, Blue, Red and Gold presence (who is signed in where, with range addresses),
 the scoreboard, box health and live traffic, and a snapshot of what the website and
@@ -142,6 +145,49 @@ scope for Red and Blue. Details: [docs/spectator.md](docs/spectator.md).
 
 ![Webmail as spectators see it](docs/screenshots/overview-mail.png)
 
+### Several Blue teams
+
+With `BLUE_TEAMS` set (selector: "Blue teams") the range builds one network per team, for example `4:mini,4:mini` to split eight
+people into two teams of four. Each team gets its own subnet, VPN configs, logins, score and handout, and the overview draws one
+zone per team with its players, network size and difficulty. See [docs/multi-team.md](docs/multi-team.md).
+
+![The selector with two Blue teams](docs/screenshots/selector-teams.png)
+
+![Spectator overview with two Blue teams, served over HTTPS](docs/screenshots/overview-teams.png)
+
+The Blue team count is capped at 6 by default, an intentional safety net (cost, quota, address plan) kept in one file, `blue-teams-max.env`;
+[docs/multi-team.md](docs/multi-team.md#the-team-cap) says why and how to raise it. The spectator page has no limit of its own: past 8 teams
+the map draws one tile per team, the header shows the leader, and the board lists the top scores and the teams that need a look. Shown here
+with dummy data (`scripts/spectator-dummy-state.py`):
+
+![Spectator overview, 50 Blue teams](docs/screenshots/spectator-50-teams.png)
+
+![Spectator overview, 150 Blue teams, whole page](docs/screenshots/spectator-150-teams-full-page.png)
+
+Before the compact view, 150 teams were a sliver:
+
+![150 Blue teams before the compact view](docs/screenshots/spectator-150-teams-before.png)
+
+### Box brokenness
+
+`BOX_BROKENNESS` (off, light, medium, heavy) gives every Blue Linux box a few ordinary admin snags at the end of the build, scaled to the team's
+boxes per player, so Blue has to look around before it patches. Nothing is fixed or hinted in advance, and every snag can be fixed by a Blue admin
+login. The list is an organizer answer key. See [docs/box-brokenness.md](docs/box-brokenness.md).
+
+### Coach view
+
+An optional, login-gated view per Blue team (one login per team, loopback only, reached through an SSH tunnel). It shows that
+team's shell sessions and site pictures, delayed like the public page and read-only. Any box tile expands to full size. See
+[docs/coach-view.md](docs/coach-view.md). Optional interactive coaching lets a coach watch or take over a player's shared terminal (a banner, a notice to the player and an audit log), and open the web and mail sites through the coach login.
+
+![Coach view for Blue team 2](docs/screenshots/coach-team2.png)
+
+![A box expanded to full size, with its Back button](docs/screenshots/coach-expanded.png)
+
+![Interactive coaching: red banner, a live terminal taken over](docs/screenshots/coach-interactive.png)
+
+![The taken-over terminal expanded to full size](docs/screenshots/coach-interactive-expanded.png)
+
 ## Reaching the boxes
 
 Without the VPN, every box is reached through the bastion:
@@ -153,7 +199,7 @@ scripts/range-ssh.sh web -L 8080:10.0.10.10:80   # web service at http://localho
 ```
 
 With the VPN (`scripts/range-up.sh --vpn`), import your own config from
-`vpn-configs/` (`blueN.conf` for Blue, `redN.conf` for Red, `goldN.conf` for Gold) into the
+`vpn-configs/` (`blueN.conf` for Blue, `redN.conf` for Red, `goldN.conf` for Gold; late arrivals: `scripts/range-vpn-add.sh --team K --count N`, spares in `handout/vpn-spares/`, see [docs/vpn.md](docs/vpn.md)) into the
 WireGuard app (<https://www.wireguard.com/install/>). Each role reaches only its part of the
 range. The tunnel carries the range VPC
 (`10.0.0.0/16`) only, with DNS at `10.0.10.5` for `range.internal` names such as
@@ -162,14 +208,21 @@ range. The tunnel carries the range VPC
 `ENABLE_VPN=0 scripts/provision-range.sh vpn`). Teammate guide:
 [docs/vpn.md](docs/vpn.md).
 
+`VPN_SPARES` (default 2, up to 10) pre-generates spare configs per team at build time. Someone arriving late gets one from the organizer, or you
+add more live with `scripts/range-vpn-add.sh --team K --count N`, which prints a QR code per config (the same code is saved as a PNG in
+`handout/vpn-late/team-K/`, for the WireGuard phone app to scan). It fails clearly if the team's pool is full. Delivery is by direct message
+or the QR, from the laptop that built the range. A sample code (dummy keys):
+
+![A late-arrival config as a QR code](docs/screenshots/vpn-late-qr.png)
+
 ## Caldera, help desk and webmail
 
 - **Caldera** (`caldera.tf`, `provision/caldera*.sh`): a MITRE Caldera server at
   `10.0.30.20:8888` on the red subnet. Sandcat agents run as an unprivileged
   user on web, mail and mongo, under ordinary-looking names (listed in
   `docs/organizers/answer-keys.md`). A systemd timer runs a stock
-  adversary (`Discovery`, `Collection`, `Thief`, in turn) every 20 minutes,
-  starting after the grace period (10 minutes by default); settings are in
+  adversary on a timer (see `docs/organizers/red-cadence.md`),
+  starting after the grace period; settings are in
   `provision/range.env`. Control it with
   `scripts/caldera-attack.sh creds|list|run <name>|next|pause|resume|status`.
   UI without the VPN: `scripts/range-ssh.sh caldera -L 8888:localhost:8888`.
@@ -215,6 +268,27 @@ each is for. Post the message and attach `player-credentials.txt`,
 [docs/acmee-staff.md](docs/acmee-staff.md). The message tells players how to reach the
 jump box, the scoreboard, the help desk and (when on) the VPN and the spectator view.
 With the VPN on, send each player their own `vpn-configs/` file in a direct message.
+
+With several Blue teams `scripts/range-handout.sh` writes one folder per team (`handout/team-<k>/`: message, credentials, VPN configs
+and a Blue packet that states the team's network size and difficulty). The packet's connection section for team 2, with the
+password hidden and example addresses:
+
+![Blue packet, team 2](docs/screenshots/blue-packet-team2.png)
+
+The packet is themed per setup (company name, colors, optional logo): [docs/blue-packet.md](docs/blue-packet.md). A finished sample is in [docs/examples/](docs/examples/blue-team-packet-example.pdf).
+
+The cover, the company letter and a rules page (from the sample, `docs/examples/blue-team-packet-example.pdf`, 14 pages; a no-logo version is beside it):
+
+![Packet cover](docs/screenshots/blue-packet-cover.png) ![Packet letter](docs/screenshots/blue-packet-letter.png) ![Packet rules](docs/screenshots/blue-packet-rules.png)
+
+## Known limits and what is unverified
+
+- **Not tested on a live range:** the VPN spare configs and `scripts/range-vpn-add.sh` (unit tests with a fake `wg` only: no peer was added to a
+  running range, connected, or checked for isolation), more than 2 Blue teams, the Windows coach view and shadowing, the Windows ACL changes and
+  the domain controller skip, the coach websocket Origin check (a source-level test only), the **coach VPN role** (ssh to the scoring box only; never run against a live bastion), the on-demand per-account coach logs (`/opt/whiteteam/mklog`) and the player-created-file case, the Windows pictures now kept in each player's profile, and team isolation after these changes. A live check of these needs AWS access and `wg`, which were not available.
+- **The team cap** (6) is a safety net, not a measured limit; the address plan allows 10. See [docs/multi-team.md](docs/multi-team.md#the-team-cap).
+- **Many-team spectator view** was checked with dummy data in headless Chrome, not against a live range.
+- Box brokenness light and medium were tested in containers; heavy and the live Windows boxes were not.
 
 ## Organizer docs
 

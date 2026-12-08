@@ -29,6 +29,14 @@ import urllib.request
 URL = os.environ.get("CALDERA_URL", "http://127.0.0.1:8888").rstrip("/")
 KEY = os.environ.get("CALDERA_API_KEY", "")
 GROUP = os.environ.get("CALDERA_AGENT_GROUP", "prod")
+# Several Blue teams (docs/multi-team.md): each team's agents are in their own group (prod, prod-t2, ...). The rotation timers
+# run one team each (CALDERA_ALL_TEAMS=0, that team's group); named operations from a runsheet or by hand (CALDERA_ALL_TEAMS=1)
+# take every group that starts with GROUP, so they hit every team.
+ALL_TEAMS = os.environ.get("CALDERA_ALL_TEAMS", "0") == "1"
+
+
+def in_scope(group):
+    return group == GROUP or (ALL_TEAMS and (group or "").startswith(GROUP + "-t"))
 ADVERSARIES = [a.strip() for a in os.environ.get("CALDERA_ADVERSARIES", "Discovery").split(",") if a.strip()]
 PLANNER = os.environ.get("CALDERA_PLANNER", "atomic")
 SOURCE = os.environ.get("CALDERA_SOURCE", "basic")
@@ -59,7 +67,7 @@ def alive_agents():
     now = time.time()
     out = []
     for a in api("GET", "agents"):
-        if a.get("group") != GROUP:
+        if not in_scope(a.get("group")):
             continue
         try:
             seen = calendar.timegm(time.strptime(a["last_seen"][:19], "%Y-%m-%dT%H:%M:%S"))
@@ -94,7 +102,7 @@ def launch(name):
     op = api("POST", "operations", {
         "name": "auto-%s-%s" % (name.lower().replace(" ", "-"), time.strftime("%m%d-%H%M")),
         "adversary": {"adversary_id": adv}, "planner": {"id": planner}, "source": {"id": source},
-        "group": GROUP, "state": "running", "autonomous": 1, "auto_close": True,
+        "group": "" if ALL_TEAMS else GROUP, "state": "running", "autonomous": 1, "auto_close": True,
         # jitter "2/8": agents wait 2-8 s between links; auto_close ends the operation
         # when the planner has nothing left to run
         "jitter": "2/8", "visibility": 51, "obfuscator": "plain-text"})

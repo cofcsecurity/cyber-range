@@ -1,0 +1,42 @@
+{
+  "name": "ACMEE Corporation",
+  "short": "ACMEE",
+  "tagline": "Heavy goods, delivered.",
+  "event": "Cyber Defense Range",
+  "logo": "logo.svg",
+  "colors": {
+    "ink": "#1d1d1b",
+    "paper": "#ffffff",
+    "accent": "#d8541c",
+    "accent2": "#f2b60f",
+    "tint": "#fdf3e3",
+    "muted": "#6a645c"
+  },
+  "fonts": {
+    "heading": "Rockwell, 'Rockwell Nova', 'Roboto Slab', 'Arial Black', Georgia, serif",
+    "body": "Georgia, 'Iowan Old Style', 'Times New Roman', serif",
+    "mono": "Menlo, Consolas, 'Courier New', monospace"
+  },
+  "footer": "ACMEE Corporation. Internal.",
+  "blurb": "At ACMEE the website is how customers find us, the database is where we keep them, and the mail is how Legal hears from their lawyers.",
+  "intro": {
+    "title": "A note from Human Resources",
+    "paragraphs": [
+      "Welcome to ACMEE! We sell anvils, rockets, giant magnets and other heavy goods by mail order. About a hundred of us in nine departments keep that running: IT, Finance, Sales, HR, Legal, Marketing, Engineering, Customer Returns and Customer Support. IT is currently being reorganized, which is where you come in.",
+      "Our previous IT administrator has moved on to pursue other opportunities. Six colleagues from Finance, Sales, Engineering, Customer Returns and Customer Support have moved on as well, and we are told the timing is a coincidence. Nobody can say what was changed in the last few months. The people who could have said are pursuing other opportunities.",
+      "For years, everything at ACMEE simply worked. Finance took this as evidence that IT was not doing very much, and at the last budget meeting that conclusion was warmly received. We have since found a note in a drawer. It says that several of our systems are \"load-bearing,\" and that a few of them work only because nobody has touched them. Facilities has been asked to inspect the building. The note does not say which systems, or which building.",
+      "Management has complete confidence in you. We have said so to everyone we hired this year, and several of them are still here.",
+      "Our largest customer, W. E. Cayote, orders most weeks. He also files a return, a review and a letter from his lawyers, usually before the order has shipped. Legal keeps his case history on the customer website, in the database behind it, and in the mail that reaches Legal. Last quarter the history was one day out of date, and his lawyers noticed first.",
+      "The company brief and staff roster came with this packet. HR keeps the roster current. HR does not know which systems anyone signs in to; that part is yours now. Congratulations.",
+      "None of this has been paused for your arrival. Orders are still coming in, staff are still signing in, and someone in Finance reloads the order page every few minutes to be sure it still works. If it stops, that person will be at your desk before the page finishes loading. Please keep a log of what you change. Our previous administrator did not, and the exit interview was short. You'll do great!"
+    ],
+    "from": "Marjorie Fenwick",
+    "role": "HR Manager, on behalf of ACMEE Corporation"
+  },
+  "glossary_extra": [
+    [
+      "Cayote",
+      "W. E. Cayote, ACMEE's largest customer. His case history is the one record Legal asks about by name."
+    ]
+  ]
+}

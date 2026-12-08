@@ -14,6 +14,10 @@ text. How to use them: [selector.md](selector.md).
 | Windows boxes | `ENABLE_WINDOWS` | on |  | The domain controller, file server and two workstations: the most expensive part of the range. Off = not built. Scenarios with Windows plants turn it back on. |
 | Spectator overview | `ENABLE_SPECTATOR` | on | Scoring and help desk | A read-only network map for people watching: boxes, services, who is where, scores. Shown a few minutes late, closed to Red and Blue. Needs the scoring box. |
 | Spectator traffic view | `ENABLE_SPECTATOR_TRAFFIC` | off | Spectator overview | Adds who is talking to whom to the spectator overview: SSH from Red, scoring checks, Caldera beacons, port scans. Read from AWS flow logs (connection records only, never contents), so nothing runs on the boxes. Costs a little for the log storage. |
+| Delay the public page | `ENABLE_SPECTATOR_DELAY` | on |  | The public spectator page shows the range SPECTATOR_DELAY_SEC (300 s) late. Off = it is live: Red and Blue players can open it too, so a live map shows them what the other side is doing. |
+| Coach view | `ENABLE_COACH` | off | Spectator overview | A login-gated view per Blue team for coaches: that team's shell sessions, boxes and site pictures, and nothing of any other team. Players' logins on the Linux boxes run inside a labeled shared terminal session. Reached through an SSH tunnel; see docs/coach-view.md. |
+| Delay the coach views | `ENABLE_COACH_DELAY` | on |  | Coach views show the range SPECTATOR_DELAY_SEC late, from recordings. Off = read-only live views. |
+| Interactive coaching | `ENABLE_COACH_INTERACTIVE` | off | Coach view | Coaches can take over a player's shared terminal and use a team's web and mail sites from the coach view, live and logged, with a red banner and a notice in the player's terminal. Every coach view is read-only while this is off. See docs/coach-view.md. Windows players are shadowed in the browser with their consent (Guacamole on the scoring box, no extra machine). |
 | Caldera server | `ENABLE_CALDERA` | on |  | Red-team automation server on the red subnet. |
 | Beacons (agents) | `ENABLE_BEACONS` | on | Caldera server | Caldera foothold agents on web, mail and mongo. |
 | Scheduled attacks | `ENABLE_ATTACKS` | on | Beacons (agents) | Caldera starts the next attack on a timer. Off = Caldera only acts when someone on red tells it to. |
@@ -37,6 +41,7 @@ text. How to use them: [selector.md](selector.md).
 | Points per recovery ticket (0 = time only; NECCDC stand-in: 10) | `RECOVERY_COST` | `0` | a whole number |
 | Recovery tickets allowed per team (0 = unlimited) | `RECOVERY_BUDGET` | `0` | a whole number |
 | Access-recovery tickets fixed automatically | `HD_AUTO_RECOVERY` | `1` | 0, 1 |
+| Blue teams: players and network for each (full, standard or mini) | `BLUE_TEAMS` | empty | players:network per team, like 4:mini,4:mini |
 | How far red spreads per operation | `SPREAD` | `hop` | hop, chain, hop-then-chain |
 | When the event clock starts (T0) | `CLOCK_START` | `manual` | manual, build |
 | Runsheet of hit/inject times (a file in setups/<setup>/runsheets/) | `RUNSHEET` | empty | a runsheet name |
@@ -49,6 +54,8 @@ text. How to use them: [selector.md](selector.md).
 | Scoring password updates applied automatically | `HD_AUTO_APPLY` | `1` | 0, 1 |
 | Automatic replies to questions and service issues | `HD_AUTO_REPLY` | `1` | 0, 1 |
 | If practice is shorter than scenarios | `SCHEDULE_FIT` | `fit` | fit, cut |
+| How broken the Blue boxes start | `BOX_BROKENNESS` | `off` | off, light, medium, heavy |
+| Spare VPN configs per Blue team (for late arrivals) | `VPN_SPARES` | `2` | a whole number from 0 to 10 |
 
 ### What each value means
 
@@ -118,6 +125,17 @@ text. How to use them: [selector.md](selector.md).
 
 - `fit`: Condensed: every timed event still happens, closer together, and red runs one level easier.
 - `cut`: Events after the end of the practice are dropped.
+
+**How broken the Blue boxes start** (`BOX_BROKENNESS`)
+
+- `off`: Every box is clean and consistent, as before.
+- `light`: One ordinary admin snag per box.
+- `medium`: Two snags per box.
+- `heavy`: Four snags per box. Every snag can be fixed by a Blue admin login
+
+## The Blue team cap
+
+`BLUE_TEAMS` may list at most 6 teams. That is an intentional safety net against an accidental huge range and AWS bill, set once in `blue-teams-max.env` (`MAX_BLUE_TEAMS`) and read by Terraform, the selector and this page. The address plan allows 10 at most. Why, and how to raise it step by step: [multi-team.md](multi-team.md#the-team-cap).
 
 ## Presets
 

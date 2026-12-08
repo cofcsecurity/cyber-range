@@ -4,17 +4,17 @@
 
 
 resource "aws_subnet" "blue_subnet" {
-  vpc_id            = aws_vpc.range.id
-  cidr_block        = "10.0.10.0/24"
-  availability_zone = var.aws_availability_zone
+  vpc_id            = var.vpc_id
+  cidr_block        = "${var.prefix}.0/24"
+  availability_zone = var.availability_zone
 }
 
 resource "aws_route_table" "blue_routes" {
-  vpc_id = aws_vpc.range.id
+  vpc_id = var.vpc_id
 
   route {
     cidr_block     = "0.0.0.0/0"
-    nat_gateway_id = aws_nat_gateway.bastion_nat_gateway.id
+    nat_gateway_id = var.nat_gateway_id
   }
 }
 
@@ -24,8 +24,33 @@ resource "aws_route_table_association" "blue_routes" {
 }
 
 resource "aws_network_acl" "blue_subnet_acl" {
-  vpc_id     = aws_vpc.range.id
+  vpc_id     = var.vpc_id
   subnet_ids = [aws_subnet.blue_subnet.id]
+
+  # Teams cannot reach each other: refuse every other Blue team's subnet, in and out (rules 10-19, before the allow)
+  dynamic "ingress" {
+    for_each = { for i, c in var.other_blue_cidrs : tostring(10 + i) => c }
+    content {
+      action     = "deny"
+      cidr_block = ingress.value
+      from_port  = 0
+      to_port    = 0
+      protocol   = "-1"
+      rule_no    = tonumber(ingress.key)
+    }
+  }
+
+  dynamic "egress" {
+    for_each = { for i, c in var.other_blue_cidrs : tostring(10 + i) => c }
+    content {
+      action     = "deny"
+      cidr_block = egress.value
+      from_port  = 0
+      to_port    = 0
+      protocol   = "-1"
+      rule_no    = tonumber(egress.key)
+    }
+  }
 
   ingress {
     action     = "allow"
@@ -52,19 +77,19 @@ resource "aws_network_acl" "blue_subnet_acl" {
 // Debian DNS
 resource "aws_network_interface" "blue_dns_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.5"]
+  private_ips     = ["${var.prefix}.5"]
   security_groups = [aws_security_group.sg_blue_dns.id]
 
   tags = {
-    Name = "range_blue_dns"
+    Name = "range_blue_dns${var.suffix}"
   }
 }
 
 resource "aws_instance" "blue_dns" {
-  ami               = data.aws_ami.dns.id
+  ami               = var.amis["dns"]
   instance_type     = "t3.micro"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   metadata_options {
     http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
@@ -76,29 +101,29 @@ resource "aws_instance" "blue_dns" {
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   tags = {
-    "Name" = "Blue DNS"
+    "Name" = "Blue DNS${var.label}"
   }
 }
 
 // Ubuntu WebServer
 resource "aws_network_interface" "blue_web_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.10"]
+  private_ips     = ["${var.prefix}.10"]
   security_groups = [aws_security_group.sg_blue_web.id]
 
   tags = {
-    Name = "range_blue_web"
+    Name = "range_blue_web${var.suffix}"
   }
 }
 
 resource "aws_instance" "blue_web" {
-  ami               = data.aws_ami.ubuntu-django.id
+  ami               = var.amis["ubuntu-django"]
   instance_type     = "t3.micro"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   metadata_options {
     http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
@@ -110,31 +135,31 @@ resource "aws_instance" "blue_web" {
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   tags = {
-    "Name" = "Blue Webserver"
+    "Name" = "Blue Webserver${var.label}"
   }
 }
 
 // CentOS Database
 resource "aws_network_interface" "blue_CODB_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.20"]
+  private_ips     = ["${var.prefix}.20"]
   security_groups = [aws_security_group.sg_blue_codb.id]
 
   tags = {
-    Name = "range_blue_codb"
+    Name = "range_blue_codb${var.suffix}"
   }
 }
 
 resource "aws_instance" "blue_CODB" {
-  ami = data.aws_ami.centos-db.id
+  ami = var.amis["centos-db"]
   # 2 GB: with mysqld already running at boot, a 1 GB box ran out of memory before provisioning
   # could add swap, stopped answering SSH (instance status "impaired") and hung the build (2026-12-06)
   instance_type     = "t3.small"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   metadata_options {
     http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
@@ -146,7 +171,7 @@ resource "aws_instance" "blue_CODB" {
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   # swap from first boot (cloud-init runs this once), so the box has it before anyone logs in;
   # provision/mysql.sh adds it too if it is missing
@@ -159,26 +184,28 @@ resource "aws_instance" "blue_CODB" {
   EOF
 
   tags = {
-    "Name" = "Blue CentOS DB"
+    "Name" = "Blue CentOS DB${var.label}"
   }
 }
 
 // CentOS Samba Fileshare
 resource "aws_network_interface" "blue_COS_nic" {
+  count           = var.boxes.samba ? 1 : 0
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.30"]
+  private_ips     = ["${var.prefix}.30"]
   security_groups = [aws_security_group.sg_blue_samba.id]
 
   tags = {
-    Name = "range_blue_cos"
+    Name = "range_blue_cos${var.suffix}"
   }
 }
 
 resource "aws_instance" "blue_centos_samba" {
-  ami               = data.aws_ami.centos-samba.id
+  count             = var.boxes.samba ? 1 : 0
+  ami               = var.amis["centos-samba"]
   instance_type     = "t3.micro"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   metadata_options {
     http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
@@ -186,36 +213,37 @@ resource "aws_instance" "blue_centos_samba" {
   }
 
   network_interface {
-    network_interface_id = aws_network_interface.blue_COS_nic.id
+    network_interface_id = aws_network_interface.blue_COS_nic[0].id
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   tags = {
-    "Name" = "Blue CentOS Samba"
+    "Name" = "Blue CentOS Samba${var.label}"
   }
 }
 
 
 // Windows Active Directory
 resource "aws_network_interface" "blue_win_ad_nic" {
+  count           = var.boxes.dc ? 1 : 0
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.60"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  private_ips     = ["${var.prefix}.60"]
+  security_groups = [var.default_sg_id]
 
   tags = {
-    Name = "range_blue_win_ad"
+    Name = "range_blue_win_ad${var.suffix}"
   }
 
 }
 
 resource "aws_instance" "blue_windows_ad" {
-  count             = var.enable_windows ? 1 : 0
-  ami               = data.aws_ami.windows-ad.id
+  count             = var.boxes.dc ? 1 : 0
+  ami               = var.amis["windows-ad"]
   instance_type     = "t3.medium"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   # Imported AMI maps its root volume with DeleteOnTermination=false, which
   # leaves a billed orphan volume behind on every destroy.
@@ -224,39 +252,40 @@ resource "aws_instance" "blue_windows_ad" {
   }
 
   network_interface {
-    network_interface_id = aws_network_interface.blue_win_ad_nic.id
+    network_interface_id = aws_network_interface.blue_win_ad_nic[0].id
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   # Domain controller (the AMI already is one): resets the admin password and adds the company users.
-  user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "AD-Server", role = "dc", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["dc"], scenario_script = local.scen_ps1["dc"], ssm_msi_url = var.ssm_msi_url
+  user_data = "<powershell>\n${templatefile("${path.module}/../../provision/windows-box.ps1.tftpl", {
+    hostname = "AD-Server", role = "dc", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = var.smb_password, config = var.windows_cfg["dc"], scenario_script = var.scen_ps1["dc"], ssm_msi_url = var.ssm_msi_url, dns_ip = var.team == "1" ? "" : var.dns_ip
   })}\n</powershell>"
 
   tags = {
-    "Name" = "Blue Windows AD"
+    "Name" = "Blue Windows AD${var.label}"
   }
 }
 
 resource "aws_network_interface" "blue_win_db_nic" {
+  count           = var.boxes.fs ? 1 : 0
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.50"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  private_ips     = ["${var.prefix}.50"]
+  security_groups = [var.default_sg_id]
 
   tags = {
-    Name = "range_blue_windows-1"
+    Name = "range_blue_windows-1${var.suffix}"
   }
 
 }
 
 resource "aws_instance" "blue_windows_db" {
-  count             = var.enable_windows ? 1 : 0
-  ami               = data.aws_ami.windows-db.id
+  count             = var.boxes.fs ? 1 : 0
+  ami               = var.amis["windows-db"]
   instance_type     = "t3.small"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   # Imported AMI maps its root volume with DeleteOnTermination=false, which
   # leaves a billed orphan volume behind on every destroy.
@@ -265,38 +294,38 @@ resource "aws_instance" "blue_windows_db" {
   }
 
   network_interface {
-    network_interface_id = aws_network_interface.blue_win_db_nic.id
+    network_interface_id = aws_network_interface.blue_win_db_nic[0].id
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   # File server: SMB shares (Public, Finance, HR, Engineering). Log on the box: C:\range-setup.log.
-  user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-FS1", role = "fileserver", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["fs"], scenario_script = local.scen_ps1["fs"], ssm_msi_url = var.ssm_msi_url
+  user_data = "<powershell>\n${templatefile("${path.module}/../../provision/windows-box.ps1.tftpl", {
+    hostname = "ACMEE-FS1", role = "fileserver", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = var.smb_password, config = var.windows_cfg["fs"], scenario_script = var.scen_ps1["fs"], ssm_msi_url = var.ssm_msi_url, dns_ip = var.team == "1" ? "" : var.dns_ip
   })}\n</powershell>"
 
   tags = {
-    "Name" = "Blue Windows DB"
+    "Name" = "Blue Windows DB${var.label}"
   }
 }
 
 // Ubuntu Mail Server
 resource "aws_network_interface" "blue_mail_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.40"]
+  private_ips     = ["${var.prefix}.40"]
   security_groups = [aws_security_group.sg_blue_mail.id]
 
   tags = {
-    Name = "range_blue_mail"
+    Name = "range_blue_mail${var.suffix}"
   }
 }
 
 resource "aws_instance" "blue_ubuntu_mail" {
-  ami               = data.aws_ami.ubuntu-email.id
+  ami               = var.amis["ubuntu-email"]
   instance_type     = "t3.small"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   metadata_options {
     http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
@@ -308,29 +337,29 @@ resource "aws_instance" "blue_ubuntu_mail" {
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   tags = {
-    "Name" = "Blue Ubuntu Mail"
+    "Name" = "Blue Ubuntu Mail${var.label}"
   }
 }
 
 // empty DB server
 resource "aws_network_interface" "blue_ubuntu_nic" {
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.80"]
+  private_ips     = ["${var.prefix}.80"]
   security_groups = [aws_security_group.sg_blue_mongo.id]
 
   tags = {
-    Name = "range_blue_ubuntu"
+    Name = "range_blue_ubuntu${var.suffix}"
   }
 }
 
 resource "aws_instance" "blue_ubuntu" {
-  ami               = data.aws_ami.mongo.id
+  ami               = var.amis["mongo"]
   instance_type     = "t3.micro"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   metadata_options {
     http_tokens   = "required" # IMDSv2 only: a web SSRF cannot read the box role
@@ -342,10 +371,10 @@ resource "aws_instance" "blue_ubuntu" {
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   tags = {
-    "Name" = "Blue Ubuntu"
+    "Name" = "Blue Ubuntu${var.label}"
   }
 }
 
@@ -353,22 +382,23 @@ resource "aws_instance" "blue_ubuntu" {
 // shadow team memeber machines are listed below. More can be added as needed
 
 resource "aws_network_interface" "ws1" {
+  count           = var.boxes.ws1 ? 1 : 0
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.15"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  private_ips     = ["${var.prefix}.15"]
+  security_groups = [var.default_sg_id]
 
   tags = {
-    Name = "range_blue_windows-1"
+    Name = "range_blue_windows-1${var.suffix}"
   }
 
 }
 
 resource "aws_instance" "windows-server-1" {
-  count             = var.enable_windows ? 1 : 0
-  ami               = data.aws_ami.windows-db.id
+  count             = var.boxes.ws1 ? 1 : 0
+  ami               = var.amis["windows-db"]
   instance_type     = "t3.small"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   # Imported AMI maps its root volume with DeleteOnTermination=false, which
   # leaves a billed orphan volume behind on every destroy.
@@ -377,42 +407,43 @@ resource "aws_instance" "windows-server-1" {
   }
 
   network_interface {
-    network_interface_id = aws_network_interface.ws1.id
+    network_interface_id = aws_network_interface.ws1[0].id
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   # Employee workstation: local accounts, RDP, share mapping, domain join and a task
   # that simulates daily use. Setup log on the box: C:\range-setup.log.
-  user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-WS1", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws1"], scenario_script = local.scen_ps1["ws1"], ssm_msi_url = var.ssm_msi_url
+  user_data = "<powershell>\n${templatefile("${path.module}/../../provision/windows-box.ps1.tftpl", {
+    hostname = "ACMEE-WS1", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = var.smb_password, config = var.windows_cfg["ws1"], scenario_script = var.scen_ps1["ws1"], ssm_msi_url = var.ssm_msi_url, dns_ip = var.team == "1" ? "" : var.dns_ip
   })}\n</powershell>"
 
   tags = {
-    "Name" = "Blue Windows 1"
+    "Name" = "Blue Windows 1${var.label}"
   }
 
 }
 
 
 resource "aws_network_interface" "ws2" {
+  count           = var.boxes.ws2 ? 1 : 0
   subnet_id       = aws_subnet.blue_subnet.id
-  private_ips     = ["10.0.10.25"]
-  security_groups = [aws_security_group.range_default_sg.id]
+  private_ips     = ["${var.prefix}.25"]
+  security_groups = [var.default_sg_id]
 
   tags = {
-    Name = "range_blue_windows-1"
+    Name = "range_blue_windows-1${var.suffix}"
   }
 
 }
 
 resource "aws_instance" "windows-server-2" {
-  count             = var.enable_windows ? 1 : 0
-  ami               = data.aws_ami.windows-db.id
+  count             = var.boxes.ws2 ? 1 : 0
+  ami               = var.amis["windows-db"]
   instance_type     = "t3.small"
-  availability_zone = var.aws_availability_zone
-  key_name          = aws_key_pair.range_ssh_public_key.key_name
+  availability_zone = var.availability_zone
+  key_name          = var.key_name
 
   # Imported AMI maps its root volume with DeleteOnTermination=false, which
   # leaves a billed orphan volume behind on every destroy.
@@ -421,20 +452,20 @@ resource "aws_instance" "windows-server-2" {
   }
 
   network_interface {
-    network_interface_id = aws_network_interface.ws2.id
+    network_interface_id = aws_network_interface.ws2[0].id
     device_index         = 0
   }
 
-  iam_instance_profile = aws_iam_instance_profile.range_ssm.name
+  iam_instance_profile = var.ssm_profile
 
   # Employee workstation: local accounts, RDP, share mapping, domain join and a task
   # that simulates daily use. Setup log on the box: C:\range-setup.log.
-  user_data = "<powershell>\n${templatefile("${path.module}/provision/windows-box.ps1.tftpl", {
-    hostname = "ACMEE-WS2", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = local.smb_password, config = local.windows_cfg["ws2"], scenario_script = local.scen_ps1["ws2"], ssm_msi_url = var.ssm_msi_url
+  user_data = "<powershell>\n${templatefile("${path.module}/../../provision/windows-box.ps1.tftpl", {
+    hostname = "ACMEE-WS2", role = "workstation", ad_domain = var.ad_domain, domain = "range.internal", samba_pw = var.smb_password, config = var.windows_cfg["ws2"], scenario_script = var.scen_ps1["ws2"], ssm_msi_url = var.ssm_msi_url, dns_ip = var.team == "1" ? "" : var.dns_ip
   })}\n</powershell>"
 
   tags = {
-    "Name" = "Blue Windows 2"
+    "Name" = "Blue Windows 2${var.label}"
   }
 
 }

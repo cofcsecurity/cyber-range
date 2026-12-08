@@ -7,10 +7,10 @@
 <form class="box" method="post" action="/admin/person"><h3>People (Gold only)</h3>
   <p>One login per person, so tickets and the log say who did what. A person shares their team's ticket list and recovery budget.</p>
   <p><input name="name" placeholder="name" pattern="[a-z][a-z0-9._-]{1,23}" required>
-  <select name="team"><option value="blueteam">blue</option><option value="goldteam">gold</option></select>
+  <select name="team">{% for l in blue_logins %}<option value="{{ l }}">{{ l }}</option>{% endfor %}<option value="goldteam">gold</option></select>
   <button name="do" value="add">Add / reset password</button> <button name="do" value="remove" formnovalidate>Remove</button></p></form>
 <form class="box" method="post" action="/admin/reset"><h3>Reset a team login (Gold only)</h3>
-  <label>Team login</label><select name="target"><option>blueteam</option><option>goldteam</option></select><button>Reset to temporary password</button></form>
+  <label>Team login</label><select name="target">{% for l in blue_logins %}<option>{{ l }}</option>{% endfor %}<option>goldteam</option></select><button>Reset to temporary password</button></form>
 {% endif %}
 <div class="card"><h3>Scored accounts</h3><p>Accounts the scoring engine logs in with. A Blue team change must arrive as a ticket.</p>
 <table><tr><th>Service</th><th>Account</th></tr>{% for s, u in accounts.items() %}<tr><td>{{ s }}</td><td><code>{{ u }}</code></td></tr>{% endfor %}</table></div>

@@ -20,8 +20,8 @@
 
 # ---- Blue DNS (10.0.10.5) - Debian DNS, data.aws_ami.dns ----
 resource "aws_security_group" "sg_blue_dns" {
-  name   = "sg_blue_dns"
-  vpc_id = aws_vpc.range.id
+  name   = "sg_blue_dns${var.suffix}"
+  vpc_id = var.vpc_id
 
   ingress {
     description = "DNS tcp from VPC"
@@ -52,13 +52,13 @@ resource "aws_security_group" "sg_blue_dns" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = { Name = "sg_blue_dns" }
+  tags = { Name = "sg_blue_dns${var.suffix}" }
 }
 
 # ---- Blue Webserver (10.0.10.10) - Ubuntu Django, data.aws_ami.ubuntu-django ----
 resource "aws_security_group" "sg_blue_web" {
-  name   = "sg_blue_web"
-  vpc_id = aws_vpc.range.id
+  name   = "sg_blue_web${var.suffix}"
+  vpc_id = var.vpc_id
 
   ingress {
     description = "HTTP from anywhere (internet-facing web target)"
@@ -96,13 +96,13 @@ resource "aws_security_group" "sg_blue_web" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = { Name = "sg_blue_web" }
+  tags = { Name = "sg_blue_web${var.suffix}" }
 }
 
 # ---- Blue CentOS DB (10.0.10.20) - CentOS MySQL, data.aws_ami.centos-db ----
 resource "aws_security_group" "sg_blue_codb" {
-  name   = "sg_blue_codb"
-  vpc_id = aws_vpc.range.id
+  name   = "sg_blue_codb${var.suffix}"
+  vpc_id = var.vpc_id
 
   ingress {
     description = "MySQL from VPC"
@@ -126,13 +126,13 @@ resource "aws_security_group" "sg_blue_codb" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = { Name = "sg_blue_codb" }
+  tags = { Name = "sg_blue_codb${var.suffix}" }
 }
 
 # ---- Blue CentOS Samba (10.0.10.30) - CentOS Samba fileshare, data.aws_ami.centos-samba ----
 resource "aws_security_group" "sg_blue_samba" {
-  name   = "sg_blue_samba"
-  vpc_id = aws_vpc.range.id
+  name   = "sg_blue_samba${var.suffix}"
+  vpc_id = var.vpc_id
 
   ingress {
     description = "SMB (netbios-ssn) from VPC"
@@ -163,13 +163,13 @@ resource "aws_security_group" "sg_blue_samba" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = { Name = "sg_blue_samba" }
+  tags = { Name = "sg_blue_samba${var.suffix}" }
 }
 
 # ---- Blue Ubuntu Mail (10.0.10.40) - Ubuntu mail, data.aws_ami.ubuntu-email ----
 resource "aws_security_group" "sg_blue_mail" {
-  name   = "sg_blue_mail"
-  vpc_id = aws_vpc.range.id
+  name   = "sg_blue_mail${var.suffix}"
+  vpc_id = var.vpc_id
 
   ingress {
     description = "SMTP from VPC"
@@ -221,13 +221,13 @@ resource "aws_security_group" "sg_blue_mail" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = { Name = "sg_blue_mail" }
+  tags = { Name = "sg_blue_mail${var.suffix}" }
 }
 
 # ---- Blue Ubuntu / Mongo (10.0.10.80) - MongoDB, data.aws_ami.mongo ----
 resource "aws_security_group" "sg_blue_mongo" {
-  name   = "sg_blue_mongo"
-  vpc_id = aws_vpc.range.id
+  name   = "sg_blue_mongo${var.suffix}"
+  vpc_id = var.vpc_id
 
   ingress {
     description = "MongoDB from VPC"
@@ -251,5 +251,5 @@ resource "aws_security_group" "sg_blue_mongo" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = { Name = "sg_blue_mongo" }
+  tags = { Name = "sg_blue_mongo${var.suffix}" }
 }

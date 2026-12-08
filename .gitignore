@@ -16,6 +16,7 @@ vpn-configs/
 __pycache__/
 .range-selection.env
 player-credentials.txt
+handout/
 
 # assistant / editor tooling and local scratch: never part of the repo
 .claude/
@@ -32,3 +33,4 @@ CLAUDE.local.md
 !.env.example
 .pytest_cache/
 presets/local/
+.teams/

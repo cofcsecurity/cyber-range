@@ -98,7 +98,7 @@ def test_one_dead_box_cannot_hang_the_build():
 
 
 def test_the_mysql_box_has_room_and_swap_from_boot():
-    tf = open(os.path.join(REPO, "bluenet.tf")).read()
+    tf = open(os.path.join(REPO, "modules", "blue-team", "main.tf")).read()
     db = tf[tf.index('resource "aws_instance" "blue_CODB"'):]
     db = db[:db.index("\n}\n")]
     assert 'instance_type     = "t3.small"' in db

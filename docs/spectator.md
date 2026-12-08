@@ -1,5 +1,7 @@
 # Spectator overview
 
+
+Coaches get a per-team, login-gated copy of this view; see [coach-view.md](coach-view.md). The public page can also be switched to live (not delayed) in the selector; it warns, because Red and Blue players can open it.
 A public, read-only picture of the range for people watching: organizers, a gallery
 at an event, a projector in the corner. It needs no login and no tunnel, the same as
 the scoreboard. Players are not given the address and have nothing to gain from it (see
@@ -9,7 +11,7 @@ the scoreboard. Players are not given the address and have nothing to gain from 
 
 ## Opening it
 
-The build prints the address (`Spectator overview: http://<scoring box>:8090`), and
+The build prints the address (`Spectator overview: https://<scoring box>:8090`), and
 `terraform output spectator_url` gives it at any time. Open it in any browser. It also
 works on a phone, where the board moves under the map.
 
@@ -60,7 +62,7 @@ scoring box).
   round. With reduced motion set, the tape stands still.
 - **The story**, worded by `scoring/overview/story.py` from the shared feed (as late as the map, with the
   never-show list applied):
-  - **What Red did**: the newest six things, in plain words: "Red got a foothold on Web server", "Mail smtp
+  - **Red Activity**: the newest six things, in plain words: "Red got a foothold on Web server", "Mail smtp
     stopped answering", "Web server is back after 10 min".
   - **Highlights**: first foothold, longest outage (marked "and counting" while it lasts), fastest recovery,
     and the most boxes Red held at once.
@@ -83,7 +85,7 @@ scoring box).
   ![Replay](screenshots/overview-replay.png)
 - **Explain**: a switch next to Motion for people new to cyber defense competitions. When it is on, the
   board opens with "What you are looking at": a few sentences that use the numbers on screen. "Reading the
-  map" moves up under it, and each step in "What Red did" gets a line on why it matters ("Blue misses the
+  map" moves up under it, and each step in "Red Activity" gets a line on why it matters ("Blue misses the
   points for it every round until it answers again"). The browser remembers the choice. A link to
   `/?explain` opens the page with it on for that visit, for a QR code at the venue, for example.
 
@@ -303,3 +305,12 @@ box and the scoring box. See [setups/acme/overview-boxes.tsv](../setups/acme/ove
 `health.py` (the health page's data), `static/index.html` (the page), `static/summary.html` and
 `static/health.html`. Installed by
 `scoring/deploy.sh`. The traffic view's AWS side is `spectator-traffic.tf`.
+
+## Many Blue teams
+
+The view has no team limit of its own (the cap on teams is a build-time safety net, see [multi-team.md](multi-team.md#the-team-cap)).
+Up to 8 teams each get their own zone of box cards. Past 8, the map shows one tile per team (services up, boxes down, Red inside,
+score) in a block the map area scrolls; the header shows the leader, the board lists the ten best scores and the ten teams most in
+need of a look, and the lists of people, scored services and the ticker are capped. The per-cycle replay samples keep only boxes with
+something to report, so the feed stays small. `scripts/spectator-dummy-state.py --teams 150 --out DIR` makes dummy data to look at
+(serve it with `OVERVIEW_DIR=DIR`); `tests/test_spectator_many_teams.py` renders 6, 10 and 150 teams. Screenshots: `docs/screenshots/spectator-*-teams.png`.

@@ -477,7 +477,7 @@ tui_row_act() { # dir (1 forward / -1 back)
       spec="$(set_field "$k" 4)"; cands=""
       case "$spec" in
         file) cands="$(ls "$REPO/setups/$RANGE_SETUP/runsheets/" 2>/dev/null | sed -n 's/\.tsv$//p' | tr '\n' '|')"; cands="|${cands%|}";;
-        int|int:*|ip|url|"") ;;
+        int|int:*|ip|url|teams|"") ;;
         *) cands="$(echo "$spec" | tr ',' '|')";;
       esac
       if [ -n "$cands" ]; then
@@ -740,7 +740,7 @@ gui_edit_settings() {
     gui_choose "Advanced settings. Pick one to change it." 0 "Change" "Done" || return 0
     k="${SK[$G_PICK]}"; spec="$(set_field "$k" 4)"
     case "$spec" in
-      int|int:*|"")
+      int|int:*|teams|"")
         while :; do gui_text "$(set_field "$k" 3) (allowed: ${spec:-anything})" "$(getv "$k")" || break
           if set_valid "$k" "$GUI_TXT"; then eval "$k=\"\$GUI_TXT\""; break; fi
           gui_dialog "\"$GUI_TXT\" is not allowed for $k (allowed: $spec)." "OK" "OK" caution || break; done;;

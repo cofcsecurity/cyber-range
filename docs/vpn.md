@@ -1,5 +1,7 @@
 # VPN for teammates
 
+
+> With several Blue teams each team has its own pool and configs; see [multi-team.md](multi-team.md).
 The VPN is optional. Without it there are no client configs; use
 `scripts/range-ssh.sh <box>` (SSH through the bastion, with `-L` port forwards)
 instead.
@@ -17,7 +19,7 @@ range (`10.0.0.0/16`) from their own laptop, as if they sat on the company LAN.
 1. Build with the VPN on (`VPN (WireGuard)` in the menu, or `scripts/range-up.sh --vpn`).
    The build fetches the configs into `vpn-configs/blue1.conf` …. To fetch them again: `scripts/vpn-configs.sh`.
 2. Give **one file to each person**, from the right role: `blueN.conf` for Blue, `redN.conf` for
-   Red, `goldN.conf` for Gold. Two people on the same file knock each other off: the server only
+   Red, `goldN.conf` for Gold, `coachN.conf` for coaches (with the coach view on: one per team by default, `VPN_COACH_CLIENTS` to change it; the role reaches ssh on the scoring box and nothing else, for the `coach-tunnel` login in [coach-view.md](coach-view.md)). Two people on the same file knock each other off: the server only
    knows one address per key. `VPN_RED_CLIENTS` (default 3) and `VPN_GOLD_CLIENTS` (default 1)
    set the split of `NUM_CLIENTS`; the rest are Blue.
 3. Send them privately (a direct message, a USB stick). The file holds a
@@ -27,6 +29,24 @@ range (`10.0.0.0/16`) from their own laptop, as if they sat on the company LAN.
 
 `NUM_CLIENTS` (default 10, in the environment or `scripts/range.env`) sets how
 many configs a build makes.
+
+### Late arrivals
+
+Late-arrival configs are issued by the organizer, from the laptop that built the range, and delivered by direct message (the `.conf`, or its QR
+
+![A late-arrival config as a QR code (dummy keys)](screenshots/vpn-late-qr.png)
+code, which the WireGuard phone app scans). Nobody else can issue one: not Blue, not Red, not the help desk.
+
+- **Spares made at build:** `VPN_SPARES` (default 2, 0 to 10) extra configs per Blue team, `t<k>spare<i>.conf`. They are real peers in
+  that team's pool, held back in `handout/vpn-spares/team-<k>/` (`.conf` and `.png`), never in a team's own folder or zip. Hand one out and it works at
+  once. A team's pool holds 61 addresses (`.2` to `.62`): players plus spares must fit, and the build stops with a plain message if not.
+- **More than the spares, on the live range:** `scripts/range-vpn-add.sh --team 2 --count 1`. It runs on the bastion over ssh and adds
+  the peers to the running WireGuard interface and to `wg0.conf`, each with its own keys and the next free address in that team's pool, so
+  nothing is rebuilt and nobody who is connected is dropped. The new config is held to the team's own subnet by the same bastion
+  firewall as the others (the rules cover the whole pool). It saves `handout/vpn-late/team-<k>/<name>.conf` and `.png`, copies the
+  `.conf` into `vpn-configs/`, and draws the QR code in the terminal (`--no-qr` to skip it). If the team's pool cannot hold what you asked for, nothing is
+  added and the message says how many addresses are free.
+- Give each config to **one** player of that team. Two people on one file knock each other off.
 
 **What each role can reach** (the bastion firewall, `provision/vpn.sh`; the configs all say
 `10.0.0.0/16`, the firewall decides):

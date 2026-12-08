@@ -9,6 +9,11 @@ function Step($name, [scriptblock]$body) {
 }
 $ws = '${hostname}'; $role = '${role}'; $sambaPw = '${samba_pw}'
 $domain = '${domain}'; $adDomain = '${ad_domain}'
+# Blue team 2 and up: the VPC's DHCP option names team 1's DNS box, so a team's Windows boxes are pointed at their own
+$dnsIp = '${dns_ip}'
+if ($dnsIp) {
+  Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses $dnsIp, '10.0.0.2' }
+}
 $gz = New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String('${config}'))), [IO.Compression.CompressionMode]::Decompress)
 $cfg = (New-Object IO.StreamReader($gz)).ReadToEnd() | ConvertFrom-Json
 New-Item -ItemType Directory -Force C:\ProgramData\acmee | Out-Null

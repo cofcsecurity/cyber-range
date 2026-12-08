@@ -30,6 +30,10 @@ import subprocess
 import sys
 import time
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import teams  # noqa: E402
+
 HELPDESK_ENV = os.environ.get("HELPDESK_ENV", "/etc/helpdesk.env")
 
 # the Linux boxes Blue can recover, by IP. The SSH user is `gold` on every box:
@@ -202,7 +206,7 @@ def apply_recovery(t, env, db):
             note(db, t["id"], "[auto] %s is a Windows box and the Windows lifeline is off "
                               "for this event; Gold recovers it by hand (scripts/gold-revive.sh)." % box)
             return False
-        ok, detail = ssm_run(WINDOWS_IPS[box], windows_recovery_commands(acct, pw), windows=True)
+        ok, detail = ssm_run(teams.ip_of(box, t["requester"]), windows_recovery_commands(acct, pw), windows=True)
         if ok:
             mark_applied(db, t, env, box, acct, pw)
             return True
@@ -212,7 +216,7 @@ def apply_recovery(t, env, db):
     if box not in BOXES:
         note(db, t["id"], "[auto] unknown box %r; recover it by hand." % box)
         return False
-    ip = BOXES[box]
+    ip = teams.ip_of(box, t["requester"])   # the requesting team's copy of the box (team 1: BOXES[box])
     # Linux: SSH through the bastion as `gold` first (fast, no AWS call). If Blue's
     # changes broke that path (sshd down, gold removed, firewall), fall back to SSM,
     # which does not depend on anything on the box but its agent.

@@ -135,6 +135,15 @@ caldera_rearm_rotation() {
   local iv delay
   [ "${ENABLE_ATTACKS:-1}" = 1 ] && [ "${ENABLE_CALDERA:-1}" = 1 ] || { echo "  caldera rotation: attacks off, nothing to start"; return 0; }
   iv="$(rotation_interval)"; delay=$(( (T0 - $(date +%s)) / 60 )); [ "$delay" -lt 0 ] && delay=0; delay=$(( delay + GRACE_MIN ))
+  # several Blue teams: each team's own timer runs at the interval over its pressure (scripts/lib-teams.sh); team 1's is the main timer
+  local base_iv="$iv" tp=""
+  if [ -f "$REPO/scripts/lib-teams.sh" ]; then
+    . "$REPO/scripts/lib-teams.sh"
+    if [ "$(team_count)" -gt 1 ]; then
+      for k in $(team_ids); do tp="$tp $k:$(team_pressure "$k")"; done
+      iv="$(awk -v iv="$base_iv" -v p="$(team_pressure 1)" 'BEGIN{ if (p < 0.5) p = 0.5; if (p > 2) p = 2; v = int(iv / p + 0.5); if (v < 5) v = 5; print v }')"
+    fi
+  fi
   calin "sudo bash -s" <<REMOTE || { echo "  caldera rotation: could not re-arm the timer (is the Caldera box up?)" >&2; return 1; }
 test -f /etc/systemd/system/caldera-attack.service || { echo "no caldera-attack.service on the box" >&2; exit 1; }
 sed -i 's|attack.py --next|attack.py --wait 10 --next|' /etc/systemd/system/caldera-attack.service
@@ -151,6 +160,13 @@ TIMER
 systemctl daemon-reload
 systemctl enable caldera-attack.timer >/dev/null 2>&1
 systemctl restart caldera-attack.timer
+for e in $tp; do
+  k=\${e%%:*}; p=\${e#*:}; [ "\$k" = 1 ] && continue
+  v=\$(awk -v iv="$base_iv" -v p="\$p" 'BEGIN{ if (p < 0.5) p = 0.5; if (p > 2) p = 2; v = int(iv / p + 0.5); if (v < 5) v = 5; print v }')
+  [ -f /etc/systemd/system/caldera-attack-t\$k.service ] || continue
+  printf '[Unit]\\nDescription=Scheduled Caldera attacks (Blue team %s, pressure %s)\\n[Timer]\\nAccuracySec=1s\\nOnActiveSec=${delay}min\\nOnUnitActiveSec=%smin\\n[Install]\\nWantedBy=timers.target\\n' "\$k" "\$p" "\$v" > /etc/systemd/system/caldera-attack-t\$k.timer
+  systemctl daemon-reload; systemctl enable caldera-attack-t\$k.timer >/dev/null 2>&1; systemctl restart caldera-attack-t\$k.timer
+done
 REMOTE
   echo "  caldera rotation: first attack ${delay} min from now, then every ${iv} min"
 }

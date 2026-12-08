@@ -35,15 +35,18 @@ Company policy, as written:
   on workstation 1, HR, Legal and Marketing on workstation 2, Engineering on the
   Windows file server, IT on the domain controller.
 
-## Things on the network that belong to the white team
+## Things on the network that are not yours to change
 
-Some things are not part of the company and are not an attack. Leave them alone:
+Some things are not part of the company's own systems and are not an attack. Leave them alone:
 
 - Files named `range-overview-notice.txt` (in `/etc` or `C:\ProgramData`).
-- On the scoring box, the user `overview` and the services `overview-collector`
+- On the monitoring server, the user `overview` and the services `overview-collector`
   and `overview-web`. They feed a read-only display for the people watching.
 - The AWS Systems Manager agent on each box, and the commands it runs.
-- Service checks from 10.0.20.10, which is the scoring box.
+- Service checks from 10.0.20.10, the monitoring server.
+- The `gold` login on the Linux boxes and the files under `/opt/whiteteam`: the Gold Team's own.
+- A `[WHITE TEAM]` line in the status bar of a command-line session: the White Team can see that
+  session. It is a stated rule, not a fault.
 
 Everything else that does not fit this brief is still worth a closer look.
 
@@ -86,15 +89,15 @@ Accounts that come with the operating system (`root`, `www-data`, `mysql`,
   jobs. The returns desk reads new reviews and applications through the admin
   panel throughout the day, from the web server itself.
 - The workstations open the shared folder every few minutes.
-- The scoreboard logs in to every scored service on a schedule from its own
-  address. Do not block it.
+- The monitoring server signs in to each public service on a schedule from its own
+  address, to be sure it still works. Do not block it.
 - Staff sign in where their job needs them (see the policy above).
 
 ## The rules that matter
 
-- Keep the scored services working. A service that is up but broken counts as
-  down.
-- If you change a password the scoreboard uses, tell the Gold team through the
-  Help Desk, or that service will show as down.
+- Keep the public services working. A service that is up but returning errors is
+  down as far as customers are concerned.
+- If you change a password the monitoring server uses, tell the Gold Team through the
+  Help Desk, or monitoring will show that service as down.
 - Write things down as you go: what you found, when, and what you changed. You
   will be asked for it.

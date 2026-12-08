@@ -25,6 +25,10 @@ WHY = {
     "box_up": "Its scored services can earn Blue points again.",
     "svc_down": "Blue misses the points for it every round until it answers again.",
     "svc_up": "Blue earns points for it again.",
+    "svc_down_x": "Not a scored service, so Blue's points are not affected.",
+    "svc_up_x": "Not a scored service, so Blue's points are not affected.",
+    "box_down_x": "Not a Blue box, so Blue's points are not affected.",
+    "box_up_x": "Not a Blue box, so Blue's points are not affected.",
     "paused": "Nothing is scored while the event is paused.",
     "resumed": "Scoring has started again.",
 }
@@ -55,7 +59,10 @@ def timeline(events, boxes, limit=40):
             since = svc_down_at.pop((box, e["svc"]), None)
             t, k, w = ("%s %s is back (down %s)" % (label, e["svc"], mins(e["ts"] - since))) if since else "%s %s is back" % (label, e["svc"]), "up", "svc_up"
         if t:
-            out.append({"ts": e["ts"], "kind": k, "text": t, "why": WHY[w]})
+            scored = zone == "blue"   # only Blue's boxes carry scored services
+            if not scored and w in ("svc_down", "svc_up", "box_down", "box_up"):
+                w += "_x"
+            out.append({"ts": e["ts"], "kind": k, "text": t, "why": WHY[w], "scored": scored})
     return out[::-1][:limit]
 
 
@@ -63,11 +70,14 @@ def outages(samples):
     """[(box, start, end or None)] from the per-cycle samples: when each box was down."""
     out, open_ = [], {}
     for s in samples:
-        for box, b in (s.get("box") or {}).items():
+        here = s.get("box") or {}
+        for box, b in here.items():
             if b.get("up") is False and box not in open_:
                 open_[box] = s["ts"]
             elif b.get("up") and box in open_:
                 out.append((box, open_.pop(box), s["ts"]))
+        for box in [k for k in open_ if k not in here]:      # a box left out of a sample is a healthy one
+            out.append((box, open_.pop(box), s["ts"]))
     out += [(box, start, None) for box, start in open_.items()]
     return out
 
@@ -92,7 +102,7 @@ def highlights(events, samples, boxes, now):
     if most and most.get("owned"):
         held = [boxes.get(k, (k, ""))[0] for k, b in most["box"].items() if b.get("red")]
         h.append({"key": "held", "title": "Most boxes Red held", "ts": most["ts"],
-                  "text": "%d at once (%s)" % (most["owned"], ", ".join(held))})
+                  "text": "%d at once (%s%s)" % (most["owned"], ", ".join(held[:6]), ", and %d more" % (len(held) - 6) if len(held) > 6 else "")})
     return h
 
 
@@ -121,7 +131,7 @@ def caption(story, samples, now):
         t = recent[0]["text"]
         plain = {"down": " Blue loses points while it is down.", "red": " Red can now try to break things from inside.",
                  "up": " Blue earns points for it again."}
-        return t + "." + plain.get(recent[0]["kind"], "")
+        return t + "." + (plain.get(recent[0]["kind"], "") if recent[0].get("scored", True) or recent[0]["kind"] == "red" else "")
     s = samples[-1] if samples else None
     if not s:
         return "The event is starting."

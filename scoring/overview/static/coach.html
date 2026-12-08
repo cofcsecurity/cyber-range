@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coach view</title>
+<style>
+:root{--bg:#11151c;--card:#1a212c;--ink:#e8edf4;--mute:#9aa7b8;--line:#2a3442;--amber:#f2b134;--blue:#4aa3ff;--ok:#3ecf8e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+#banner{position:sticky;top:0;z-index:5;padding:10px 16px;font-weight:600;color:#111;background:var(--amber)}
+#banner.live{background:var(--blue)}
+#banner small{font-weight:400;margin-left:8px}
+header{padding:14px 16px 4px}h1{margin:0;font-size:20px}header p{margin:2px 0 0;color:var(--mute)}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;padding:12px 16px 40px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:220px}
+.tile:focus-visible{outline:3px solid var(--blue)}
+.tile h2{margin:0;padding:8px 10px;font-size:14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.tile h2 .dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}.up .dot{background:var(--ok)}.down .dot{background:var(--bad)}
+.tile h2 span.sp{flex:1}.chip{font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--amber);color:#111}.live .chip,.chip.live{background:var(--blue)}
+button.xp{background:none;border:1px solid var(--line);color:var(--ink);border-radius:6px;min-width:44px;min-height:32px;cursor:pointer;font-size:13px}
+button.xp:hover,button.xp:focus-visible{border-color:var(--blue);outline:none}
+.body{flex:1;overflow:auto;padding:8px 10px;min-height:150px}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.4 ui-monospace,Menlo,monospace}
+pre .u{color:var(--blue);font-weight:700}pre .t{color:var(--mute)}
+img{max-width:100%;display:block;margin:auto}.empty{color:var(--mute)}
+.tile.big{position:fixed;inset:0;z-index:20;border-radius:0;min-height:0;background:var(--bg)}
+.tile.big .body{font-size:15px}.tile.big pre{font-size:15px}
+#banner.hot{background:#ff5d5d;color:#111}
+.ctl{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ctl select,.ctl button{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;min-height:32px;font:inherit;font-size:13px;padding:2px 8px}
+.ctl button{cursor:pointer;min-width:44px}.ctl button.rw{border-color:#ff5d5d;color:#ff9a9a}
+.ctl button:focus-visible,.ctl select:focus-visible{outline:3px solid var(--blue)}
+.term{flex:1;min-height:260px;background:#000;padding:4px}.tile.big .term{min-height:0}
+.chip.hot{background:#ff5d5d;color:#111}
+</style>
+<link rel="stylesheet" id="xcss" href="" disabled></head><body>
+<div id="banner" role="status"></div>
+<header><h1 id="title">Coach view</h1><p id="sub"></p></header>
+<main id="grid" aria-live="off"></main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+let ME=null, STATE=null, last={}, expanded=null, opener=null;
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const hhmm=t=>new Date(t*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
+async function j(u){const r=await fetch(location.origin+u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);return r.json()}
+function banner(){
+  const b=$("#banner");
+  if(ME.interactive){b.className="hot";b.innerHTML="LIVE, INTERACTIVE: WHITE TEAM ACTIVITY <small>Anything you type in a taken-over terminal goes into the player's session. It is logged and the player sees a notice. Tiles without a live terminal are still "+(ME.live?"live":"delayed")+", read-only.</small>";return}
+  if(ME.live){b.className="live";b.innerHTML="LIVE, read-only <small>You see this team now. Nothing here can be typed into.</small>"}
+  else{b.className="";b.innerHTML="DELAYED "+Math.round(ME.delay/60*10)/10+" min, read-only <small>This is history, not the box right now. It cannot be used to steer the team in real time.</small>"}
+}
+function tileFor(b){
+  let t=document.getElementById("t-"+b.id);
+  if(!t){
+    t=document.createElement("section");t.className="tile";t.id="t-"+b.id;t.tabIndex=0;
+    t.setAttribute("aria-label",b.label+", press Enter or F to expand");
+    t.innerHTML='<h2><i class="dot"></i><span class="sp"></span><span class="chip"></span><button class="xp" type="button" aria-label="Expand '+esc(b.label)+'">Expand</button></h2><div class="body"></div>';
+    t.querySelector("button").onclick=()=>toggle(t);
+    if(ME.interactive&&b.os==="linux")addControls(t,b);
+    t.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key.toLowerCase()==="f")&&e.target===t){e.preventDefault();toggle(t)}});
+    t.addEventListener("dblclick",()=>toggle(t));
+    let sx=0;t.addEventListener("touchstart",e=>{sx=Date.now()},{passive:true});
+    $("#grid").appendChild(t);
+  }
+  t.querySelector(".sp").textContent=b.label;
+  if(!t._att){t.querySelector(".chip").textContent=ME.live?"LIVE":"DELAYED";t.querySelector(".chip").className="chip"+(ME.live?" live":"");}
+  return t;
+}
+function toggle(t){
+  if(expanded===t){close();return}
+  if(expanded)close();
+  opener=document.activeElement;expanded=t;t.classList.add("big");
+  t.querySelector("button").textContent="Back";t.querySelector("button").setAttribute("aria-label","Back to all boxes");
+  document.body.style.overflow="hidden";
+  if(t.requestFullscreen)t.requestFullscreen().catch(()=>{});
+  t.querySelector("button").focus();
+}
+function close(){
+  if(!expanded)return;const t=expanded;expanded=null;
+  t.classList.remove("big");const b=t.querySelector("button");b.textContent="Expand";b.setAttribute("aria-label","Expand "+t.querySelector(".sp").textContent);
+  document.body.style.overflow="";
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  (opener||t).focus();
+}
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&expanded){if(expanded._att&&e.target.closest&&e.target.closest(".term"))return;e.preventDefault();close()}   /* Esc belongs to the terminal while you type in it */
+  if(e.key==="Tab"&&expanded){const f=[...expanded.querySelectorAll("button,[tabindex]")];if(f.length===1){e.preventDefault();f[0].focus()}}
+});
+document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement&&expanded)close()});
+function setBody(t,html){const b=t.querySelector(".body");const atEnd=b.scrollHeight-b.scrollTop-b.clientHeight<30;b.innerHTML=html;if(atEnd)b.scrollTop=b.scrollHeight}
+
+let xready=null;
+function loadX(){
+  if(xready)return xready;
+  xready=new Promise((ok,bad)=>{
+    const c=$("#xcss");c.href="/vendor/xterm.css";c.disabled=false;
+    const a=document.createElement("script");a.src="/vendor/xterm.js";a.onload=()=>{const f=document.createElement("script");f.src="/vendor/addon-fit.js";f.onload=ok;f.onerror=bad;document.head.appendChild(f)};a.onerror=bad;document.head.appendChild(a);
+  });return xready;
+}
+function addControls(t,b){
+  const c=document.createElement("div");c.className="ctl";
+  c.innerHTML='<select aria-label="Player session on '+esc(b.label)+'"><option value="">(looking for open sessions)</option></select><button type="button" class="ref" aria-label="Look for open sessions">Refresh</button><button type="button" class="ro">Watch live</button><button type="button" class="rw">Take over</button><button type="button" class="bye" hidden>Leave</button>';
+  t.insertBefore(c,t.querySelector(".body"));
+  const sel=c.querySelector("select");
+  const look=async()=>{try{const d=await j("/api/sessions/"+b.id);sel.innerHTML=d.users.length?d.users.map(u=>'<option>'+esc(u)+'</option>').join(""):'<option value="">(no open sessions)</option>'}catch(e){sel.innerHTML='<option value="">(cannot look: '+esc(e.message)+')</option>'}};
+  c.querySelector(".ref").onclick=look;look();
+  c.querySelector(".ro").onclick=()=>attach(t,b,sel.value,"ro");
+  c.querySelector(".rw").onclick=()=>{if(sel.value&&confirm("Take over "+sel.value+"'s terminal on "+b.label+"? What you type goes into their session, is logged, and they will see a notice."))attach(t,b,sel.value,"rw")};
+  c.querySelector(".bye").onclick=()=>detach(t);
+}
+async function attach(t,b,user,mode){
+  if(!user)return;detach(t);
+  await loadX();
+  const body=t.querySelector(".body");body.hidden=true;
+  const host=document.createElement("div");host.className="term";t.appendChild(host);
+  const term=new Terminal({cursorBlink:mode==="rw",fontSize:13,theme:{background:"#000"},disableStdin:mode!=="rw"});
+  const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);fit.fit();
+  const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/attach/"+b.id+"/"+encodeURIComponent(user)+"/"+mode);
+  const send=o=>ws.readyState===1&&ws.send(JSON.stringify(o));
+  ws.onopen=()=>send({t:"resize",cols:term.cols,rows:term.rows});
+  ws.onmessage=e=>term.write(e.data);
+  ws.onclose=()=>{term.write("\r\n[connection closed]\r\n")};
+  if(mode==="rw")term.onData(d=>send({t:"in",d}));
+  const ro=new ResizeObserver(()=>{try{fit.fit();send({t:"resize",cols:term.cols,rows:term.rows})}catch(e){}});ro.observe(host);
+  t._att={ws,term,host,ro,body};
+  const ch=t.querySelector(".chip");ch.textContent=(mode==="rw"?"LIVE, TYPING":"LIVE, WATCHING");ch.className="chip hot";
+  const c=t.querySelector(".ctl");c.querySelector(".bye").hidden=false;c.querySelector(".bye").focus();
+  if(mode==="rw")term.focus();
+}
+function detach(t){
+  const a=t._att;if(!a)return;t._att=null;
+  try{a.ws.close()}catch(e){}a.ro.disconnect();a.term.dispose();a.host.remove();a.body.hidden=false;
+  const c=t.querySelector(".ctl");c.querySelector(".bye").hidden=true;
+}
+async function refresh(){
+  try{
+    ME=ME||await j("/api/me");banner();
+    $("#title").textContent="Blue team "+ME.team+(STATE&&STATE.teams&&STATE.teams[0]?" ("+STATE.teams[0].name+")":"");
+    STATE=await j("/api/state");
+    $("#sub").textContent=STATE.starting?"Waiting for the first picture ("+(STATE.wait||"?")+" s).":"Picture from "+hhmm(STATE.ts)+(ME.live?"":" (delayed)");
+    if(ME.interactive&&ME.sites&&Object.keys(ME.sites).length&&!$("#sites")){
+      const d=document.createElement("p");d.id="sites";d.style.cssText="margin:6px 0 0;color:var(--mute)";
+      d.innerHTML="Sites (live, through the coach login; open the tunnel with <code>-L</code> for each port): "+Object.entries(ME.sites).map(([b,p])=>'<a style="color:var(--blue)" href="http://localhost:'+p+'/" target="_blank" rel="noopener">'+esc(b)+" (:"+p+")</a>").join(", ");
+      $("header").appendChild(d);
+    }
+    const byId={};(STATE.nodes||[]).forEach(n=>byId[n.id]=n);
+    for(const b of ME.boxes){
+      const t=tileFor(b),n=byId[b.id];
+      t.classList.toggle("up",!!n&&n.up!==false&&n.state!=="down");t.classList.toggle("down",!!n&&(n.up===false||n.state==="down"));
+      if(b.os!=="linux"&&t.querySelector(".shadow iframe"))continue;   // a shadow session is open: leave it alone
+      if(b.os==="linux"){
+        const d=await j("/api/shell/"+b.id+"?since="+(last[b.id]||0));
+        if(d.rows.length){last[b.id]=d.rows[d.rows.length-1].ts;t._rows=(t._rows||[]).concat(d.rows).slice(-300)}
+        const rows=t._rows||[];
+        setBody(t,rows.length?"<pre>"+rows.map(r=>'<span class="t">'+hhmm(r.ts)+'</span> <span class="u">'+esc(r.user)+"</span>\n"+esc(r.text)).join("\n\n")+"</pre>":'<p class="empty">No shell activity yet'+(ME.live?"":" (delayed)")+".</p>");
+      }else{
+        const w=await j("/api/win/"+b.id).catch(()=>({shots:[]}));
+        let h=w.shots.length?w.shots.map(x=>'<figure style="margin:0 0 8px"><img alt="Desktop of '+esc(x.user)+' on '+esc(b.label)+', '+hhmm(x.ts)+'" style="max-width:100%" src="/api/winshot/'+b.id+"/"+encodeURIComponent(x.user)+"/"+x.ts+'"><figcaption class="t">'+esc(x.user)+" "+hhmm(x.ts)+'</figcaption></figure>').join(""):'<p class="empty">No one is on a desktop here'+(ME.live?"":" (or not yet inside the delay)")+'.</p>';
+        const g=(ME.guac||{})[b.id];
+        if(g)h+='<p><button class="rbtn" data-shadow="view" type="button">Shadow (watch)</button> <button class="rbtn danger" data-shadow="control" type="button">Shadow (control)</button></p><div class="shadow"></div>';
+        setBody(t,h);
+        t.querySelectorAll("[data-shadow]").forEach(sb=>sb.onclick=()=>{
+          if(sb.dataset.shadow==="control"&&!confirm("Take control of the player's desktop on "+b.label+"? The player is asked first, what you do is logged, and they see it."))return;
+          const box=t.querySelector(".shadow");
+          box.innerHTML='<p class="empty">Windows asks the player to allow this. Sign in to Guacamole with this coach login. White team infrastructure, not part of the game.</p><iframe title="Shadow of '+esc(b.label)+'" style="width:100%;height:60vh;min-height:360px;border:1px solid var(--line,#333);background:#000" src="'+location.protocol+"//"+location.hostname+':8095/guacamole/#/client/'+g[sb.dataset.shadow]+'"></iframe>';
+          fetch(location.origin+"/api/shadow/"+b.id+"/"+sb.dataset.shadow,{method:"POST"}).catch(()=>{});
+        });
+      }
+      const ts=STATE.snaps&&STATE.snaps[b.id];
+      if(ts){const bd=t.querySelector(".body");const im=document.createElement("div");im.innerHTML='<hr><img alt="'+esc(b.label)+' site, '+hhmm(ts)+'" src="/api/snapshot/'+b.id+"/"+ts+'">';bd.appendChild(im)}
+    }
+  }catch(e){$("#sub").textContent="Cannot reach the coach view: "+e.message}
+}
+/* a link can open one box full size: #expand=<box id> */
+let deep=(location.hash.match(/^#expand=([a-z0-9_-]+)$/)||[])[1];
+refresh().then(()=>{if(deep){const t=document.getElementById("t-"+deep);if(t)toggle(t)}});setInterval(refresh,5000);
+</script></body></html>

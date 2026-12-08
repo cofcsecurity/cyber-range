@@ -23,6 +23,10 @@ TELEMETRY_SEC = int(os.environ.get("TELEMETRY_SEC", "60"))
 # Spectators see the range this many seconds late (a delayed broadcast), so nobody on Red or Blue can use the
 # page as a live look at the other side. 0 = live (testing only).
 DELAY_SEC = int(os.environ.get("SPECTATOR_DELAY_SEC", "300"))
+# the coach view (docs/coach-view.md) has its own delay: COACH_DELAY_SEC (0 = live, read-only); ENABLE_COACH=1 writes coach.json
+COACH_ON = os.environ.get("ENABLE_COACH") == "1"
+COACH_DELAY_SEC = int(os.environ.get("COACH_DELAY_SEC", "300"))
+KEEP_DELAY = max(DELAY_SEC, COACH_DELAY_SEC if COACH_ON else 0)
 CYCLE_SEC = int(os.environ.get("CYCLE_SEC", "10"))
 # motion off (no animation, no tape, fewer updates) as the default for every visitor; each can still turn it on
 MOTION_DEFAULT = "off" if os.environ.get("SPECTATOR_MOTION", "1") == "0" else "on"
@@ -38,6 +42,7 @@ TRAFFIC_LAG_SEC = int(os.environ.get("TRAFFIC_LAG_SEC", "420"))
 # The organizers' live view and health page (stage 7): written here only when the directory exists, and only the
 # organizer app's user can read it (deploy.sh makes it 750 root:overview-org). Never read by the public app.
 ORG_DIR = os.environ.get("OVERVIEW_ORG_DIR", "/var/lib/overview-org")
+COACH_FEED = os.environ.get("OVERVIEW_COACH_FEED", "/var/lib/overview-coachfeed")   # the delayed coach picture (root:overview-coach 750)
 
 # The boxes come from the setup: /etc/overview/boxes.tsv (deploy.sh copies setups/<setup>/overview-boxes.tsv),
 # one line per box:  id|label|ip|zone|os|kind|port:name,port:name|snapshot path
@@ -49,14 +54,26 @@ DEFAULT_BOXES = """bastion|Jump box + VPN|-|edge|linux|gateway|22:ssh|-
 scoring|Scoring + help desk|10.0.20.10|white|linux|server|443:scoreboard,8080:help desk|-"""
 
 
+TEAM_OF = {}   # box id -> Blue team number, for boxes with a team (several Blue teams); empty with one team
+TEAMS_FILE = os.environ.get("OVERVIEW_TEAMS", "/etc/overview/teams.json")
+
+
+def load_teams():
+    """[{team, name, people, network, boxes, level}] written by scoring/deploy.sh; empty = one Blue team, as always."""
+    try: return json.load(open(TEAMS_FILE))
+    except (OSError, ValueError): return []
+
+
 def load_boxes():
     try: text = open(BOXES_FILE).read()
     except OSError: text = DEFAULT_BOXES
     boxes, snaps = [], {}
+    TEAM_OF.clear()
     for line in text.splitlines():
         if not line.strip() or line.lstrip().startswith("#"): continue
         f = [x.strip() for x in line.split("|")] + ["-"] * 8
         bid, label, ip, zone, osn, kind, ports, snap = f[:8]
+        team = f[8] if f[8] not in ("", "-") else ""   # optional 9th field: the Blue team the box belongs to (docs/multi-team.md)
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", bid): continue
         pl = []
         for pn in ports.split(","):
@@ -64,6 +81,7 @@ def load_boxes():
                 po, nm = pn.split(":", 1)
                 if po.strip().isdigit(): pl.append((int(po), nm.strip()[:16]))
         ip = None if ip in ("", "-") else ip
+        if team: TEAM_OF[bid] = team
         boxes.append((bid, label[:40], ip, zone if zone in ("edge", "white", "red", "blue") else "blue", osn, kind, pl))
         if snap not in ("", "-") and ip and snap.startswith("/"):
             port = next((po for po, nm in pl if po in (80, 8000, 8080)), 80)
@@ -126,14 +144,15 @@ def jget(path, errors=None):
         return None
 
 
-def write_private(name, obj):
-    """A file in ORG_DIR that only the organizer app's group can read."""
-    tmp = os.path.join(ORG_DIR, name + ".tmp")
+def write_private(name, obj, d=None):
+    """A file in ORG_DIR (or another private directory) that only that directory's group can read."""
+    d = d or ORG_DIR
+    tmp = os.path.join(d, name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
     with os.fdopen(fd, "w") as f: f.write(json.dumps(obj))
-    try: os.chown(tmp, -1, os.stat(ORG_DIR).st_gid)
+    try: os.chown(tmp, -1, os.stat(d).st_gid)
     except OSError: pass
-    os.replace(tmp, os.path.join(ORG_DIR, name))
+    os.replace(tmp, os.path.join(d, name))
 
 
 def probe(ip, port, t=1.5):
@@ -214,7 +233,7 @@ def snapshot(name, ip, port, path):
     why = picture.render(html, os.path.join(DATA, "snap-%s-%d.png" % (name, ts)))
     for f in os.listdir(DATA):   # keep the delay plus some slack; old HTML snapshots from earlier builds go too
         m = re.fullmatch(r"snap-[a-z0-9_-]+-(\d+)\.(png|html)", f)
-        if m and (m.group(2) == "html" or int(m.group(1)) < ts - DELAY_SEC - 600): os.remove(os.path.join(DATA, f))
+        if m and (m.group(2) == "html" or int(m.group(1)) < ts - KEEP_DELAY - 600): os.remove(os.path.join(DATA, f))
     return (None, why) if why else (ts, None)
 
 
@@ -268,20 +287,27 @@ def parse(text):
 
 
 # ---- compose ------------------------------------------------------------------------------
-VPN_NET = "10.200.0."
+VPN_NET = "10.200."
 
 
 def vpn_name(ip):
-    """Tunnel address -> the config's name (provision/vpn.sh pools: blue .2-62, red .65-126, gold .129-190)."""
+    """Tunnel address -> the config's name (provision/vpn.sh pools: team 1 blue .0.2-62, red .0.65-126, gold .0.129-190;
+    Blue team k >= 2 is 10.200.k.x, config t<k>blue<n>)."""
     if not ip.startswith(VPN_NET): return None
-    try: n = int(ip.rsplit(".", 1)[1])
+    try: _, _, third, last = (int(x) for x in ip.split("."))
     except ValueError: return None
+    if third >= 2: return "t%dblue%d" % (third, last - 1)
+    n = last
     return "blue%d" % (n - 1) if n < 64 else "red%d" % (n - 64) if n < 128 else "gold%d" % (n - 128)
+
+
+# the organizers sign in with the instance's own default login (their key pair) or the gold account; players never get these
+GOLD_USERS = {"ubuntu", "ec2-user", "admin", "ssm-user"}
 
 
 def role_of(user, tty, frm, box):
     u = user.lower(); v = vpn_name(frm) or ""
-    if u.startswith("gold") or v.startswith("gold"): return "gold"
+    if u.startswith("gold") or v.startswith("gold") or u in GOLD_USERS: return "gold"
     if u in ("redplayer", "kali") or u.startswith("red") or v.startswith("red") or box in RED_BOXES: return "red"
     return "blue"
 
@@ -304,7 +330,7 @@ def peers(wg):
     for line in wg:
         try:
             ips, hs, _, _ = line.split(","); tip = ips.split("/")[0]; last = int(tip.split(".")[-1])
-            role = "blue" if last < 64 else "red" if last < 128 else "gold"
+            third = int(tip.split(".")[2]); role = "blue" if third >= 2 or last < 64 else "red" if last < 128 else "gold"
             out[role][0] += 1
             on = bool(int(hs)) and now - int(hs) < 180
             if on:
@@ -312,6 +338,15 @@ def peers(wg):
                 out.setdefault("online", []).append({"name": vpn_name(tip), "ip": tip, "role": role})
         except ValueError:
             pass
+    return out
+
+
+def team_rows(teams, svc_rows):
+    """Per Blue team: its network and difficulty, and how many of its scored services pass right now (None with one team)."""
+    out = []
+    for tm in teams:
+        mine = [s for s in svc_rows if s.get("team") == tm.get("name")]
+        out.append(dict(tm, services=len(mine), passing=sum(1 for s in mine if s.get("passing"))))
     return out
 
 
@@ -388,7 +423,7 @@ def main():
                     pass
             nodes.append({"id": bid, "label": label, "ip": ip, "zone": zone, "os": osn, "kind": kind, "up": up, "svcs": svcs,
                           "load": t.get("load"), "mem": t.get("mem"), "uptime": t.get("up"), "failed": t.get("failed"),
-                          "rate": rate, "people": people, "conns": conns, "telemetry": bool(t)})
+                          "rate": rate, "people": people, "conns": conns, "telemetry": bool(t), **({"team": TEAM_OF[bid]} if bid in TEAM_OF else {})})
         edges = {}
         for n in nodes:
             for other, c in n["conns"].items():
@@ -437,7 +472,7 @@ def main():
         state = {"ts": int(t0), "title": TITLE, "round": rnd, "score": {"labels": bar.get("labels", []), "service": bar.get("service_scores", []),
                  "inject": bar.get("inject_scores", []), "total": bar.get("adjusted_scores", [])},
                  "services": svc_rows, "nodes": nodes, "edges": [{"a": a, "b": b, "n": n} for (a, b), n in edges.items()],
-                 "vpn": vpn, "events": events, "snaps": dict(snaps), "snap_why": dict(snap_why), "telemetry_age": int(t0 - last_tele)}
+                 "teams": team_rows(load_teams(), svc_rows), "vpn": vpn, "events": events, "snaps": dict(snaps), "snap_why": dict(snap_why), "telemetry_age": int(t0 - last_tele)}
         rules = spoilers.load()
         state = rules.scrub(state)
         new_ev = [e for e in state["events"] if e["ts"] > cache.get("fed", 0)]
@@ -450,7 +485,7 @@ def main():
         history.append(state)
         due = [h for h in history if h["ts"] <= t0 - DELAY_SEC]
         shown = due[-1] if due else None
-        del history[:max(0, len(history) - (DELAY_SEC // CYCLE_SEC + 12))]
+        del history[:max(0, len(history) - (KEEP_DELAY // CYCLE_SEC + 12))]
         out = dict(shown) if shown else {"starting": True, "delay": DELAY_SEC, "wait": int(DELAY_SEC - (t0 - history[0]["ts"]))}
         out["delay"] = DELAY_SEC
         out["motion_default"] = MOTION_DEFAULT
@@ -467,6 +502,11 @@ def main():
             if logs: live["traffic"] = dict(traffic, error=traffic_err) if traffic else {"rows": [], "boxes": {}, "waiting": not traffic_err, "error": traffic_err}
             try:
                 write_private("live.json", rules.scrub(live))
+                if COACH_ON:   # the coach view's picture: its own delay, scrubbed like the public one
+                    cdue = [h for h in history if h["ts"] <= t0 - COACH_DELAY_SEC]
+                    cshown = dict(cdue[-1]) if cdue else {"starting": True, "wait": int(COACH_DELAY_SEC - (t0 - history[0]["ts"]))}
+                    cshown.update(delay=COACH_DELAY_SEC, coach=True)
+                    write_private("coach.json", rules.scrub(cshown), COACH_FEED)   # its own directory: the coach service never reads the undelayed organizer files
                 write_private("health.json", rules.scrub(health.report(
                     hl, t0, time.time() - t0, CYCLE_SEC, DELAY_SEC, shown["ts"] if shown else None, nodes,
                     set(SNAPS), snaps, snap_why, traffic if logs else None, DATA)))
