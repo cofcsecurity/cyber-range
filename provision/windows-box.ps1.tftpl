@@ -20,6 +20,14 @@ New-Item -ItemType Directory -Force C:\ProgramData\acmee | Out-Null
 # setup files can hold passwords: SYSTEM and local Administrators only
 icacls C:\ProgramData\acmee /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
 
+# The imported Windows images are evaluation editions. Once the evaluation period has run out, Windows powers the box off
+# about every hour (wlms.exe). Re-arm it on first boot (a few re-arms are left on the image); the restart this script
+# already does (rename, domain join, promotion) is what makes it take effect.
+Step 'rearm evaluation license' {
+  $lic = Get-CimInstance SoftwareLicensingProduct -Filter "PartialProductKey IS NOT NULL AND Name LIKE 'Windows%'" | Select-Object -First 1
+  if ($lic -and $lic.LicenseStatus -ne 1) { cscript //nologo C:\Windows\System32\slmgr.vbs /rearm | Out-Null }
+}
+
 # Install SSM agent idempotently - download from S3 fallback if available
 Step 'ssm agent install' {
   try {

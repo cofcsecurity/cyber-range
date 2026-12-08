@@ -5,7 +5,7 @@
 bastion|Jump box + VPN|-|edge|linux|gateway|22:ssh|-
 scoring|Scoring + help desk|10.0.20.10|white|linux|server|443:scoreboard,8080:help desk|-
 kali|Kali (red toolkit)|10.0.30.10|red|linux|pc|22:ssh|-
-caldera|Caldera + clock|10.0.30.20|red|linux|server|8888:caldera,8899:clock|-
+caldera|Caldera + clock|10.0.30.20|red|linux|server|8888:caldera|-
 dns|DNS|10.0.10.5|blue|linux|server|53:dns|-
 web|Web server|10.0.10.10|blue|linux|server|80:http|/
 mysql|MySQL|10.0.10.20|blue|linux|server|3306:mysql|-
