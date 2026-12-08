@@ -63,15 +63,26 @@ module "blue_team" {
   scen_ps1          = local.scen_ps1[each.key]
 }
 
-# A bad blue_teams value stops the plan here, before anything is built (a plain check{} block only warns). Team k lives in
-# 10.0.<10+k>.0/24; the white (10.0.20.0/24) and red (10.0.30.0/24) subnets and the bastion's (10.0.0.0/24) must never be
-# one of them, which holds for at most 10 teams, and the range allows 6.
+# A bad blue_teams value stops the plan here, before anything is built (a plain check{} block only warns). The cap on the
+# number of teams is an INTENTIONAL safety net (cost, quota, address plan) and lives in one file, blue-teams-max.env, which
+# the selector and the docs read too. Team 1 is 10.0.10.0/24 and team k is 10.0.<9+k>.0/24; team 11 would be the white
+# subnet (10.0.20.0/24), so the cap itself may not pass the ceiling in that file.
+locals {
+  blue_cap_file  = file("${path.module}/blue-teams-max.env")
+  max_blue_teams = tonumber(regex("(?m)^MAX_BLUE_TEAMS=([0-9]+)", local.blue_cap_file)[0])
+  blue_addr_ceil = tonumber(regex("(?m)^BLUE_TEAMS_ADDRESS_CEILING=([0-9]+)", local.blue_cap_file)[0])
+}
+
 resource "terraform_data" "blue_teams_valid" {
   input = var.blue_teams
   lifecycle {
     precondition {
-      condition     = length(local.teams) >= 1 && length(local.teams) <= 6
-      error_message = "blue_teams: between 1 and 6 teams ('people:network', comma separated)."
+      condition     = local.max_blue_teams >= 1 && local.max_blue_teams <= local.blue_addr_ceil
+      error_message = "blue-teams-max.env: MAX_BLUE_TEAMS (${local.max_blue_teams}) must be between 1 and ${local.blue_addr_ceil}. The address plan (team k is 10.0.<9+k>.0/24) runs into the scoring subnet 10.0.20.0/24 at team 11, so a higher cap needs a new address plan, see 'Raising the cap' in docs/multi-team.md."
+    }
+    precondition {
+      condition     = length(local.teams) >= 1 && length(local.teams) <= local.max_blue_teams
+      error_message = "blue_teams: ${length(local.teams)} teams asked for, but this range allows between 1 and ${local.max_blue_teams}. The limit is an intentional safety net against an accidental huge range and AWS bill. To raise it, set MAX_BLUE_TEAMS in blue-teams-max.env (at most ${local.blue_addr_ceil}) after reading 'Raising the cap' in docs/multi-team.md."
     }
     precondition {
       condition     = alltrue([for id, t in local.teams : contains(keys(local.networks), t.network) && can(tonumber(t.people)) && try(tonumber(t.people) >= 1, false)])

@@ -1,6 +1,6 @@
 # Several Blue teams
 
-One range can host up to 6 Blue teams, each on its own Blue network, defending against the same Red team.
+One range can host several Blue teams (at most the cap, 6 as shipped; see [the cap](#the-team-cap)), each on its own Blue network, defending against the same Red team.
 The default is one team of 8 on the full network, exactly as before; nothing here applies until you set
 `BLUE_TEAMS`.
 
@@ -51,6 +51,31 @@ Pressure = (boxes / people) / (10 / 8). A full network with 8 people is 1.00.
 Scheduled-attack cadence is the base interval divided by pressure (clamped to half to double, never under 5 minutes),
 so a Hard team is hit more often. Scenario re-hit intervals scale the same way, and destructive actions are off for
 Easy teams. The level shows in the selector summary, the cost estimate and the team's packet.
+
+## The team cap
+
+The cap is an **intentional safety net**, not a technical limit of the range. It stops a typo (`BLUE_TEAMS` with 40 entries)
+from becoming a huge build and an AWS bill, and it keeps the range inside what has been tested. It is set in one place,
+[`blue-teams-max.env`](../blue-teams-max.env) (`MAX_BLUE_TEAMS`, shipped as 6). Terraform (`blue-teams.tf`), the selector and its web
+and terminal menus, and this page all use that file. Over the cap, the build stops before anything is created, with a message that says so.
+Nothing else, including the spectator view, the coach page and the packets, has a team limit of its own.
+
+### Raising the cap
+
+1. **Address plan.** Team 1 is `10.0.10.0/24` and team k is `10.0.<9+k>.0/24`, so team 11 would land on the scoring subnet
+   `10.0.20.0/24`. `BLUE_TEAMS_ADDRESS_CEILING` in the same file (10) is that limit, and Terraform refuses a cap above it. Going past 10
+   needs a new address plan (`blue-teams.tf`, `whitenet.tf`, `rednet.tf`, the VPN pools), not an edit to the cap.
+2. **Cost.** About $0.29 an hour for a full team (10 boxes), $0.21 standard (8), $0.07 mini (5), on top of the shared
+   boxes. Run `BLUE_TEAMS=... scripts/range-cost.sh` for the real number before you build.
+3. **AWS quota.** Roughly two vCPUs a box, so a full team is about 20 vCPUs. Check the *Running On-Demand Standard instances*
+   vCPU quota in the region and ask for more before you raise the cap.
+4. **Scoring box.** It checks every service of every team each round. More teams mean longer rounds; watch round length on a small
+   build first.
+5. **VPN.** Each team has its own pool (61 addresses); `VPN_SPARES` and the pools grow with teams, so check the VPN section of the range after a build.
+6. **Edit** `MAX_BLUE_TEAMS` in `blue-teams-max.env` (not above the ceiling). Commit it so everyone builds the same range.
+7. **Test it.** Nothing above 2 teams has been tested on a live range. Build the largest count you intend with the `mini`
+   network first, check `scripts/range-status.sh`, each team's packet and VPN, then destroy it. Offline, `tests/test_blue_team_cap.py` checks the cap, the
+   raised cap and the ceiling with `terraform plan`.
 
 ## Costs
 
