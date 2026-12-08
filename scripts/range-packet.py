@@ -192,7 +192,7 @@ body{font:10.5pt/1.42 %(body)s;color:var(--ink);margin:0}
 h1,h2,h3,h4{font-family:%(heading)s;color:var(--ink);margin:0}
 h2{font-size:19pt;margin:0 0 .6em;padding-bottom:.2em;border-bottom:3pt solid var(--accent);break-after:avoid}
 h2 .n{color:var(--accent)}h3{font-size:12.5pt;margin:1.25em 0 .4em;color:var(--accent);break-after:avoid}h4{font-size:10.5pt;margin:.9em 0 .2em;break-after:avoid}
-section{break-before:page}section.flow{break-before:auto;margin-top:1.4em}table,pre,.note,.example,dl>div{break-inside:avoid}dt{break-after:avoid}
+section{break-before:page}section.flow{break-before:auto;margin-top:1.4em}table,pre,.note,.example,dl>div{break-inside:avoid}p:has(+pre){break-after:avoid}dt{break-after:avoid}
 p{margin:.45em 0}ul,ol{margin:.35em 0 .5em;padding-left:1.4em}li{margin:.22em 0}
 a{color:var(--accent);text-decoration:none}b{font-weight:bold}
 .cover{break-before:auto;text-align:center;padding-top:1.3in;min-height:7.4in;position:relative}
@@ -336,7 +336,7 @@ disqualification, or removal from the event.</li>
     # 3 scoring ---------------------------------------------------------------------------------------------------------
     sr = [[E(NICE.get(v["name"], v["name"])), E(CHECKS.get(v.get("check_name", ""), "")), v.get("points", "")] for v in svcs]
     ex_a = max(pts, key=pts.get) if pts else ""; ex_pts = pts.get(ex_a, 0)
-    sec.append("""<section id=s3><h2><span class=n>3</span>&nbsp;&nbsp;Scoring</h2>
+    sec.append("""<section id=s3 class=flow><h2><span class=n>3</span>&nbsp;&nbsp;Scoring</h2>
 <p>The winner is the team with the highest cumulative score at the end of the event. Points come from service uptime and from injects.</p>
 <h3>3.1&nbsp;&nbsp;Service scoring</h3>
 <p>Each scored service is checked every scoring round. A passing check earns that service's points for the round; a failing one earns nothing. The scoring engine
@@ -455,7 +455,7 @@ The company brief and the staff roster are attached too. The jump box login is n
 <li><b>The range itself looks broken</b> (the scoreboard, the Help Desk or the VPN). Tell the White Team in the Discord channel and say what you saw. Do not try to fix it.</li>
 <li><b>You think you broke a rule.</b> Tell the White Team at once, through your Captain, and say what happened.</li></ul></section>""")
     # 7 quick start -----------------------------------------------------------------------------------------------------
-    sec.append("""<section id=s7 class=flow><h2><span class=n>7</span>&nbsp;&nbsp;Quick Start</h2>
+    sec.append("""<section id=s7 class=flow style='break-inside:avoid'><h2><span class=n>7</span>&nbsp;&nbsp;Quick Start</h2>
 <p>Before hands on keyboard:</p><ul class=check>
 <li>Connect to the jump box%s and reach <code>%s.5</code>.</li><li>Open the scoreboard and the Help Desk; confirm your team's login works on both.</li>
 <li>Read the company brief and the staff roster, and compare them with the credential list.</li><li>Name your Captain and Co-Captain; tell the White Team.</li>
@@ -466,7 +466,7 @@ The company brief and the staff roster are attached too. The jump box login is n
 <li>Compare accounts and admin rights with the company brief's policy; write down what does not match before you change it.</li>
 <li>Back up anything you are about to change.</li></ul>
 <p>Throughout:</p><ul class=check><li>Watch the scoreboard after every change.</li><li>Check your inject list.</li><li>Write down what you do.</li></ul></section>""" % (" or the VPN" if VPN else "", PREFIX))
-    sec.append("""<section id=s8><h2><span class=n>8</span>&nbsp;&nbsp;Questions Teams Ask</h2>
+    sec.append("""<section id=s8 class=flow><h2><span class=n>8</span>&nbsp;&nbsp;Questions Teams Ask</h2>
 <p>Things that look like faults and are not, and the answers to questions every team asks.</p>
 <dl><dt>Why can I not run a scanner from the jump box?</dt><dd>The jump box is deliberately minimal, with no scanning tools and no sudo for players. The machines you defend are yours to use however you need.</dd>
 <dt>Why can I not reach another team's network or the jump box's other subnets?</dt><dd>Your access is limited to your own team's network by design. Another team's network is out of bounds, and the range keeps it that way.</dd>
@@ -486,7 +486,7 @@ The company brief and the staff roster are attached too. The jump box login is n
           ("Help Desk", "The ticket system for talking to the Gold Team about the range itself."), ("Jump box", "The machine you connect through to reach your network."),
           ("Scoring round", "One pass of the scoring engine over every scored service."), ("Scored service", "A service with a check that earns points when it passes."),
           ("White subnet", "The network of the event's own systems, 10.0.20.0/24, which is out of scope for Blue and Red."), ("Incident report", "A write-up of an intrusion, graded per host and time frame.")] + [tuple(x) for x in t["glossary_extra"]]
-    sec.append("<section id=s9 class=flow><h2><span class=n>9</span>&nbsp;&nbsp;Glossary</h2><dl>%s</dl></section>" % "".join("<dt>%s</dt><dd>%s</dd>" % (E(a), E(b)) for a, b in sorted(gl)))
+    sec.append("<section id=s9 class=flow style='break-inside:avoid'><h2><span class=n>9</span>&nbsp;&nbsp;Glossary</h2><dl style='column-count:2;column-gap:.4in'>%s</dl></section>" % "".join("<dt>%s</dt><dd>%s</dd>" % (E(a), E(b)) for a, b in sorted(gl)))
     runhead = "%s | %s" % (t["name"], "%s: Blue Team Packet" % t["event"])
     runfoot = t["footer"] or t["name"]
     return ("<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style><div class=rh data-h=\"%s\"></div><div class=rf data-f=\"%s\"></div>%s" % (
