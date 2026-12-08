@@ -1,7 +1,7 @@
 # cyber-range
 
 
-Several Blue teams on separate networks: see [docs/multi-team.md](docs/multi-team.md).
+Several Blue teams on separate networks: see [docs/multi-team.md](docs/multi-team.md) (up to 6 Blue teams by an intentional safety net; how to raise it is there).
 Box brokenness (off, light, medium, heavy: ordinary admin snags on every Blue Linux box): see [docs/box-brokenness.md](docs/box-brokenness.md).
 The Range is a very WIP infrastructure as code style AWS environment. 
 

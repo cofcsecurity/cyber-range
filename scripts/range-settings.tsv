@@ -7,7 +7,7 @@ RECOVERY_DELAY_MIN|10|Access-recovery ticket delay (min)|int:0-60|
 RECOVERY_COST|0|Points per recovery ticket (0 = time only; NECCDC stand-in: 10)|int|
 RECOVERY_BUDGET|0|Recovery tickets allowed per team (0 = unlimited)|int|
 HD_AUTO_RECOVERY|1|Access-recovery tickets fixed automatically|0,1|1=The desk fixes access tickets itself after the delay.;0=Tickets wait for a person on Gold to fix them by hand.
-BLUE_TEAMS||Blue teams: players and network for each (full, standard or mini)|teams|Empty is one Blue team of 8 on the full network, as always. Otherwise list each team as players:network, comma separated: 4:mini,4:mini splits eight people into two small teams; 8:full,8:full is two full teams. Up to 6 teams.
+BLUE_TEAMS||Blue teams: players and network for each (full, standard or mini)|teams|Empty is one Blue team of 8 on the full network, as always. Otherwise list each team as players:network, comma separated: 4:mini,4:mini splits eight people into two small teams; 8:full,8:full is two full teams. Up to the range's team cap (6 unless raised in blue-teams-max.env; an intentional safety net).
 SPREAD|hop|How far red spreads per operation|hop,chain,hop-then-chain|hop=Red moves one machine per attack, then stops.;chain=Red keeps going, machine to machine, for as long as it finds a way in.;hop-then-chain=One machine at a time at first. After the first 3 hours red is allowed to chain.
 CLOCK_START|manual|When the event clock starts (T0)|manual,build|manual=You start the clock yourself (event-start.sh) when players sit down.;build=The clock starts the moment the build finishes.
 RUNSHEET||Runsheet of hit/inject times (a file in setups/<setup>/runsheets/)|file|

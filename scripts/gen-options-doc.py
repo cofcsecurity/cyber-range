@@ -45,6 +45,12 @@ def build():
         if helps:
             details.append("**%s** (`%s`)\n\n%s\n" % (lab, k, "\n".join("- `%s`: %s" % (v, t) for v, t in helps)))
     out += ["", "### What each value means", ""] + details
+    cap = open(os.path.join(REPO, "blue-teams-max.env")).read()
+    mx, ceil = re.search(r"^MAX_BLUE_TEAMS=(\d+)", cap, re.M).group(1), re.search(r"^BLUE_TEAMS_ADDRESS_CEILING=(\d+)", cap, re.M).group(1)
+    out += ["## The Blue team cap", "",
+            "`BLUE_TEAMS` may list at most %s teams. That is an intentional safety net against an accidental huge range and AWS bill, set once in "
+            "`blue-teams-max.env` (`MAX_BLUE_TEAMS`) and read by Terraform, the selector and this page. The address plan allows %s at most. "
+            "Why, and how to raise it step by step: [multi-team.md](multi-team.md#the-team-cap)." % (mx, ceil), ""]
     out += ["## Presets", "", "Load one with `scripts/range-up.sh --preset NAME`, or from the menu.", "",
             "| Preset | What it is |", "|---|---|"]
     d = os.path.join(REPO, "presets")
