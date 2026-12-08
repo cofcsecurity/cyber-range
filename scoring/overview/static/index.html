@@ -365,6 +365,7 @@
       <button id="rp-open" class="rbtn" type="button">Replay the last 2 hours</button>
       <span id="rp-ctl" hidden style="display:contents">
         <button id="rp-play" class="rbtn" type="button" aria-pressed="false">Play</button>
+        <button id="rp-speed" class="rbtn" type="button" aria-label="Playback speed: 1 times. Press to change.">Speed 1×</button>
         <input id="rp-range" type="range" step="10" aria-label="Replay time">
         <span id="rp-time"></span>
         <label class="sr" for="rp-link">Link to this moment</label><input id="rp-link" readonly>
@@ -794,10 +795,22 @@ function stopPlay() { clearInterval(playTimer); playTimer = null; $("rp-play").s
 $("rp-open").addEventListener("click", () => { if (feedData && feedData.samples.length) { setReplay(feedData.samples[0].ts); $("rp-range").focus(); } });
 $("rp-range").addEventListener("input", e => { stopPlay(); setReplay(+e.target.value); });
 $("rp-live").addEventListener("click", () => { stopPlay(); setReplay(null); $("rp-open").focus(); });
+// Speed: each tick moves the replay 30 s; the toggle multiplies that (1x, 2x, 5x, 10x). Changing it while playing keeps playing.
+const SPEEDS = [1, 2, 5, 10]; let speedIx = 0;
+function startPlay() {
+  clearInterval(playTimer);
+  playTimer = setInterval(() => { if (replayTs >= feedData.upto) return stopPlay(); setReplay(replayTs + 30 * SPEEDS[speedIx]); }, 400);
+}
+$("rp-speed").addEventListener("click", () => {
+  speedIx = (speedIx + 1) % SPEEDS.length; const x = SPEEDS[speedIx];
+  $("rp-speed").textContent = "Speed " + x + "×"; $("rp-speed").setAttribute("aria-label", "Playback speed: " + x + " times. Press to change.");
+  if (playTimer) startPlay();
+});
 $("rp-play").addEventListener("click", () => {
   if (playTimer) return stopPlay();
+  if (replayTs >= feedData.upto && feedData.samples.length) setReplay(feedData.samples[0].ts);   // Play at the end starts over
   $("rp-play").setAttribute("aria-pressed", "true"); $("rp-play").textContent = "Pause";
-  playTimer = setInterval(() => { if (replayTs >= feedData.upto) return stopPlay(); setReplay(replayTs + 30); }, 400);
+  startPlay();
 });
 $("rp-copy").addEventListener("click", () => {
   const l = $("rp-link"), done = () => { $("rp-copy").textContent = "Copied"; setTimeout(() => $("rp-copy").textContent = "Copy link", 1500); };
