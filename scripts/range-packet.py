@@ -49,7 +49,9 @@ _specs = [x.strip() for x in (SEL.get("BLUE_TEAMS") or os.environ.get("BLUE_TEAM
 MULTI = len(_specs) > 1
 _p, _, _n = (_specs[TEAM - 1] if TEAM <= len(_specs) else "8:full").partition(":")
 PEOPLE, NETWORK = int(_p or 8), (_n or "full")
-PREFIX = "10.0.10" if TEAM == 1 else "10.0.%d" % (9 + TEAM)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import addrplan
+PREFIX = addrplan.prefix(TEAM)
 PLAYER = "player" if TEAM == 1 else "player%d" % TEAM
 MISSING = {"full": set(), "standard": {"fs", "ws2"}, "mini": {"samba", "dc", "fs", "ws1", "ws2"}}[NETWORK]
 WIN_OFF = SEL.get("ENABLE_WINDOWS", "1") == "0"

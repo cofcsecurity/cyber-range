@@ -9,27 +9,38 @@ resource "aws_subnet" "blue_subnet" {
   availability_zone = var.availability_zone
 }
 
-resource "aws_route_table" "blue_routes" {
-  vpc_id = var.vpc_id
-
-  route {
-    cidr_block     = "0.0.0.0/0"
-    nat_gateway_id = var.nat_gateway_id
-  }
-}
-
 resource "aws_route_table_association" "blue_routes" {
   subnet_id      = aws_subnet.blue_subnet.id
-  route_table_id = aws_route_table.blue_routes.id
+  route_table_id = var.route_table_id
 }
 
 resource "aws_network_acl" "blue_subnet_acl" {
   vpc_id     = var.vpc_id
   subnet_ids = [aws_subnet.blue_subnet.id]
 
-  # Teams cannot reach each other: refuse every other Blue team's subnet, in and out (rules 10-19, before the allow)
+  # Teams cannot reach each other, in a constant number of rules (not one deny per other team, which grows with the square of the
+  # team count and passes the 20 rules per direction quota at about 20 teams). Rules are tried in order: the team's own /24 is allowed
+  # first, then every Blue address block (teams 1-10 in 10.0.10.0/23, 10.0.12.0/22 and 10.0.16.0/22, teams 11 and up in 10.16.0.0/12)
+  # is refused, then everything else (the jump box, red, scoring, the internet through the NAT) is allowed.
+  ingress {
+    action     = "allow"
+    cidr_block = "${var.prefix}.0/24"
+    from_port  = 0
+    to_port    = 0
+    protocol   = "-1"
+    rule_no    = 10
+  }
+  egress {
+    action     = "allow"
+    cidr_block = "${var.prefix}.0/24"
+    from_port  = 0
+    to_port    = 0
+    protocol   = "-1"
+    rule_no    = 10
+  }
+
   dynamic "ingress" {
-    for_each = { for i, c in var.other_blue_cidrs : tostring(10 + i) => c }
+    for_each = { for i, c in local.blue_blocks : tostring(20 + i) => c }
     content {
       action     = "deny"
       cidr_block = ingress.value
@@ -41,7 +52,7 @@ resource "aws_network_acl" "blue_subnet_acl" {
   }
 
   dynamic "egress" {
-    for_each = { for i, c in var.other_blue_cidrs : tostring(10 + i) => c }
+    for_each = { for i, c in local.blue_blocks : tostring(20 + i) => c }
     content {
       action     = "deny"
       cidr_block = egress.value
@@ -69,6 +80,11 @@ resource "aws_network_acl" "blue_subnet_acl" {
     protocol   = "-1"
     rule_no    = 100
   }
+}
+
+locals {
+  # every Blue address block, as few CIDRs as it takes: 10.0.10-19.x as three, and the blue supernet as one
+  blue_blocks = ["10.0.10.0/23", "10.0.12.0/22", "10.0.16.0/22", "10.16.0.0/12"]
 }
 
 

@@ -16,21 +16,21 @@ resource "aws_security_group" "sg_caldera" {
     protocol    = "tcp"
     from_port   = 8888
     to_port     = 8888
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = local.range_cidrs
   }
   ingress {
     description = "Read-only trigger clock (scripts/event-start.sh): timed plants on the blue boxes read it"
     protocol    = "tcp"
     from_port   = 8899
     to_port     = 8899
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = local.range_cidrs
   }
   ingress {
     description = "SSH from VPC"
     protocol    = "tcp"
     from_port   = 22
     to_port     = 22
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = local.range_cidrs
   }
   egress {
     description = "Allow all egress"

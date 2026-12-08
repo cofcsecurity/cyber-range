@@ -42,8 +42,8 @@ def test_adds_unique_peers_in_the_teams_own_pool_without_touching_others(wg):
     assert r.returncode == 0, r.stderr
     conf = (d / "wg0.conf").read_text()
     assert conf.startswith(before)                                   # existing peers untouched, new ones appended
-    addrs = re.findall(r"AllowedIPs = (10\.200\.\d+\.\d+)/32", conf[len(before):])
-    assert addrs == ["10.200.2.2", "10.200.2.3"]
+    addrs = re.findall(r"AllowedIPs = (10\.\d+\.\d+\.\d+)/32", conf[len(before):])
+    assert addrs == ["10.208.0.2", "10.208.0.3"]          # team 2 is the first /26 of 10.208.0.0/12
     assert [l.split()[0] for l in log.read_text().splitlines()].count("set") == 2     # live, not a restart
     assert len(set(re.findall(r"PrivateKey = (\S+)", r.stdout))) == 2
     assert (d / "clients" / "t2late1.conf").exists() and (d / "clients" / "t2late2.conf").exists()
@@ -65,7 +65,7 @@ def test_names_do_not_repeat(wg):
 
 def test_a_full_pool_fails_clearly_and_changes_nothing(wg):
     d, env, log = wg
-    conf = (d / "wg0.conf").read_text() + "".join("\n[Peer]\nAllowedIPs = 10.200.3.%d/32\n" % i for i in range(2, 62))   # 60 of 61 used
+    conf = (d / "wg0.conf").read_text() + "".join("\n[Peer]\nAllowedIPs = 10.208.0.%d/32\n" % (64 + i) for i in range(2, 62))   # 60 of 61 used
     (d / "wg0.conf").write_text(conf)
     r = add(env, 3, 2)
     assert r.returncode == 1 and "pool" in r.stderr and "team 3" in r.stderr and "nobody was added" in r.stderr
@@ -99,7 +99,7 @@ def test_spares_are_in_the_build_and_kept_out_of_the_team_folders():
     v = (ROOT / "provision" / "vpn.sh").read_text()
     assert 't1spare$i' in v and 't${t}spare$i' in v and "-gt 61" in v and "lower VPN_SPARES" in v
     h = (ROOT / "scripts" / "range-handout.sh").read_text()
-    assert 'vpn-spares/team-$k' in h and 'zip' not in h[h.index("Spare VPN configs"):h.index("Handout ready")]
+    assert 'vpn-spares/team-$k' in h and 'zip' not in h[h.index("spares_for() {"):h.index('if [ "$(team_count)" = 1 ]')]
     row = [l for l in (ROOT / "scripts" / "range-settings.tsv").read_text().splitlines() if l.startswith("VPN_SPARES|")][0].split("|")
     assert row[1] == "2" and row[3] == "int:0-10"
     assert "VPN_SPARES" in (ROOT / "scripts" / "provision-range.sh").read_text() and "VPN_SPARES" in (ROOT / "scripts" / "range-up.sh").read_text()
@@ -107,7 +107,8 @@ def test_spares_are_in_the_build_and_kept_out_of_the_team_folders():
 
 def test_no_late_config_is_ever_in_a_team_zip():
     h = (ROOT / "scripts" / "range-handout.sh").read_text()
-    assert 'pat="blue*.conf"' in h and "t${k}blue*.conf" in h      # spares (t<k>spare) and late (t<k>late) never match
+    # only blue<N> and t<k>blue<N> go into a team's zip list; spares (t<k>spare) are their own kind and late configs (t<k>late) match nothing
+    assert r"/^blue[0-9]+\.conf$/" in h and r"/^t[0-9]+blue[0-9]+\.conf$/" in h and r"/^t[0-9]+spare[0-9]+\.conf$/" in h and "late" not in h[h.index("awk '"):h.index("spares_for() {")]
 
 
 # ---- the QR code ------------------------------------------------------------------------------------------------------------
@@ -161,9 +162,16 @@ def test_a_failure_part_way_keeps_the_peers_already_added_and_cleans_the_failed_
     assert r.returncode == 1 and "peers already added stay" in r.stderr
     assert r.stdout.count("@@END") == 1 and "t2late1" in r.stdout            # the first is live and is handed back
     assert (d / "clients" / "t2late1.conf").exists() and not list((d / "clients").glob("t2late2.*"))
-    assert "10.200.2.3" not in (d / "wg0.conf").read_text()
+    assert "10.208.0.3" not in (d / "wg0.conf").read_text()
 
 
 def test_laptop_script_saves_partial_results_and_normalises_the_team():
     s = (ROOT / "scripts" / "range-vpn-add.sh").read_text()
     assert "10#$TEAM" in s and "PARTIAL" in s and "grep -q '^@@END'" in s
+
+
+def test_late_peers_follow_the_pool_formula_and_the_builds_allowed_ranges(wg):
+    d, env, _ = wg
+    (d / "clients" / "blue1.conf").write_text("[Peer]\nEndpoint = 203.0.113.10:51820\nAllowedIPs = 10.0.0.0/16, 10.16.0.0/12\n")
+    r = add(env, 300, 1)                                         # team 300: the 299th /26 of 10.208.0.0/12 -> 10.208.74.128/26
+    assert r.returncode == 0 and "Address = 10.208.74.130/32" in r.stdout and "AllowedIPs = 10.0.0.0/16, 10.16.0.0/12" in r.stdout

@@ -42,6 +42,19 @@ resource "aws_network_acl" "white_subnet_acl" {
     rule_no    = 90
   }
 
+  # the blue supernet (teams 11 and up, docs/scale-plan.md) is "inside the range" too
+  dynamic "ingress" {
+    for_each = length(local.team_specs) > 10 ? ["10.16.0.0/12"] : []
+    content {
+      action     = "deny"
+      cidr_block = ingress.value
+      from_port  = 8090
+      to_port    = 8090
+      protocol   = "tcp"
+      rule_no    = 92
+    }
+  }
+
   ingress {
     action     = "deny"
     cidr_block = "${aws_eip.bastion_nat_gateway.public_ip}/32"

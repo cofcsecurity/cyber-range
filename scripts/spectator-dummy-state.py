@@ -5,7 +5,9 @@
 
 Teams get mixed networks (full, standard, mini), mixed states (up, degraded, down), scores, long and odd names, and events.
 The page has no team limit of its own: the cap lives in blue-teams-max.env (docs/multi-team.md)."""
-import argparse, json, os, random, time
+import argparse, json, os, random, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import addrplan
 
 NETS = {  # network -> (boxes, per box: (id, label, os, kind, ports))
     "full": ["dns", "web", "mysql", "samba", "mail", "mongo", "dc", "fs", "ws1", "ws2"],
@@ -43,7 +45,7 @@ def make(n, seed=1, now=None):
             nid = bid if k == 1 else "%s-t%d" % (bid, k)
             up_box = any(s["up"] for s in svcs)
             ppl = [{"user": "red%d" % k, "from": "Kali", "ip": "10.0.30.10", "role": "red"}] if up_box and rnd.random() < .04 else []
-            nodes.append({"id": nid, "label": label, "ip": "10.0.%d.%d" % (9 + k if k > 1 else 10, 5 + len(nodes) % 90), "zone": "blue", "os": osn, "kind": kind, "up": up_box, "svcs": svcs,
+            nodes.append({"id": nid, "label": label, "ip": "%s.%d" % (addrplan.prefix(k), 5 + len(nodes) % 90), "zone": "blue", "os": osn, "kind": kind, "up": up_box, "svcs": svcs,
                           "load": round(rnd.random(), 2), "mem": rnd.randint(10, 90), "uptime": "2h", "failed": 0, "rate": {}, "people": ppl, "conns": {}, "telemetry": True, "team": str(k)})
         players = rnd.choice([2, 4, 6, 8]); load = len(NETS[net]) / players / 1.25
         teams.append({"team": str(k), "name": name, "people": players, "network": net, "boxes": len(NETS[net]), "level": "Easy" if load < .8 else "Even" if load <= 1.25 else "Hard",

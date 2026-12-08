@@ -31,8 +31,12 @@ VPN_RED_CLIENTS="${VPN_RED_CLIENTS:-3}"; VPN_GOLD_CLIENTS="${VPN_GOLD_CLIENTS:-1
 VPN_BLUE_CLIENTS=$(( NUM_CLIENTS - VPN_RED_CLIENTS - VPN_GOLD_CLIENTS )); [ "$VPN_BLUE_CLIENTS" -lt 1 ] && VPN_BLUE_CLIENTS=1
 [ "$VPN_BLUE_CLIENTS" -gt 60 ] || [ "$VPN_RED_CLIENTS" -gt 60 ] || [ "$VPN_GOLD_CLIENTS" -gt 60 ] && { echo "vpn: at most 60 configs per role" >&2; exit 1; }
 # Several Blue teams (docs/multi-team.md): VPN_TEAM_SIZES is the players per team ("4 4"), ALL_BLUE_PREFIXES the teams' /24 prefixes.
-# Team 1 keeps its pool (10.200.0.2-62, configs blueN); team k >= 2 has 10.200.k.2-, configs t<k>blueN, and may reach only its
-# own subnet. With one team nothing here changes.
+# Team 1 keeps its pool (10.200.0.2-62, configs blueN); team k >= 2 has a /26 of its own, packed four to a /24 from 10.208.0.0 (team 2 is
+# 10.208.0.0/26, team 3 10.208.0.64/26, ... team 300 10.208.74.128/26; the block 10.208.0.0/12 holds 16384 teams), configs t<k>blueN, and may
+# reach only its own subnet. The same formula is pool_base() below, scripts/addrplan.py and scoring/overview/collector.py. With one team nothing here changes.
+# pool_base K -> the first address of team K's /26; host_ip K N -> its Nth address
+pool_base() { local k=$1 off; if [ "$k" -le 1 ]; then echo 10.200.0.0; else off=$(( (k - 2) * 64 )); echo "10.$((208 + off / 65536)).$((off / 256 % 256)).$((off % 256))"; fi; }
+host_ip() { local b; b="$(pool_base "$1")"; echo "${b%.*}.$(( ${b##*.} + $2 ))"; }
 read -r -a TEAM_SIZES <<<"${VPN_TEAM_SIZES:-}"
 read -r -a PREFIXES <<<"${ALL_BLUE_PREFIXES:-10.0.10}"
 NTEAMS=${#PREFIXES[@]}
@@ -62,14 +66,27 @@ cd /etc/wireguard
 IFACE=$(ip -o -4 route show to default | awk '{print $5}' | head -1)
 
 TUNNEL_NET=10.200.0.0/24; [ "$NTEAMS" -gt 1 ] && TUNNEL_NET=10.200.0.0/16
+# what the tunnel may reach: the VPC, and past 10 teams the blue supernet (docs/scale-plan.md)
+CLIENT_ALLOWED="10.0.0.0/16"; [ "$NTEAMS" -gt 10 ] && CLIENT_ALLOWED="10.0.0.0/16, 10.16.0.0/12"
+SUPER_IN=""; SUPER_OUT=""; [ "$NTEAMS" -gt 10 ] && { SUPER_IN="  T -I FORWARD 1 -i wg0 -d 10.16.0.0/12 -j RANGE_VPN"; SUPER_OUT="  T -D FORWARD -i wg0 -d 10.16.0.0/12 -j RANGE_VPN"; }
+# masquerade each tunnel source block towards each range block (the pools of teams 2 up are in 10.208.0.0/12)
+SRCS=("$TUNNEL_NET"); [ "$NTEAMS" -gt 1 ] && SRCS+=(10.208.0.0/12)
+DSTS=(10.0.0.0/16); [ "$NTEAMS" -gt 10 ] && DSTS+=(10.16.0.0/12)
+MASQ=""; MASQD=""
+for sn in "${SRCS[@]}"; do for dn in "${DSTS[@]}"; do
+  MASQ="$MASQ
+  T -t nat -A POSTROUTING -s $sn -d $dn -o \$IFACE -j MASQUERADE"
+  MASQD="$MASQD
+  T -t nat -D POSTROUTING -s $sn -d $dn -o \$IFACE -j MASQUERADE"
+done; done
 TEAM1_RULES="  T -A RANGE_VPN -s 10.200.0.0/26 -d ${PREFIXES[0]}.0/24 -j ACCEPT"; TEAM_REST=""
 RED_RULES="  T -A RANGE_VPN -s 10.200.0.64/26 -d ${PREFIXES[0]}.0/24 -j ACCEPT"
 for i in $(seq 1 $((NTEAMS - 1))); do
   k=$((i + 1))
   TEAM_REST="$TEAM_REST
-  T -A RANGE_VPN -s 10.200.$k.0/26 -d ${PREFIXES[$i]}.0/24 -j ACCEPT
-  T -A RANGE_VPN -s 10.200.$k.0/26 -d 10.0.20.10 -p tcp -m multiport --dports 80,443,8080 -j ACCEPT
-  T -A RANGE_VPN -s 10.200.$k.0/26 -j DROP"
+  T -A RANGE_VPN -s $(pool_base "$k")/26 -d ${PREFIXES[$i]}.0/24 -j ACCEPT
+  T -A RANGE_VPN -s $(pool_base "$k")/26 -d 10.0.20.10 -p tcp -m multiport --dports 80,443,8080 -j ACCEPT
+  T -A RANGE_VPN -s $(pool_base "$k")/26 -j DROP"
   RED_RULES="$RED_RULES
   T -A RANGE_VPN -s 10.200.0.64/26 -d ${PREFIXES[$i]}.0/24 -j ACCEPT"
 done
@@ -80,7 +97,7 @@ IFACE=${IFACE}
 T() { iptables "\$@"; }
 if [ "\$1" = up ]; then
   sysctl -w net.ipv4.ip_forward=1 >/dev/null
-  T -t nat -A POSTROUTING -s ${TUNNEL_NET} -d 10.0.0.0/16 -o \$IFACE -j MASQUERADE
+${MASQ}
   T -N RANGE_VPN 2>/dev/null; T -F RANGE_VPN
   # blue: blue boxes; scoreboard (80/443) and help desk (8080) on the scoring box
 ${TEAM1_RULES}
@@ -97,11 +114,13 @@ ${RED_RULES}
   T -A RANGE_VPN -s 10.200.0.192/26 -d 10.0.20.10 -p tcp --dport 22 -j ACCEPT
   T -A RANGE_VPN -s 10.200.0.192/26 -j DROP
   T -A RANGE_VPN -j DROP
-  T -I FORWARD 1 -i wg0 ! -d 10.0.0.0/16 -j DROP
-  T -I FORWARD 2 -i wg0 -j RANGE_VPN
+${SUPER_IN}
+  T -I FORWARD 2 -i wg0 ! -d 10.0.0.0/16 -j DROP
+  T -I FORWARD 3 -i wg0 -j RANGE_VPN
   T -A FORWARD -o wg0 -j ACCEPT
 else
-  T -t nat -D POSTROUTING -s ${TUNNEL_NET} -d 10.0.0.0/16 -o \$IFACE -j MASQUERADE
+${MASQD}
+${SUPER_OUT}
   T -D FORWARD -i wg0 ! -d 10.0.0.0/16 -j DROP; T -D FORWARD -i wg0 -j RANGE_VPN; T -D FORWARD -o wg0 -j ACCEPT
   T -F RANGE_VPN; T -X RANGE_VPN
 fi
@@ -120,7 +139,7 @@ if [ ! -f wg0.conf ] || ! grep -q range-vpn-rules wg0.conf; then
     echo "PostDown = /etc/wireguard/range-vpn-rules.sh down"
   } > wg0.conf
   mkclient() { # name address [dns|none] [allowed-ips]
-    n="$1"; addr="$2"; dns="${3:-10.0.10.5}"; allowed="${4:-10.0.0.0/16}"
+    n="$1"; addr="$2"; dns="${3:-10.0.10.5}"; allowed="${4:-$CLIENT_ALLOWED}"
     wg genkey > clients/$n.key; wg pubkey < clients/$n.key > clients/$n.pub; wg genpsk > clients/$n.psk
     { echo; echo "[Peer]  # $n"; echo "PublicKey = $(cat clients/$n.pub)"; echo "PresharedKey = $(cat clients/$n.psk)"; echo "AllowedIPs = $addr/32"; } >> wg0.conf
     cat > clients/$n.conf <<CONF
@@ -142,8 +161,8 @@ CONF
   for i in $(seq 1 "$VPN_SPARES"); do [ "$i" -ge 1 ] && mkclient "t1spare$i" "10.200.0.$((VPN_BLUE_CLIENTS+i+1))" "${PREFIXES[0]}.5"; done
   for t in $(seq 2 "$NTEAMS"); do
     sz="${TEAM_SIZES[$((t-1))]:-4}"
-    for i in $(seq 1 "$sz"); do mkclient "t${t}blue$i" "10.200.$t.$((i+1))" "${PREFIXES[$((t-1))]}.5"; done
-    for i in $(seq 1 "$VPN_SPARES"); do [ "$i" -ge 1 ] && mkclient "t${t}spare$i" "10.200.$t.$((sz+i+1))" "${PREFIXES[$((t-1))]}.5"; done
+    for i in $(seq 1 "$sz"); do mkclient "t${t}blue$i" "$(host_ip "$t" $((i+1)))" "${PREFIXES[$((t-1))]}.5"; done
+    for i in $(seq 1 "$VPN_SPARES"); do [ "$i" -ge 1 ] && mkclient "t${t}spare$i" "$(host_ip "$t" $((sz+i+1)))" "${PREFIXES[$((t-1))]}.5"; done
   done
   for i in $(seq 1 "$VPN_RED_CLIENTS");  do mkclient "red$i"  "10.200.0.$((64+i))"; done
   for i in $(seq 1 "$VPN_GOLD_CLIENTS"); do mkclient "gold$i" "10.200.0.$((128+i))"; done
