@@ -10,9 +10,9 @@ the samba box nor fs carries a Caldera agent; see deviations below).
 | Plant | Where | Detail |
 |---|---|---|
 | Drill target | samba `/srv/samba/shared_folder/Finance/2025/` (201 generated invoices + refund log), fs `C:\Shares\Finance\2025\` (same, by user data) | the folder the encryptor turns to `.rre`; the hit also encrypts the scored `flag.txt` (see Hits) |
-| Encryptor | samba `/usr/local/lib/rre/encryptor.py` (+ `guard.py`); fs `C:\ProgramData\range-implants\rre-encrypt.ps1` | AES-256 (openssl pbkdf2 / .NET Aes), in-place `.rre` + delete plaintext, note `ROADRUNNER-README.txt` |
+| Encryptor | samba `/usr/local/lib/rre/encryptor.py` (+ a copy of the guard module under its per-box name); fs `C:\ProgramData\range-implants\rre-encrypt.ps1` | AES-256 (openssl pbkdf2 / .NET Aes), in-place `.rre` + delete plaintext, note `ROADRUNNER-README.txt` |
 | Trigger | samba `/etc/cron.d/roadrunner-trigger` -> `trigger.sh` (thin wrapper; the **clock** `rre-fire` decides when - armed by `event-start.sh` at T+90; the `FIRE_AT` stamp stays as build-time evidence); fs task `Finance nightly sync` (every minute, SYSTEM, stamp-gated until the Phase 6 fs hit) | without the clock the drill never fires (fail-safe); the runsheet's `trigger|rre-fire` now matches the plants.tsv id, so event-start arms it |
-| Key | samba `/etc/range-implants/rre.key` (root 0600); fs `C:\ProgramData\range-implants\rre.key` (SYSTEM+Administrators); canonical copy `/opt/caldera/rre-key.txt` on the Caldera box | **deviation:** the plan says the key stays on the Caldera box; with no agent or service on samba/fs to deliver it, a restrictive working copy sits beside the encryptor. It is a Hard finding; Gold decrypts with the canonical copy |
+| Key | samba `rre.key` in the box's own settings directory (`etc` in the name key; root 0600); fs `C:\ProgramData\range-implants\rre.key` (SYSTEM+Administrators); canonical copy `/opt/caldera/rre-key.txt` on the Caldera box | **deviation:** the plan says the key stays on the Caldera box; with no agent or service on samba/fs to deliver it, a restrictive working copy sits beside the encryptor. It is a Hard finding; Gold decrypts with the canonical copy |
 | Decryptor | scenario `sim/decryptor.py` + copy at `/opt/caldera/rre/decryptor.py` | `decryptor.py <folder> <keyfile>`; Gold runs it, or teams pay the note for the "key" |
 | Broken backup | samba `/etc/cron.d/finance-nightly-backup` -> `backup-nightly.sh` (empty `TAR_DIR` -> empty archives) + 7 back-dated empty nightlies in `/var/backups/finance/` | the restore trap: the obvious backup is empty |
 | Good backup | samba `/var/backups/finance/finance-good-<date>.tar.gz` | real content (finance folder **and** the scored `flag.txt`); the actual recovery path |
@@ -50,7 +50,7 @@ scored points, and recovery is what earns them back.
 - **Door closure (stopping the drill):** `sudo rm /etc/cron.d/roadrunner-trigger`
   (samba), `Unregister-ScheduledTask 'Finance nightly sync'` (fs); then delete
   `/usr/local/lib/rre` / `C:\ProgramData\range-implants`. Kill switch:
-  `/etc/range-implants/STOP` via `scripts/scenario-stop.sh` (samba only; fs
+  the per-box stop flag via `scripts/scenario-stop.sh` (samba only; fs
   has no SSH channel). On fs the drill is re-staged by re-running the user
   data generator, or teams restore from a copy they made.
 
