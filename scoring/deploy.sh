@@ -60,7 +60,9 @@ cat "$SSH_KEY" | box 'sudo tee /etc/helpdesk/recover.pem >/dev/null && sudo chmo
 log "copying scoring/ to /opt/scoring..."
 box 'sudo mkdir -p /opt/scoring && sudo chown -R '"$SCORING_USER"' /opt/scoring'
 COPYFILE_DISABLE=1 tar --no-xattrs -C scoring --exclude=./.env -cf - . | box 'tar -xf - -C /opt/scoring'
-# Blue teams (docs/multi-team.md): one Blue team per entry of BLUE_TEAMS, each with its own services and passwords
+# Blue teams (docs/multi-team.md): one Blue team per entry of BLUE_TEAMS, each with its own services and passwords.
+# .teams/team-<k> (k >= 2) is made by range-teams.py; make sure it exists so a stand-alone or re-run deploy works.
+[ "$(team_count)" -gt 1 ] && python3 "$REPO_DIR/scripts/range-teams.py" "$BLUE_TEAMS" >/dev/null
 RENDER_ARGS=(); HD_TEAMS=""
 for k in $(team_ids); do
   RENDER_ARGS+=("$k:$(team_prefix "$k"):$(team_network "$k"):$(team_root "$k")/provision/range.env")
@@ -118,7 +120,7 @@ never_show() {
   done
   for v in "${RANGE_DB_PASSWORD:-}" "${RANGE_SMB_PASSWORD:-}" "${RANGE_MAIL_PASSWORD:-}"; do [ -n "$v" ] && printf 'text: %s\n' "$v"; done
   # every other Blue team's service passwords too, and every team's logins (.teams/team-<k>)
-  for k in $(seq 2 "$(team_count)"); do
+  for k in $(team_ids | tail -n +2); do
     sed -n 's/^RANGE_\(DB\|SMB\|MAIL\|MYSQL_ROOT\)_PASSWORD=\(.*\)$/text: \2/p' "$(team_root "$k")/provision/range.env"
   done
   true
