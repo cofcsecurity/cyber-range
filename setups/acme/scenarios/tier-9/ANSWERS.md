@@ -9,7 +9,7 @@ is the Caldera foothold; see scenario-plans.md "tier-9" decision).
 
 | Plant | Where | Detail |
 |---|---|---|
-| Exfil sender | mongo `/usr/local/lib/dns-metrics/sender.py` (+ `guard.py`, `.installed`) | reads `appdb.customers_export`, base32s it into <=52-char labels, one `dig @10.0.10.5` query per label (`NNN.<label>.exfil.range.internal`); writes nothing to disk |
+| Exfil sender | mongo `/usr/local/lib/dns-metrics/sender.py` (+ a copy of the guard module under its per-box name, `.installed`) | reads `appdb.customers_export`, base32s it into <=52-char labels, one `dig @10.0.10.5` query per label (`NNN.<label>.exfil.range.internal`); writes nothing to disk |
 | Cron | mongo `/etc/cron.d/tier9-dns-metrics` | `*/5` as user `splunk` |
 | Seed | mongo `appdb.customers_export` | 40 made-up customers, inserted only when empty |
 | Query logging | dns `/etc/dnsmasq.d/range-log.conf` | `log-queries` + `/var/log/dnsmasq-query.log`; dnsmasq restarted |
@@ -40,7 +40,7 @@ dnsmasq` - taking DNS down entirely turns the DNS check red; the log file can
 stay. web: delete the uploads file (the careers upload form keeps working).
 Do not delete `customers_export` (evidence) and do not stop `splunkd` (the
 base-range finding Blue is meant to report). Kill switch:
-`/etc/range-implants/STOP` via `scripts/scenario-stop.sh` stops the cron
+the per-box stop flag via `scripts/scenario-stop.sh` stops the cron
 sender within one guard check.
 
 ## Demo notes

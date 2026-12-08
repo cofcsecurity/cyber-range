@@ -176,7 +176,7 @@ def test_organizer_key_lists_the_names_for_the_seed(seedenv):
     assert ".range-implant-seed" in (ROOT / ".gitignore").read_text()
 
 
-CONVERTED = ["tier-2", "tier-4", "tier-6", "tier-7", "tier-8"]   # scenarios whose files no longer carry the fixed guard paths (extended as each tier is converted)
+CONVERTED = ["tier-2", "tier-4", "tier-6", "tier-7", "tier-8", "tier-9"]   # scenarios whose files no longer carry the fixed guard paths (extended as each tier is converted)
 
 
 @pytest.mark.parametrize("sc", CONVERTED)
