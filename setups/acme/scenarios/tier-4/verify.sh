@@ -18,6 +18,7 @@ chk()   { local label=$1 ip=$2 cmd=$3 out; out="$(bx "$ip" "$cmd" | tr -d '\r' |
           if [ "$out" = YES ]; then echo "  ok   $label"; else echo "  FAIL $label (got: ${out:-<empty>})"; FAIL=1; fi; }
 
 MAIL_IP="10.0.10.20"
+. scripts/implant-lib.sh; impl_load "$(impl_box_of_ip "$MAIL_IP")" tier-4   # this box's names for the deployed guard
 CALDERA_IP="10.0.30.20"
 
 echo "--- mail (Redis door) ---"
@@ -31,10 +32,10 @@ chk   "redis has no requirepass"     "$MAIL_IP" \
 echo "--- mail (SSH key door) ---"
 chk   "mailadmin authorized_keys exists" "$MAIL_IP" \
   'test -s /home/mailadmin/.ssh/authorized_keys && echo YES || echo NO'
-chk   "guard.py installed"               "$MAIL_IP" \
-  'test -f /usr/local/lib/range-implants/guard.py && echo YES || echo NO'
-chk   "guard.env installed"              "$MAIL_IP" \
-  'test -f /etc/range-implants/guard.env && echo YES || echo NO'
+chk   "shared guard installed"           "$MAIL_IP" \
+  "test -f $IMPL_SHARED_GUARD && echo YES || echo NO"
+chk   "settings file installed"          "$MAIL_IP" \
+  "test -f $IMPL_ENV && echo YES || echo NO"
 
 echo "--- caldera (red packet) ---"
 chk   "wordlist present" "$CALDERA_IP" \

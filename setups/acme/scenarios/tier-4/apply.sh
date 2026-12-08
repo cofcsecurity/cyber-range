@@ -75,7 +75,8 @@ echo "[tier-4] mail ($MAIL_IP): configuring Redis without auth and planting SSH 
 cp "$WORDLIST" "$STAGE/wordlist.txt"
 cp "$REDIS_PRIVKEY" "$STAGE/redis_key"
 cp "$STAGE/redis_key.pub" "$STAGE/redis_key.pub"
-cp sim/guard.py "$STAGE/guard.py"
+. scripts/implant-lib.sh; impl_load "$(impl_box_of_ip "$MAIL_IP")" tier-4   # this box's names for the deployed guard (docs/organizers/implant-names.md)
+impl_stage_guard "$STAGE"
 
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . | \
   bxin "$MAIL_IP" ubuntu 'umask 022; rm -rf /tmp/tier4 && mkdir -p /tmp/tier4 && tar -xf - -C /tmp/tier4'
@@ -84,8 +85,7 @@ bxin "$MAIL_IP" ubuntu "sudo install -d -m 700 /home/mailadmin/.ssh
 echo '$RED_PUBKEY' | sudo tee /home/mailadmin/.ssh/authorized_keys >/dev/null
 sudo chown mailadmin:mailadmin /home/mailadmin/.ssh /home/mailadmin/.ssh/authorized_keys
 sudo chmod 700 /home/mailadmin/.ssh
-sudo chmod 600 /home/mailadmin/.ssh/authorized_keys
-sudo install -m 644 /tmp/tier4/guard.py /usr/local/lib/range-implants/guard.py"
+sudo chmod 600 /home/mailadmin/.ssh/authorized_keys"
 
 # Configure Redis without authentication
 bxin "$MAIL_IP" ubuntu "sudo sed -i 's/^bind 127.0.0.1/bind 0.0.0.0/' /etc/redis/redis.conf
@@ -94,11 +94,12 @@ sudo sed -i 's/^requirepass .*/# requirepass disabled for scenario/' /etc/redis/
 sudo systemctl restart redis-server
 sudo systemctl enable redis-server"
 
-# Create guard.env
-printf '# tier-4 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\nSPREAD=%s\n' \
-    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" "$SPREAD" > "$STAGE/guard.env"
-COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - guard.env | \
-  bxin "$MAIL_IP" ubuntu 'tar -xf - -C /tmp && sudo install -m 644 /tmp/guard.env /etc/range-implants/guard.env'
+# the settings file, then the shared guard install, group and journal under this box's names
+printf 'DESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\nSPREAD=%s\n' \
+    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" "$SPREAD" > "$STAGE/g.env"
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - g.env | bxin "$MAIL_IP" ubuntu 'tar -xf - -C /tmp/tier4'
+STAGE_DIR=/tmp/tier4
+bx "$MAIL_IP" "$(impl_infra_script)"
 
 # Copy wordlist to caldera for Kali attacks
 echo "[tier-4] copying wordlist to caldera for password guessing"
