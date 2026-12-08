@@ -44,7 +44,8 @@ def make(n, seed=1, now=None, kali=1):
                 services.append({"team": name, "name": "%s %s" % (label, nm), "passing": up, "host": bid}); tot += 1; passing += up
             nid = bid if k == 1 else "%s-t%d" % (bid, k)
             up_box = any(s["up"] for s in svcs)
-            ppl = [{"user": "red%d" % k, "from": "Kali", "ip": "10.0.30.10", "role": "red"}] if up_box and rnd.random() < .04 else []
+            j = rnd.randint(1, kali)   # which Kali box this red login came from (red<j> lives on Kali j)
+            ppl = [{"user": "red%d" % j if kali > 1 else "red", "from": "Kali" if j == 1 else "Kali %d" % j, "ip": "10.0.30.%d" % (9 + j), "role": "red"}] if up_box and rnd.random() < (.04 if n > 10 else .2) else []
             nodes.append({"id": nid, "label": label, "ip": "%s.%d" % (addrplan.prefix(k), 5 + len(nodes) % 90), "zone": "blue", "os": osn, "kind": kind, "up": up_box, "svcs": svcs,
                           "load": round(rnd.random(), 2), "mem": rnd.randint(10, 90), "uptime": "2h", "failed": 0, "rate": {}, "people": ppl, "conns": {}, "telemetry": True, "team": str(k)})
         players = rnd.choice([2, 4, 6, 8]); load = len(NETS[net]) / players / 1.25
