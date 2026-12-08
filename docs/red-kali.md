@@ -26,6 +26,16 @@ Red's containment guard (`sim/guard.py`) treats `10.0.0.0/16` as the range, whic
 
 Each box adds its instance and a 30 GB volume per hour: about $0.012 an hour for `t2.micro` and about $0.09 for `t3.large`. `scripts/range-cost.sh` counts every box.
 
+## What it looks like
+
+Dummy data, no range: the spectator map with 1, 4 and 6 Kali boxes (a red player shows on the Blue box they are in, with the Kali they came from), and the builder's settings and cost line with 1 and 6.
+
+![Spectator overview, 1 Kali box](screenshots/red-size-spectator-1-kali.png)
+![Spectator overview, 4 Kali boxes](screenshots/red-size-spectator-4-kali.png)
+![Spectator overview, 6 Kali boxes](screenshots/red-size-spectator-6-kali.png)
+![The builder with 1 Kali box](screenshots/red-size-builder-1-kali.png)
+![The builder with 6 Kali boxes](screenshots/red-size-builder-6-kali.png)
+
 ## Not verified live
 
 Everything above is tested offline only (Terraform plan counts and names, scripts, tests). Not yet run on a real range: the Kali image taking the `red<N>` login and the sshd block, password login from a real Red client, the Red VPN pool at more than 3 configs, the jump box permit list for box 2 and up, and the per-box tiles and presence on the spectator view (see the live check menu in [scale-plan.md](scale-plan.md)).
