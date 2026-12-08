@@ -114,6 +114,21 @@ Prices are estimates from the hourly list prices in `scripts/range-cost.sh` (run
 
 **Order, fewest builds.** Build A (cheapest sufficient): 3 mini teams with 3 Kali boxes, the coach role, brokenness medium and the spare configs: checks 1, 2, 3, 4, 5, 7 in about 1.5 hours, about **$1 to $1.6** in range cost, roughly 30 to 45 turns of your usage (most of it waiting on the build). Build B (full): A plus one full team with Windows for check 6, about 3 hours, about **$4 to $6**, 55 to 75 turns. Skippable with least risk: check 4 (one shell setting, low blast radius, tested offline) and the light brokenness half of 3; check 6 only matters if Windows is used at the event. Check 7 can share the VPN client of check 1. Do not skip 1, 5 or 7 if Red will be larger than one person: nothing else shows a real client tunnel or the new code on a box.
 
+## Live results: Build A (2026-12-08, 3 mini teams + 3 Kali, tier-2, coach on, brokenness medium; about 1 h of range time, destroyed afterwards)
+
+| Check | Result |
+|---|---|
+| 1 Real WireGuard client, coach role | Server side verified: the coach config routes only to the scoring box and the bastion firewall allows that pool ssh to scoring only. **Owed:** a real tunnel (needs root on the laptop). |
+| 2 `range-vpn-add` | Server side verified: `--team 2 --count 1` added a peer to the live interface and wg0.conf; spare configs exist. **Owed:** a real client using one. |
+| 3 Brokenness medium | Applied on all 15 Linux boxes (log); snags seen on web@2 (proxy, hosts) and mongo@2 (timezone); the fixes worked. `apt update` still failed afterwards with "no Release file" on the focal repo (base image, not a snag). Light level not run. |
+| 4 Player umask | Verified: interactive shell umask 0002, new file 664, session log written. |
+| 5 Stage 3 | Marker absent at 3 teams, `scale.env` written (1 worker), 3 staggered Caldera timers. SSM chunking and `--batch` cannot be told apart at 3 teams: not shown. |
+| 6 Windows | Skipped by decision. Still owed. |
+| 7 Several Kali | Verified: `red1/2/3` log in on their own Kali only, the baked `kali` password is refused everywhere, 3 Kali tiles in the spectator state, `range-vpn-add --role red --count 2` added `red-late1/2` live. **Not shown:** Red presence on the right Kali tile (a `red2` session stayed open 20+ minutes past the 5 minute delay and the spectator `people` list stayed empty); real Red tunnel owed. **Defect:** `VPN_RED_CLIENTS=4` built 3 Red configs. |
+| 8 Guard de-fingerprint, Linux (web, mongo) | Verified: note file resolves, sudoers door runs the per-box shared guard, per-box names differ between boxes, no fixed names left, `scenario-stop.sh` writes each box's flag and `--resume` clears it, deleting the guard makes the door call fail (rival unit stays up). Not shown: the stop flag stopping a running helper (the helper exits at once while the clock is not started). Windows part skipped, still owed. |
+
+Found live: the tier-2 Caldera ability file had been corrupted by an earlier edit (22,258 lines); restored, with a test. `scenario-stop.sh` printed "agent ... delete failed (Expecting value...)" for each Caldera agent (not investigated).
+
 ## Verified live (one range of 3 mini Blue teams, destroyed afterwards)
 
 Stage 1 and 2 were built and checked once at 3 teams: every team could reach its own web box (22 and 80) and none could reach either other team's, in all six directions; Kali, the scoring box and the jump box reached every team; every team reached the scoring box on 443 and the internet through the shared NAT and route table (HTTP 200 from each); the live network ACLs held 6 rules per direction in the planned order; the VPN server had the team pools in 10.208.0.0/12 with the planned firewall chains and the coach pool limited to ssh to the scoring box; the jump box logins were limited to their own team; the coach tunnel login had stream-local forwarding off; an account created after provisioning got its own log through `mklog`. **Not verified:** a real WireGuard client tunnel (no root on the test machine), the umask and player-created-file case in a live shell, anything past 3 teams.
