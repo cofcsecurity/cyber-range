@@ -25,15 +25,32 @@ if [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
   exec "${SHELL:-/bin/bash}" -c "$SSH_ORIGINAL_COMMAND"
 fi
 [ -n "${TMUX:-}" ] && exec "${SHELL:-/bin/bash}" -l
-umask 077
 LOG="/var/log/whiteteam/$(id -un).log"
+# An account created after provisioning has no log yet: ask the root helper (no arguments, it uses the caller's own uid) to make it.
+[ -e "$LOG" ] || sudo -n /opt/whiteteam/mklog >/dev/null 2>&1
+# The umask is set only inside the pipe-pane command, never for the shell the player gets.
+if [ -w "$LOG" ]; then PIPE="umask 077; cat >> '$LOG'"; else PIPE="cat >/dev/null"; fi
 # one session per login (never attach to an existing one): a second login as the same account does not land in a live shell
 exec tmux -L whiteteam new-session -s "wt-$(id -un)-$$" \; \
   set-option status-left-length 40 \; set-option status-left "[WHITE TEAM] " \; \
   set-option status-right "coaches can watch this session " \; set-option status-style "bg=yellow,fg=black" \; \
-  pipe-pane -o "cat >> $LOG"
+  pipe-pane -o "$PIPE"
 WRAP
 chmod 755 /opt/whiteteam/shell
+# mklog: creates the calling account's own log (root-owned directory, file owned by the caller, mode 600). It takes no arguments and
+# uses SUDO_UID, so it can only ever create the caller's own file and the directory never has to be writable by anyone else.
+cat > /opt/whiteteam/mklog <<'MKLOG'
+#!/bin/bash
+u="$(getent passwd "${SUDO_UID:-}" | cut -d: -f1)"
+[ -n "$u" ] && [ "${SUDO_UID:-0}" -ge 1000 ] || exit 1
+f="/var/log/whiteteam/$u.log"
+[ -L "$f" ] && exit 1
+[ -e "$f" ] || : > "$f"
+chown "$u" "$f"; chmod 600 "$f"
+MKLOG
+chmod 755 /opt/whiteteam/mklog
+printf 'ALL ALL=(root) NOPASSWD: /opt/whiteteam/mklog\n' > /etc/sudoers.d/whiteteam-mklog
+chmod 440 /etc/sudoers.d/whiteteam-mklog; visudo -cf /etc/sudoers.d/whiteteam-mklog >/dev/null || rm -f /etc/sudoers.d/whiteteam-mklog
 # Logs: the directory is root's and can be entered but not listed or written by anyone else. Each wrapped account gets its own
 # log, created here, owned by that account, mode 600: a player can append to their own file only and can neither read, replace
 # nor pre-create another account's. Root (the capture over SSM) reads and empties them.

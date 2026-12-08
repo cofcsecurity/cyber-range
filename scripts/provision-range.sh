@@ -149,7 +149,7 @@ prov_row() {
   # Default to 10 if not set (backward compatible: same behavior as before)
   NUM_CLIENTS="${NUM_CLIENTS:-10}"
   # settings go in on stdin, not the command line, so they stay out of the box's sudo log
-  if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=${VPN_RED_CLIENTS:-3}" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "VPN_SPARES=${VPN_SPARES:-0}" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
+  if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=${VPN_RED_CLIENTS:-3}" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "VPN_SPARES=${VPN_SPARES:-0}" "VPN_COACH_CLIENTS=$([ "${ENABLE_COACH:-0}" = 1 ] && echo "${VPN_COACH_CLIENTS:-$(team_ids | wc -l | tr -d " ")}" || echo 0)" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
          "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
          "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}" "SO_SYSLOG_PORT=${SO_SYSLOG_PORT:-514}" \
          "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "BOX_BROKENNESS=${BOX_BROKENNESS:-off}" "BREAK_BOX=$BREAK_BOX" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \

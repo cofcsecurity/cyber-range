@@ -1,19 +1,19 @@
 # WHITE TEAM, Windows boxes (docs/coach-view.md). Sent over SSM by scoring/overview/coach_capture.py; safe to run again.
-#   1. a small picture of each logged-in desktop every 10 s (a program in each player's own session, started at logon), kept in C:\ProgramData\whiteteam\snap
+#   1. a small picture of each logged-in desktop every 10 s (a program in each player's own session, started at logon), kept in each player's own profile
 #   2. RDP shadowing allowed, with the player's consent every time (Shadow = 1 full control, 3 view only: never 2 or 4, which are silent)
 #   3. a local admin `wt-coach` with its own password, for the coach to shadow with (shadowing needs admin on the target)
 param([string]$CoachPw = '', [string]$Station = '', [string]$Mode = '1')
 $ErrorActionPreference = 'Continue'
 $d = 'C:\ProgramData\whiteteam'
-New-Item -ItemType Directory -Force "$d\snap" | Out-Null
 icacls $d /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
 icacls $d /grant 'BUILTIN\Users:(RX)' | Out-Null   # the picture program runs as the player, so it must be able to read its script
-# the pictures: a player may create files here and owns what they create (CREATOR OWNER), but cannot list or read anyone else's.
-# Administrators and SYSTEM (the SSM capture, the wt-coach account) read them all.
-icacls "$d\snap" /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' 'CREATOR OWNER:(OI)(CI)(IO)M' 'BUILTIN\Users:(WD,AD)' | Out-Null
+# the pictures: each player's own picture program writes to that player's own profile (%LOCALAPPDATA%\whiteteam\snap.jpg), so no
+# shared folder exists that one player could pre-create or block another's file in. SYSTEM and Administrators (the SSM capture)
+# read the profiles. The old shared folder is removed.
+Remove-Item -Recurse -Force "$d\snap" -ErrorAction SilentlyContinue
 $snap = @'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$me = $env:USERNAME; $out = 'C:\ProgramData\whiteteam\snap\' + $me + '.jpg'
+$me = $env:USERNAME; $dir = Join-Path $env:LOCALAPPDATA 'whiteteam'; New-Item -ItemType Directory -Force $dir | Out-Null; $out = Join-Path $dir 'snap.jpg'
 $name = 'Global\whiteteam-snap-' + [Diagnostics.Process]::GetCurrentProcess().SessionId
 $m = New-Object Threading.Mutex($false, $name); if (-not $m.WaitOne(0)) { exit }
 $codec = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
@@ -26,7 +26,7 @@ while ($true) {
     $small = New-Object Drawing.Bitmap(480, 300); $g2 = [Drawing.Graphics]::FromImage($small)
     $g2.InterpolationMode = 'HighQualityBicubic'; $g2.DrawImage($full, 0, 0, 480, 300); $g2.Dispose(); $full.Dispose()
     $small.Save($out + '.tmp', $codec, $ep); $small.Dispose(); Move-Item -Force ($out + '.tmp') $out
-  } catch { $_ | Out-String | Set-Content ('C:\ProgramData\whiteteam\snap\error-' + $me + '.txt') }
+  } catch { $_ | Out-String | Set-Content (Join-Path $dir 'error.txt') }
   Start-Sleep -Seconds 10
 }
 '@

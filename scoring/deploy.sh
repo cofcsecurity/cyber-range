@@ -373,7 +373,7 @@ UNIT
     if [ ! -s /etc/overview/coach-tunnel.set ] || [ "$RESET_DB" = 1 ]; then
       TP=$(openssl rand -hex 12); echo "coach-tunnel:$TP" | sudo chpasswd; sudo touch /etc/overview/coach-tunnel.set
       sed -i '/^coach-tunnel/d' credentials.txt
-      printf 'coach-tunnel(coaches: ssh -N -L 8092:localhost:8092 coach-tunnel@10.0.20.10 over the gold VPN, or scripts/coach-tunnel.sh; tunnel only, no shell):%s\n' "$TP" >> credentials.txt
+      printf 'coach-tunnel(coaches: ssh -N -L 8092:localhost:8092 coach-tunnel@10.0.20.10 over your coach VPN config, or scripts/coach-tunnel.sh; tunnel only, no shell):%s\n' "$TP" >> credentials.txt
     fi
     PO="$(for q in 8092 8095 $(seq 8100 8139); do printf '127.0.0.1:%s localhost:%s ' "$q" "$q"; done)"   # sshd compares the name the client asked for, so both spellings
     sudo sed -i '/^# BEGIN WHITE TEAM coach tunnel/,/^# END WHITE TEAM coach tunnel/d' /etc/ssh/sshd_config
@@ -388,6 +388,7 @@ Match User coach-tunnel
     PermitTTY no
     X11Forwarding no
     AllowAgentForwarding no
+    AllowStreamLocalForwarding no
     PermitTunnel no
     GatewayPorts no
     ForceCommand /usr/sbin/nologin

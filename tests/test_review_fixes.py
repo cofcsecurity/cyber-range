@@ -20,11 +20,18 @@ def test_every_login_gets_its_own_session_and_gold_is_never_wrapped():
 def test_logs_are_not_world_writable_or_readable():
     s = read("provision/whiteteam-shell.sh")
     assert "1733" not in s and "install -d -m 711 -o root" in s and "chmod 600" in s and "umask 077" in s
+    # the umask is set only inside the pipe-pane command, never before the exec that starts the player's shell
+    assert not re.search(r"^umask 077", s, re.M) and "umask 077; cat" in s
+    # accounts created after provisioning get their own log on demand through a no-argument root helper
+    assert "/opt/whiteteam/mklog" in s and "SUDO_UID" in s and "-L \"$f\"" in s
+    assert "whiteteam" in read("provision/users.sh")
 
 
 def test_windows_pictures_are_not_world_modifiable():
     s = read("scoring/overview/whiteteam-win.ps1")
-    assert "Users:(OI)(CI)M" not in s and "CREATOR OWNER" in s and "Users:(WD,AD)" in s
+    # no shared folder a player could pre-create another's picture in: each picture lives in the player's own profile
+    assert "Users:(OI)(CI)M" not in s and "Users:(WD,AD)" not in s and "LOCALAPPDATA" in s
+    assert "AppData\\Local\\whiteteam\\snap.jpg" in read("scoring/overview/coach_capture.py")
 
 
 def test_websocket_checks_origin():
@@ -71,3 +78,21 @@ def test_scenario_stop_quotes_the_timer_glob():
 
 def test_docs_agree():
     assert "not built yet" not in read("docs/coach-view.md") and "nmap" not in read("docs/architecture.md")
+
+
+def test_coach_vpn_role_reaches_only_ssh_on_the_scoring_box():
+    s = read("provision/vpn.sh")
+    # a coach pool of its own, accepted only for tcp 22 to the scoring box, then dropped; one config per coach
+    assert "-s 10.200.0.192/26 -d 10.0.20.10 -p tcp --dport 22 -j ACCEPT" in s
+    assert "-s 10.200.0.192/26 -j DROP" in s
+    assert 'mkclient "coach$i"' in s and "10.0.20.10/32" in s
+    # it sits before the final catch-all drop and the coach never gets gold's whole-range rule
+    assert s.index("10.200.0.192/26 -j DROP") < s.index("T -A RANGE_VPN -j DROP")
+    assert "-s 10.200.0.192/26 -d 10.0.0.0/16" not in s
+    assert "VPN_COACH_CLIENTS" in read("scripts/provision-range.sh")
+    for f in ("docs/coach-view.md", "scripts/coach-tunnel.sh", "scoring/deploy.sh"):
+        assert "over the gold VPN" not in read(f)
+
+
+def test_coach_tunnel_refuses_unix_socket_forwarding():
+    assert "AllowStreamLocalForwarding no" in read("scoring/deploy.sh")

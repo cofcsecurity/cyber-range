@@ -51,7 +51,7 @@ them no newer than the coach delay allows.
 
 One per team: `coach` (team 1), `coach2`, `coach3`, ... Random passwords, made at build time, only hashes on the
 scoring box, the plain text in `/opt/scoring/credentials.txt` (`overview-coach` lines). None of them is a password on any
-other box or team. Reach the view through an SSH tunnel with the restricted `coach-tunnel` login, over the gold VPN. It is tunnel only: no shell, no sudo,
+other box or team. Reach the view through an SSH tunnel with the restricted `coach-tunnel` login, over a coach VPN config (`coach1.conf`, `coach2.conf`, ... one per coach, made at build with the coach view on; `VPN_COACH_CLIENTS` sets how many, default one per team). That role reaches ssh on the scoring box and nothing else: no Blue or Red box, no other team, no gold access. The login is tunnel only: no shell, no sudo,
 it can open the coach pages (and in interactive mode their site ports) and nothing else, and it cannot read `credentials.txt`. Its
 password is the `coach-tunnel` line of `/opt/scoring/credentials.txt`. **Coaches do not need the range key**, and must not be given it:
 `ubuntu` on the scoring box can read every credential on the range.

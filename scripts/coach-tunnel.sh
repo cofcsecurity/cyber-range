@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Open the coach view's tunnel as the restricted coach-tunnel login (no shell, no sudo, forwards to the coach pages only).
-#   scripts/coach-tunnel.sh <scoring-ip>           over the gold VPN (the usual way: coaches need no range key)
+#   scripts/coach-tunnel.sh <scoring-ip>           over your coach VPN config (coach<N>.conf: it reaches ssh on the scoring box and nothing else)
 #   scripts/coach-tunnel.sh <scoring-ip> --bastion  from an organizer's machine without the VPN, through the jump box
 # Then open http://localhost:8092 (the coach login for your team). The password is the coach-tunnel line of /opt/scoring/credentials.txt.
 set -euo pipefail

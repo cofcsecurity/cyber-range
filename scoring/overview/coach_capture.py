@@ -12,7 +12,7 @@ BOXES_FILE = os.environ.get("OVERVIEW_BOXES", "/etc/overview/boxes.tsv")
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 WIN = os.path.join(DIR, "win")
 WIN_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "whiteteam-win.ps1")
-WIN_PULL = r'''Get-ChildItem C:\ProgramData\whiteteam\snap\*.jpg -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt (Get-Date).AddSeconds(-45) } | Sort-Object LastWriteTime -Descending | Select-Object -First 2 | ForEach-Object { '@@' + $_.BaseName + ':' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }'''
+WIN_PULL = r'''Get-ChildItem C:\Users\*\AppData\Local\whiteteam\snap.jpg -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt (Get-Date).AddSeconds(-45) } | Sort-Object LastWriteTime -Descending | Select-Object -First 2 | ForEach-Object { '@@' + $_.Directory.Parent.Parent.Parent.Name + ':' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }'''
 WIN_MODE = os.environ.get("COACH_SHADOW_MODE", "1")
 EVERY, KEEP_SEC, MAX_CHUNK = 20, 3 * 3600, 16000
 INTERACTIVE = os.environ.get("ENABLE_COACH_INTERACTIVE") == "1"
