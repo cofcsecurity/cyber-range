@@ -7,7 +7,8 @@
 #   blue-team-packet.pdf       the packet, laid out like the SECCDC team packet (scripts/range-packet.py)
 # Several Blue teams (BLUE_TEAMS, docs/multi-team.md): the same files once per team in handout/team-<k>/ (that team's message,
 # credentials, VPN configs and packet, its difficulty printed in the packet), so each team is handed only its own folder.
-# The brief, staff roster and the all-roles VPN zip stay at the top.
+# The brief, staff roster and the all-roles VPN zip stay at the top. vpn-spares/team-<k>/ holds the spare VPN configs (.conf and a
+# QR .png each) for late arrivals: organizer only, never inside a team's folder.
 # Run it by hand any time; scripts/range-up.sh runs it when a build succeeds and opens the folder.
 # Env: NO_OPEN=1 leaves the folder closed.
 set -uo pipefail
@@ -45,6 +46,19 @@ else
       (cd vpn-configs && ls $pat >/dev/null 2>&1 && zip -q -j "../$D/vpn-configs.zip" $pat)
     fi
     TEAM_ID="$k" python3 scripts/range-packet.py --out "$D/blue-team-packet.pdf" >/dev/null || echo "WARN: the packet PDF for team $k could not be made (needs Chrome)" >&2
+  done
+fi
+# Spare VPN configs (VPN_SPARES): kept back for the organizer, NOT in any team's folder. Hand one to a late arrival by direct message; a team that
+# needs more than it has: scripts/range-vpn-add.sh --team K --count N.
+rm -rf "$OUT/vpn-spares"
+if ls vpn-configs/t*spare*.conf >/dev/null 2>&1; then
+  for k in $(team_ids); do
+    ls vpn-configs/t${k}spare*.conf >/dev/null 2>&1 || continue
+    mkdir -p "$OUT/vpn-spares/team-$k"; chmod 700 "$OUT/vpn-spares" "$OUT/vpn-spares/team-$k"
+    for f in vpn-configs/t${k}spare*.conf; do
+      b="$(basename "$f" .conf)"; cp "$f" "$OUT/vpn-spares/team-$k/$b.conf"
+      python3 scripts/qrmini.py "$f" --png "$OUT/vpn-spares/team-$k/$b.png" --no-terminal 2>/dev/null || true
+    done
   done
 fi
 echo "Handout ready in $PWD/$OUT/:" >&2; ls -1 "$OUT" | sed 's/^/  /' >&2

@@ -6,7 +6,9 @@ The default is one team of 8 on the full network, exactly as before; nothing her
 
 ## Choosing teams
 
-`BLUE_TEAMS="people:network,..."` (selector setting **Blue teams**), for example:
+`BLUE_TEAMS="people:network,..."` (selector setting **Blue teams**). The two halves are independent: the number before the colon is how
+many players the team has, the word after it is how many boxes (full 10, standard 8, mini 5), and any combination works (`8:mini` is eight
+players on five boxes, `4:full` four on ten). Difficulty uses both (below). For example:
 
 | Value | What you get |
 |---|---|
@@ -14,6 +16,7 @@ The default is one team of 8 on the full network, exactly as before; nothing her
 | `8:full,8:full` | two full-size teams of 8 |
 | `4:mini,4:mini` | one group of 8 split into two teams of 4, each on a small network |
 | `6:full,3:standard` | uneven teams; the smaller one gets a smaller network |
+| `4:full,4:mini` | the same players, different box counts: the first team is Hard, the second Even |
 
 Networks: **full** (dns web mysql samba mail mongo dc fs ws1 ws2, 10 boxes), **standard** (no fs, ws2; 8 boxes),
 **mini** (dns web mysql mail mongo; 5 boxes, no Windows). `ENABLE_WINDOWS=0` removes the Windows boxes from any network.

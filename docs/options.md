@@ -55,6 +55,7 @@ text. How to use them: [selector.md](selector.md).
 | Automatic replies to questions and service issues | `HD_AUTO_REPLY` | `1` | 0, 1 |
 | If practice is shorter than scenarios | `SCHEDULE_FIT` | `fit` | fit, cut |
 | How broken the Blue boxes start | `BOX_BROKENNESS` | `off` | off, light, medium, heavy |
+| Spare VPN configs per Blue team (for late arrivals) | `VPN_SPARES` | `2` | a whole number from 0 to 10 |
 
 ### What each value means
 
