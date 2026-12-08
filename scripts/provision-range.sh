@@ -143,7 +143,7 @@ prov_row() {
     USERS_B64="$(awk -F, -v b="$USERS_BOX" '$1==b' "$troot/setups/${RANGE_SETUP:-acme}/users.csv" | base64 | tr -d '\n')";; esac
   # a team's Linux boxes (not its DNS box) are told to use the team's own resolver: the VPC's DHCP option names team 1's
   if [ "$team" != 1 ] && [ "$base" != dns ] && [ "$base" != users-bastion ] && [[ "$base" != so-* ]]; then
-    { printf 'export %q\n' "TEAM_DNS=$(team_prefix "$team").5"; cat provision/resolver.sh; } | boxin "$ip" "$user" "sudo bash -s" 2>&1 | tail -1
+    { printf 'export %q\n' "TEAM_DNS=$(team_prefix "$team").5"; cat provision/resolver.sh; } | boxin "$ip" "$user" "$(remote_bash)" 2>&1 | tail -1
   fi
   # NUM_CLIENTS controls how many WireGuard client configs are generated (consumed by provision/vpn.sh)
   # Default to 10 if not set (backward compatible: same behavior as before)
@@ -155,7 +155,7 @@ prov_row() {
          "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "BOX_BROKENNESS=${BOX_BROKENNESS:-off}" "BREAK_BOX=$BREAK_BOX" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
          "VPN_TEAM_SIZES=$(for k in $(team_ids); do team_people "$k"; done | tr '\n' ' ')" \
          "TEAM_PRESSURES=$(for k in $(team_ids); do echo "$k:$(team_pressure "$k")"; done | tr '\n' ' ')"
-       cat "provision/$script.sh"; } | boxin "$ip" "$user" "sudo bash -s" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi
+       cat "provision/$script.sh"; } | boxin "$ip" "$user" "$(remote_bash)" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi
   [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
   box "$ip" "$user" "sudo rm -rf /tmp/provision /tmp/range.env /tmp/scenario-caldera" 2>/dev/null
   return $rc
@@ -194,8 +194,15 @@ fi
 # started) and counted as failed, so one dead box cannot hold up its stage and the rest of the build.
 # Seconds; PROVISION_BOX_TIMEOUT (default 20 min), Caldera PROVISION_CALDERA_TIMEOUT (default 35 min,
 # it builds an image).
+# The remote half of a row. Killing the local ssh does not stop what it started on the box, so the remote script runs under
+# `timeout` (a backstop a little past the row's limit, killing its whole process group) and carries a tag the watchdog can
+# name: on a timeout the watchdog asks the box to stop exactly that run, so the next row on that host starts clean.
+remote_bash() { echo "sudo timeout -k 15 $(( ${PROV_LIM:-1200} + 30 )) env PROV_TAG=${PROV_TAG:-none} bash -s"; }
 limit_of() { case "$1" in caldera) echo "${PROVISION_CALDERA_TIMEOUT:-2100}";; *) echo "${PROVISION_BOX_TIMEOUT:-1200}";; esac; }
 tree_of() { local p; echo "$1"; for p in $(pgrep -P "$1"); do tree_of "$p"; done; }
+# on a timeout: stop what the row left running on the box (the tag names this run only)
+stop_remote() { local r="$1" n="$2" ip user tag; read -r _ ip user <<<"$r"; tag="$(cat "$OUT/$n.tag" 2>/dev/null)"; [ -n "$tag" ] || return 0
+  box "$ip" "$user" "sudo pkill -TERM -f 'PROV_TAG=$tag'; sleep 2; sudo pkill -KILL -f 'PROV_TAG=$tag'; true" >/dev/null 2>&1 || true; }
 kill_tree() { local all; all="$(tree_of "$1")"; kill -TERM $all 2>/dev/null || true; }   # the whole tree at once, so nothing carries on
 running() { local c=0 p; for p in "$@"; do kill -0 "$p" 2>/dev/null && c=$((c + 1)); done; echo "$c"; }
 FAILED=()
@@ -218,9 +225,9 @@ run_stage() {
       [ "$busy" = 0 ] && [ "$(running ${pids[@]+"${pids[@]}"})" -lt "$JOBS" ] && break
       sleep 1
     done
-    ( prov_row "$r" > "$OUT/$n.log" 2>&1; echo $? > "$OUT/$n.rc" ) &
+    ( PROV_TAG="prov-$n-$$-$RANDOM" PROV_LIM="$lim"; export PROV_TAG PROV_LIM; echo "$PROV_TAG" > "$OUT/$n.tag"; prov_row "$r" > "$OUT/$n.log" 2>&1; echo $? > "$OUT/$n.rc" ) &
     p=$!; pids+=("$p"); hosts+=("$hip")
-    ( sleep "$lim"; if kill -0 "$p" 2>/dev/null; then echo "$lim" > "$OUT/$n.timeout"; kill_tree "$p"; fi ) &
+    ( sleep "$lim"; if kill -0 "$p" 2>/dev/null; then echo "$lim" > "$OUT/$n.timeout"; stop_remote "$r" "$n"; kill_tree "$p"; fi ) &
     dogs+=("$!")
     i=$((i+1))
   done
