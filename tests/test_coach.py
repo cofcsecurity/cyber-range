@@ -25,7 +25,7 @@ def env(tmp_path, monkeypatch):
     (tmp_path / "boxes.tsv").write_text(BOXES)
     (tmp_path / "coach.json").write_text(json.dumps({"coach": {"team": "1", "hash": generate_password_hash("pw1")},
                                                      "coach2": {"team": "2", "hash": generate_password_hash("pw2")}}))
-    for k, v in (("OVERVIEW_DIR", d["data"]), ("OVERVIEW_ORG_DIR", d["org"]), ("COACH_DIR", d["coach"]),
+    for k, v in (("OVERVIEW_DIR", d["data"]), ("OVERVIEW_ORG_DIR", d["org"]), ("OVERVIEW_COACH_FEED", d["org"]), ("COACH_DIR", d["coach"]),
                  ("OVERVIEW_BOXES", tmp_path / "boxes.tsv"), ("COACH_USERS", tmp_path / "coach.json")):
         monkeypatch.setenv(k, str(v))
     monkeypatch.setenv("COACH_DELAY_SEC", "300")
@@ -232,3 +232,10 @@ def test_guacamole_login_file_is_per_team_and_has_no_password_in_the_clear_for_c
 def test_windows_script_only_allows_consented_shadowing():
     s = open(str(REPO) + "/scoring/overview/whiteteam-win.ps1").read()
     assert "Shadow -Value $mode" in s and "-eq '3') { 3 } else { 1 }" in s     # 1 or 3 only, never the silent 2 and 4
+
+
+def test_failed_logins_lock_only_that_coach(env):
+    c, d = env
+    for _ in range(10): c.get("/api/boxes", headers=auth("coach", "wrong"))
+    assert c.get("/api/boxes", headers=auth("coach", "pw1")).status_code == 429       # that login is locked...
+    assert c.get("/api/boxes", headers=auth("coach2", "pw2")).status_code != 429      # ...the other coach is not

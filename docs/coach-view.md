@@ -2,7 +2,7 @@
 
 A login-gated view for coaches, one per Blue team. A coach for team N sees team N and nothing of any other team.
 Off by default. Read-only by default (phase B1). With **Interactive coaching** on (phase B2a, below) coaches can also take over
-players' Linux terminals and use the web and mail sites, live. Windows desktops and shadowing are phase B2b, not built yet.
+players' Linux terminals and use the web and mail sites, live, and shadow Windows desktops with the player's consent (phase B2b).
 The public page on :8090 is untouched.
 
 ## Turning it on
@@ -27,16 +27,17 @@ coach off) is unchanged.
   site the public page has.
 - A banner that says which mode it is: amber **DELAYED, read-only** (history, not the box right now; it cannot be used to
   steer the team in real time) or blue **LIVE, read-only**. Every box tile carries the same chip.
-- Windows desktops are **not** in B1. The tile says so. They come with phase B2.
+- Windows desktops in B1 are delayed pictures only (B2b, below); the tile says so until the first picture arrives.
 
 ## Shared terminal sessions
 
 With the coach view on, ordinary staff ssh logins on the Blue Linux boxes run inside a tmux session whose status line reads
-"WHITE TEAM, coaches can watch this session". The session's output is copied to `/var/log/whiteteam/<user>.log`; the scoring
+"WHITE TEAM, coaches can watch this session". Every login gets its own session (`wt-<user>-<pid>`, never an existing one), so a second login as the same account does not land in a live shell. The session's output is copied to `/var/log/whiteteam/<user>.log` (the directory is root's and cannot be listed; each account's log is its own file, mode 600, so one player cannot read or replace another's); the scoring
 box reads and empties those files every ~20 s over AWS SSM (`scoring/overview/coach_capture.py`) and the coach page shows
 them no newer than the coach delay allows.
 
-- Not wrapped: root, `ubuntu`, `admin`, `ec2-user`, the jump box logins `player` and `redplayer`, service accounts, Caldera,
+- Not wrapped: root, `ubuntu`, `admin`, `ec2-user`, `gold` (the organizers' management and recovery login: never wrapped and never attachable, even by the
+  coach helper), the jump box logins `player` and `redplayer`, service accounts, Caldera,
   scoring, scp and sftp. Commands run as `ssh box command` pass straight through.
 - Players can see it (status line, `$TMUX`, Ctrl-b) and, being root on their boxes, could remove it. It is not hidden or
   defended. If a box's capture stops, the tile stays empty.
@@ -50,13 +51,19 @@ them no newer than the coach delay allows.
 
 One per team: `coach` (team 1), `coach2`, `coach3`, ... Random passwords, made at build time, only hashes on the
 scoring box, the plain text in `/opt/scoring/credentials.txt` (`overview-coach` lines). None of them is a password on any
-other box or team. Reach the view through an SSH tunnel (the gold VPN role can):
+other box or team. Reach the view through an SSH tunnel with the restricted `coach-tunnel` login, over the gold VPN. It is tunnel only: no shell, no sudo,
+it can open the coach pages (and in interactive mode their site ports) and nothing else, and it cannot read `credentials.txt`. Its
+password is the `coach-tunnel` line of `/opt/scoring/credentials.txt`. **Coaches do not need the range key**, and must not be given it:
+`ubuntu` on the scoring box can read every credential on the range.
 
 ```bash
-scripts/range-ssh.sh scoring -L 8092:localhost:8092
+ssh -N -L 8092:localhost:8092 coach-tunnel@10.0.20.10      # or: scripts/coach-tunnel.sh 10.0.20.10
 ```
 
-then open http://localhost:8092. It listens on 127.0.0.1 only. Ten wrong passwords lock all coach logins for five minutes.
+then open http://localhost:8092. It listens on 127.0.0.1 only. Ten wrong passwords lock that coach login for five minutes (the others are
+not affected). Organizers with the range key can use `scripts/coach-tunnel.sh <ip> --bastion` from outside the VPN.
+The coach service reads only the delayed picture (`/var/lib/overview-coachfeed`); the undelayed organizer files are not readable by it.
+Its terminal websocket refuses any page that is not the coach page itself (no cross-site use of a coach's saved login).
 
 ## Expanding a view
 
@@ -88,7 +95,7 @@ Off unless `ENABLE_COACH_INTERACTIVE` is on; until then every coach view is read
   over has the player's own powers in that shell: that is the point, and why it is logged.
 - **Sites:** web and mail boxes get a loopback port each (`127.0.0.1:8100` and up, listed on the coach page) that forwards to the
   box's site, behind HTTP Basic with the box's own team's coach login. The coach login never reaches the site. Add each port to the
-  tunnel: `scripts/range-ssh.sh scoring -L 8092:localhost:8092 -L 8100:localhost:8100 ...`.
+  tunnel: `scripts/coach-tunnel.sh <scoring-ip>` forwards 8092, 8095 and 8100 to 8139 for you (the `coach-tunnel` login allows exactly those).
 - **Log:** `/var/lib/overview-coach/audit.jsonl` on the scoring box (owner `overview-coach`): attach, typed text, detach, and the method
   and path of every site request (never a body or a query string). It is not on the public feed, so what coaches did does not show to
   spectators; the players' shell log also records what a coach typed into their session.
@@ -119,7 +126,7 @@ logs are tens of MB an hour at most.
 ## Limits (B1)
 
 - Read-only unless interactive coaching is on.
-- Windows desktops are delayed pictures; shadowing needs interactive coaching.
+- Windows desktops are delayed pictures; shadowing needs interactive coaching. The domain controller is never shadowed and gets no coach accounts.
 - The coach page shows shell text, not a replay of the terminal. A full-screen program (vim, top) comes out as its last text.
 - The player's own browser cannot be seen; the coach sees the site pictures.
 - An existing range is not changed by turning the option on: build with it on.

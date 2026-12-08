@@ -25,14 +25,24 @@ if [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
   exec "${SHELL:-/bin/bash}" -c "$SSH_ORIGINAL_COMMAND"
 fi
 [ -n "${TMUX:-}" ] && exec "${SHELL:-/bin/bash}" -l
+umask 077
 LOG="/var/log/whiteteam/$(id -un).log"
-exec tmux -L whiteteam new-session -A -s "wt-$(id -un)" \; \
+# one session per login (never attach to an existing one): a second login as the same account does not land in a live shell
+exec tmux -L whiteteam new-session -s "wt-$(id -un)-$$" \; \
   set-option status-left-length 40 \; set-option status-left "[WHITE TEAM] " \; \
   set-option status-right "coaches can watch this session " \; set-option status-style "bg=yellow,fg=black" \; \
   pipe-pane -o "cat >> $LOG"
 WRAP
 chmod 755 /opt/whiteteam/shell
-install -d -m 1733 /var/log/whiteteam
+# Logs: the directory is root's and can be entered but not listed or written by anyone else. Each wrapped account gets its own
+# log, created here, owned by that account, mode 600: a player can append to their own file only and can neither read, replace
+# nor pre-create another account's. Root (the capture over SSM) reads and empties them.
+install -d -m 711 -o root -g root /var/log/whiteteam
+chmod 711 /var/log/whiteteam; chown root:root /var/log/whiteteam
+getent passwd | awk -F: '$3 >= 1000 && $7 !~ /nologin|false/ {print $1}' | while read -r u; do
+  case "$u" in ubuntu|admin|ec2-user|ssm-user|gold|player|redplayer|wt-*|nobody) continue;; esac
+  f="/var/log/whiteteam/$u.log"; [ -e "$f" ] || : > "$f"; chown "$u" "$f"; chmod 600 "$f"
+done
 # Appended at the end of the main file (a Match block runs to the end of its file) and between markers so a re-run replaces it.
 # The Include lines are left as they are: some boxes deliberately do not load sshd_config.d.
 rm -f /etc/ssh/sshd_config.d/20-whiteteam.conf
@@ -40,7 +50,7 @@ sed -i '/^# BEGIN WHITE TEAM coach view/,/^# END WHITE TEAM coach view/d' /etc/s
 cat >> /etc/ssh/sshd_config <<'CONF'
 
 # BEGIN WHITE TEAM coach view (docs/coach-view.md): staff logins run in a labeled tmux session
-Match User *,!root,!ubuntu,!admin,!ec2-user,!ssm-user,!player,!redplayer,!wt-coach
+Match User *,!root,!ubuntu,!admin,!ec2-user,!ssm-user,!gold,!player,!redplayer,!wt-coach
     ForceCommand /opt/whiteteam/shell
 # END WHITE TEAM coach view
 CONF
@@ -59,7 +69,9 @@ if [ "${ENABLE_COACH_INTERACTIVE:-0}" = 1 ]; then
 set -u
 cmd="${1:-}"; u="${2:-}"; mode="${3:-ro}"
 tm() { runuser -u "$u" -- tmux -L whiteteam "$@"; }
-note() { tm set-option -t "wt-$u" display-time "$2" >/dev/null 2>&1; tm display-message -t "wt-$u" "$1" 2>/dev/null; }
+# the account's most recently active wrapped login (sessions are wt-<user>-<pid>); exact names only
+latest() { tm list-sessions -F '#{session_activity} #{session_name}' 2>/dev/null | awk -v p="wt-$u-" 'index($2,p)==1{print}' | sort -rn | head -1 | cut -d' ' -f2; }
+note() { tm set-option -t "=$S" display-time "$2" >/dev/null 2>&1; tm display-message -t "=$S" "$1" 2>/dev/null; }
 [ -n "${TERM:-}" ] && [ "$TERM" != unknown ] && [ "$TERM" != dumb ] || export TERM=xterm-256color
 case "$cmd" in
   list)
@@ -67,16 +79,18 @@ case "$cmd" in
       [ -S "$s" ] || continue
       n=$(getent passwd "${s#/tmp/tmux-}" 2>/dev/null | cut -d: -f1); n=$(stat -c %U "$s")
       [ "$n" = root ] && continue
-      runuser -u "$n" -- tmux -L whiteteam has-session -t "wt-$n" 2>/dev/null && echo "$n"
+      runuser -u "$n" -- tmux -L whiteteam list-sessions -F "#{session_name}" 2>/dev/null | grep -q "^wt-$n-" && echo "$n"
     done; exit 0;;
   attach)
     [[ "$u" =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] && [ "$u" != root ] && [ "$u" != wt-coach ] || { echo "no such session"; exit 1; }
+    # never organizer or staff accounts (gold, the cloud default logins, the jump box logins), whatever session they might have
+    case "$u" in gold|ubuntu|admin|ec2-user|ssm-user|player|redplayer|wt-*) echo "no such session"; exit 1;; esac
     [ "$mode" = rw ] || mode=ro
-    tm has-session -t "wt-$u" 2>/dev/null || { echo "$u has no shared terminal session open"; exit 1; }
+    S="$(latest)"; [ -n "$S" ] || { echo "$u has no shared terminal session open"; exit 1; }
     logger -t whiteteam "coach attached to $u ($mode) as $(logname 2>/dev/null || echo wt-coach)"
     if [ "$mode" = rw ]; then note "[WHITE TEAM] a coach is in this terminal and can type (live)" 8000
     else note "[WHITE TEAM] a coach is watching this terminal (live, read-only)" 8000; fi
-    if [ "$mode" = rw ]; then tm attach-session -t "wt-$u"; else tm attach-session -r -t "wt-$u"; fi
+    if [ "$mode" = rw ]; then tm attach-session -t "=$S"; else tm attach-session -r -t "=$S"; fi
     note "[WHITE TEAM] the coach left" 5000
     logger -t whiteteam "coach left $u"; exit 0;;
 esac

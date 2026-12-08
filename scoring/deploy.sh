@@ -363,15 +363,44 @@ UNIT
   # The capture service reads the Blue Linux boxes' shell logs over SSM. Passwords are made here, only hashes stay.
   if [ "$ENABLE_COACH" = 1 ]; then
     id overview-coach >/dev/null 2>&1 || sudo useradd -r -M -d /nonexistent -s /usr/sbin/nologin overview-coach
-    sudo usermod -a -G overview,overview-org -c "Range coach view - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview-coach
+    sudo usermod -a -G overview -c "Range coach view - WHITE TEAM service, OUT OF SCOPE for Red and Blue, do not touch" overview-coach
     sudo install -d -o overview-coach -g overview-coach -m 750 /var/lib/overview-coach
+    sudo install -d -o root -g overview-coach -m 750 /var/lib/overview-coachfeed   # the delayed picture; the undelayed organizer files stay unreadable to the coach service
+    sudo rm -f /var/lib/overview-org/coach.json
+    # A tunnel-only login for coaches: it can forward to the coach pages and nothing else (no shell, no sudo, no files, no other port),
+    # so a coach never needs the range key (ubuntu on this box could read every credential). Password login for this one account only.
+    id coach-tunnel >/dev/null 2>&1 || sudo useradd -M -d /nonexistent -s /usr/sbin/nologin -c "WHITE TEAM coach tunnel - tunnel only, OUT OF SCOPE for Red and Blue" coach-tunnel
+    if [ ! -s /etc/overview/coach-tunnel.set ] || [ "$RESET_DB" = 1 ]; then
+      TP=$(openssl rand -hex 12); echo "coach-tunnel:$TP" | sudo chpasswd; sudo touch /etc/overview/coach-tunnel.set
+      sed -i '/^coach-tunnel/d' credentials.txt
+      printf 'coach-tunnel(coaches: ssh -N -L 8092:localhost:8092 coach-tunnel@10.0.20.10 over the gold VPN, or scripts/coach-tunnel.sh; tunnel only, no shell):%s\n' "$TP" >> credentials.txt
+    fi
+    PO="$(for q in 8092 8095 $(seq 8100 8139); do printf '127.0.0.1:%s localhost:%s ' "$q" "$q"; done)"   # sshd compares the name the client asked for, so both spellings
+    sudo sed -i '/^# BEGIN WHITE TEAM coach tunnel/,/^# END WHITE TEAM coach tunnel/d' /etc/ssh/sshd_config
+    sudo tee -a /etc/ssh/sshd_config >/dev/null <<CONF
+
+# BEGIN WHITE TEAM coach tunnel (docs/coach-view.md): forwards to the coach pages only, nothing else
+Match User coach-tunnel
+    PasswordAuthentication yes
+    AuthenticationMethods password
+    AllowTcpForwarding local
+    PermitOpen $PO
+    PermitTTY no
+    X11Forwarding no
+    AllowAgentForwarding no
+    PermitTunnel no
+    GatewayPorts no
+    ForceCommand /usr/sbin/nologin
+# END WHITE TEAM coach tunnel
+CONF
+    if sudo sshd -t 2>/dev/null; then sudo systemctl reload ssh 2>/dev/null || sudo systemctl reload sshd; else sudo sed -i '/^# BEGIN WHITE TEAM coach tunnel/,/^# END WHITE TEAM coach tunnel/d' /etc/ssh/sshd_config; echo "coach tunnel: sshd test failed, account left unusable"; sudo usermod -L coach-tunnel; fi
     if [ ! -s /etc/overview/coach.json ] || [ "$RESET_DB" = 1 ]; then
       CJ="{}"; sed -i '/^overview-coach/d' credentials.txt
       for k in $(seq 1 "$BLUE_TEAM_COUNT"); do
         CU="coach"; [ "$k" -gt 1 ] && CU="coach$k"
         CP=$(openssl rand -hex 12)
         CJ=$(printf '%s' "$CP" | CJ="$CJ" CU="$CU" CK="$k" python3 -c 'import sys, os, json; from werkzeug.security import generate_password_hash as g; d = json.loads(os.environ["CJ"]); pw = sys.stdin.read(); import hashlib; d[os.environ["CU"]] = {"team": os.environ["CK"], "hash": g(pw), "sha256": hashlib.sha256(pw.encode()).hexdigest()}; print(json.dumps(d))')
-        printf 'overview-coach(team %s: user %s; scripts/range-ssh.sh scoring -L 8092:localhost:8092, then http://localhost:8092; Windows shadowing, interactive only: add -L 8095:localhost:8095):%s\n' "$k" "$CU" "$CP" >> credentials.txt
+        printf 'overview-coach(team %s: user %s; tunnel with the coach-tunnel line, then http://localhost:8092; Windows shadowing, interactive only: add -L 8095:localhost:8095):%s\n' "$k" "$CU" "$CP" >> credentials.txt
       done
       printf '%s' "$CJ" | sudo tee /etc/overview/coach.json >/dev/null
     fi

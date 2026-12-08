@@ -209,12 +209,17 @@ run_stage() {
   done
   [ ${#names[@]} -gt 0 ] || return 0
   step_mark "stage $stage: ${names[*]}"
-  i=0; pids=(); dogs=()
+  i=0; pids=(); dogs=(); hosts=()
   while [ $i -lt ${#names[@]} ]; do
-    while [ "$(running ${pids[@]+"${pids[@]}"})" -ge "$JOBS" ]; do sleep 1; done
-    n="${names[$i]}"; r="${rows[$i]}"; lim="$(limit_of "$n")"
+    n="${names[$i]}"; r="${rows[$i]}"; lim="$(limit_of "$n")"; read -r _ hip _ <<<"$r"
+    # one row per host at a time: two rows on one box share /tmp/provision, /tmp/range.env, sshd_config and the jail file
+    while :; do
+      busy=0; for j in "${!pids[@]}"; do [ "${hosts[$j]}" = "$hip" ] && kill -0 "${pids[$j]}" 2>/dev/null && busy=1; done
+      [ "$busy" = 0 ] && [ "$(running ${pids[@]+"${pids[@]}"})" -lt "$JOBS" ] && break
+      sleep 1
+    done
     ( prov_row "$r" > "$OUT/$n.log" 2>&1; echo $? > "$OUT/$n.rc" ) &
-    p=$!; pids+=("$p")
+    p=$!; pids+=("$p"); hosts+=("$hip")
     ( sleep "$lim"; if kill -0 "$p" 2>/dev/null; then echo "$lim" > "$OUT/$n.timeout"; kill_tree "$p"; fi ) &
     dogs+=("$!")
     i=$((i+1))

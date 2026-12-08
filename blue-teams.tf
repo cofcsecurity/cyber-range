@@ -37,8 +37,9 @@ locals {
 }
 
 module "blue_team" {
-  source   = "./modules/blue-team"
-  for_each = local.teams
+  source     = "./modules/blue-team"
+  for_each   = local.teams
+  depends_on = [terraform_data.blue_teams_valid]
 
   team             = each.key
   prefix           = each.value.prefix
@@ -62,9 +63,23 @@ module "blue_team" {
   scen_ps1          = local.scen_ps1[each.key]
 }
 
-check "blue_teams_valid" {
-  assert {
-    condition     = length(local.teams) <= 6 && alltrue([for id, t in local.teams : contains(keys(local.networks), t.network)])
-    error_message = "blue_teams: at most 6 teams, each 'people:network' with network full, standard or mini."
+# A bad blue_teams value stops the plan here, before anything is built (a plain check{} block only warns). Team k lives in
+# 10.0.<10+k>.0/24; the white (10.0.20.0/24) and red (10.0.30.0/24) subnets and the bastion's (10.0.0.0/24) must never be
+# one of them, which holds for at most 10 teams, and the range allows 6.
+resource "terraform_data" "blue_teams_valid" {
+  input = var.blue_teams
+  lifecycle {
+    precondition {
+      condition     = length(local.teams) >= 1 && length(local.teams) <= 6
+      error_message = "blue_teams: between 1 and 6 teams ('people:network', comma separated)."
+    }
+    precondition {
+      condition     = alltrue([for id, t in local.teams : contains(keys(local.networks), t.network) && can(tonumber(t.people)) && try(tonumber(t.people) >= 1, false)])
+      error_message = "blue_teams: each team is 'people:network', people a number of at least 1 and network full, standard or mini."
+    }
+    precondition {
+      condition     = length(setintersection([for id, t in local.teams : t.cidr], ["10.0.0.0/24", "10.0.20.0/24", "10.0.30.0/24"])) == 0
+      error_message = "blue_teams: a team's subnet would collide with the bastion, white or red subnet."
+    }
   }
 }
