@@ -151,7 +151,7 @@ def test_guard_covers_every_kali_and_stays_deny_by_default(tmp_path, monkeypatch
         except ValueError: return False
     for n in range(1, cap()[1] + 1):
         assert inr("10.0.30.%d" % (9 + n)) and g.dest_ok("10.0.30.%d" % (9 + n))
-    for bad in ("10.0.31.10", "10.1.30.10", "10.200.0.65", "192.168.1.10", "8.8.8.8", "kali2", "10.0.30"):
+    for bad in ("10.1.0.10", "10.1.30.10", "10.200.0.65", "192.168.1.10", "8.8.8.8", "kali2", "10.0.30"):
         assert not inr(bad) and not g.dest_ok(bad)
 
 
