@@ -286,3 +286,20 @@ def test_win_all_stages_per_team_files_and_the_terraform_reads_them(tmp_path, mo
     tf = (ROOT / "windows-accounts.tf").read_text()
     assert ".range-staged/team-${id}/${s}/${box}.ps1" in tf and 'regexall("range-implants"' in tf
     assert "stage-implant.py win-all" in (ROOT / "scripts/range-up.sh").read_text()
+
+
+def test_every_scenario_ability_file_parses_and_is_not_bloated():
+    import glob, yaml
+    for f in glob.glob(str(ROOT / "setups/acme/scenarios/*/caldera/**/*.yml"), recursive=True):
+        txt = open(f).read()
+        assert len(txt.splitlines()) < 400, f          # a bad replace once repeated one ability body 22,000 times
+        assert yaml.safe_load(txt), f
+
+
+def test_seed_file_is_never_tracked():
+    """The seed derives every per-box implant name; it must stay git-ignored, never committed (the repo is public)."""
+    import subprocess
+    tracked = subprocess.run(["git", "ls-files", ".range-implant-seed"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    assert tracked == "", "the implant seed is tracked in git: git rm --cached it and delete it, the old seed is burned"
+    ignored = subprocess.run(["git", "check-ignore", "-q", ".range-implant-seed"], cwd=ROOT).returncode
+    assert ignored == 0
