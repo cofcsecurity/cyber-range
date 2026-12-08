@@ -15,7 +15,7 @@ st = importlib.util.module_from_spec(spec); spec.loader.exec_module(st)
 
 BOXES = {  # which boxes each scenario plants a guard copy on (the same lists the scenarios' apply.sh use)
     "tier-2": ("web", "mongo"),
-    "tier-4": ("mysql",), "tier-6": ("web", "mail", "mysql"), "tier-7": ("samba",), "tier-8": ("mail",), "tier-9": ("mongo", "dns", "web"),   # tier-4 calls 10.0.10.20 its "mail" box; names follow the real box (mysql)
+    "tier-4": ("mysql",), "tier-6": ("web", "mail", "mysql"), "tier-7": ("samba",), "tier-8": ("mail",), "tier-9": ("mongo", "dns", "web"), "tier-10": ("caldera",),   # tier-4 calls 10.0.10.20 its "mail" box; names follow the real box (mysql)
 }
 
 
