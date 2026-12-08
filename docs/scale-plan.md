@@ -93,6 +93,10 @@ Stage 4 only if more than about 100 teams are really needed.
 
 Still a plan: the engine's round-time setting, pods or peering (stage 4), and every number above that says model.
 
+## Live testing safety: the watchdog
+
+Before any live build, start `nohup caffeinate -s scripts/range-watchdog.sh &` (default 150 minutes; the laptop must stay on and online). It runs on its own, with no other process needed: at the deadline, or if `.range-watchdog.fire` exists, it checks the account (126301120351 only), runs `scripts/range-down.sh` (3 tries), `scripts/check-leaks.sh --expect-down`, deletes `.range-selection.env`, writes `INCOMPLETE-LIVE-TEST.md`, appends a "LIVE TEST DID NOT FINISH" entry here (uncommitted) and notifies. Extend by writing a later epoch to `.range-watchdog.deadline`. The session keeps `.range-live-progress.md` current and, as the last step of a normal finish (after its own destroy and leak check), touches `.range-watchdog.done` and confirms the PID in `.range-watchdog.pid` has exited. Offline tests: `tests/test_range_watchdog.py` (dry run).
+
 ## Live check menu (everything owed; all at 6 teams or fewer, none run yet)
 
 Prices are estimates from the hourly list prices in `scripts/range-cost.sh` (run it on the real selection before each build and trust it over these). A mini team is about $0.10/hour, a full team with Windows about $0.8 to $1/hour, the shared core (Kali, scoring, Caldera, bastion) about $0.5/hour; a build takes 30 to 50 minutes, a Windows build longer. Always destroy, `scripts/check-leaks.sh --expect-down`, delete `.range-selection.env`.
