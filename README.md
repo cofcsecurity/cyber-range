@@ -285,7 +285,7 @@ The cover, the company letter and a rules page (from the sample, `docs/examples/
 
 - **Not tested on a live range:** the VPN spare configs and `scripts/range-vpn-add.sh` (unit tests with a fake `wg` only: no peer was added to a
   running range, connected, or checked for isolation), more than 2 Blue teams, the Windows coach view and shadowing, the Windows ACL changes and
-  the domain controller skip, and the coach websocket Origin check (a source-level test only).
+  the domain controller skip, the coach websocket Origin check (a source-level test only), the **coach VPN role** (ssh to the scoring box only; never run against a live bastion), the on-demand per-account coach logs (`/opt/whiteteam/mklog`) and the player-created-file case, the Windows pictures now kept in each player's profile, and team isolation after these changes. A live check of these needs AWS access and `wg`, which were not available.
 - **The team cap** (6) is a safety net, not a measured limit; the address plan allows 10. See [docs/multi-team.md](docs/multi-team.md#the-team-cap).
 - **Many-team spectator view** was checked with dummy data in headless Chrome, not against a live range.
 - Box brokenness light and medium were tested in containers; heavy and the live Windows boxes were not.
