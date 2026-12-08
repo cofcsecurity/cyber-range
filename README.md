@@ -155,6 +155,25 @@ zone per team with its players, network size and difficulty. See [docs/multi-tea
 
 ![Spectator overview with two Blue teams, served over HTTPS](docs/screenshots/overview-teams.png)
 
+The Blue team count is capped at 6 by default, an intentional safety net (cost, quota, address plan) kept in one file, `blue-teams-max.env`;
+[docs/multi-team.md](docs/multi-team.md#the-team-cap) says why and how to raise it. The spectator page has no limit of its own: past 8 teams
+the map draws one tile per team, the header shows the leader, and the board lists the top scores and the teams that need a look. Shown here
+with dummy data (`scripts/spectator-dummy-state.py`):
+
+![Spectator overview, 50 Blue teams](docs/screenshots/spectator-50-teams.png)
+
+![Spectator overview, 150 Blue teams, whole page](docs/screenshots/spectator-150-teams-full-page.png)
+
+Before the compact view, 150 teams were a sliver:
+
+![150 Blue teams before the compact view](docs/screenshots/spectator-150-teams-before.png)
+
+### Box brokenness
+
+`BOX_BROKENNESS` (off, light, medium, heavy) gives every Blue Linux box a few ordinary admin snags at the end of the build, scaled to the team's
+boxes per player, so Blue has to look around before it patches. Nothing is fixed or hinted in advance, and every snag can be fixed by a Blue admin
+login. The list is an organizer answer key. See [docs/box-brokenness.md](docs/box-brokenness.md).
+
 ### Coach view
 
 An optional, login-gated view per Blue team (one login per team, loopback only, reached through an SSH tunnel). It shows that
@@ -188,6 +207,13 @@ range. The tunnel carries the range VPC
 `ENABLE_VPN=1 scripts/provision-range.sh vpn && scripts/vpn-configs.sh` (or
 `ENABLE_VPN=0 scripts/provision-range.sh vpn`). Teammate guide:
 [docs/vpn.md](docs/vpn.md).
+
+`VPN_SPARES` (default 2, up to 10) pre-generates spare configs per team at build time. Someone arriving late gets one from the organizer, or you
+add more live with `scripts/range-vpn-add.sh --team K --count N`, which prints a QR code per config (the same code is saved as a PNG in
+`handout/vpn-late/team-K/`, for the WireGuard phone app to scan). It fails clearly if the team's pool is full. Delivery is by direct message
+or the QR, from the laptop that built the range. A sample code (dummy keys):
+
+![A late-arrival config as a QR code](docs/screenshots/vpn-late-qr.png)
 
 ## Caldera, help desk and webmail
 
@@ -250,6 +276,19 @@ password hidden and example addresses:
 ![Blue packet, team 2](docs/screenshots/blue-packet-team2.png)
 
 The packet is themed per setup (company name, colors, optional logo): [docs/blue-packet.md](docs/blue-packet.md). A finished sample is in [docs/examples/](docs/examples/blue-team-packet-example.pdf).
+
+The cover, the company letter and a rules page (from the sample, `docs/examples/blue-team-packet-example.pdf`, 14 pages; a no-logo version is beside it):
+
+![Packet cover](docs/screenshots/blue-packet-cover.png) ![Packet letter](docs/screenshots/blue-packet-letter.png) ![Packet rules](docs/screenshots/blue-packet-rules.png)
+
+## Known limits and what is unverified
+
+- **Not tested on a live range:** the VPN spare configs and `scripts/range-vpn-add.sh` (unit tests with a fake `wg` only: no peer was added to a
+  running range, connected, or checked for isolation), more than 2 Blue teams, the Windows coach view and shadowing, the Windows ACL changes and
+  the domain controller skip, and the coach websocket Origin check (a source-level test only).
+- **The team cap** (6) is a safety net, not a measured limit; the address plan allows 10. See [docs/multi-team.md](docs/multi-team.md#the-team-cap).
+- **Many-team spectator view** was checked with dummy data in headless Chrome, not against a live range.
+- Box brokenness light and medium were tested in containers; heavy and the live Windows boxes were not.
 
 ## Organizer docs
 
