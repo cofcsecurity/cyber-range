@@ -138,12 +138,17 @@ fi
 # Each team's rotation runs on its own timer and group, every 1/pressure as often (never under 5 min); with one team there is a
 # single timer and nothing changes. Named operations (runsheet, by hand) take every group.
 BASE_IV="$CALDERA_ATTACK_INTERVAL_MIN"
-iv_for() { awk -v iv="$BASE_IV" -v p="$1" 'BEGIN{ if (p < 0.5) p = 0.5; if (p > 2) p = 2; v = int(iv / p + 0.5); if (v < 5) v = 5; print v }'; }
+# global cap: N teams x CALDERA_OP_MIN minutes per operation on CALDERA_PARALLEL_OPS workers (same formula as scripts/range-timing.sh team_interval)
+iv_for() { awk -v iv="$BASE_IV" -v p="$1" -v n="${#TP[@]}" -v op="${CALDERA_OP_MIN:-2}" -v par="${CALDERA_PARALLEL_OPS:-4}" 'BEGIN{ if (p < 0.5) p = 0.5; if (p > 2) p = 2; v = int(iv / p + 0.5); if (v < 5) v = 5; if (par < 1) par = 1; cap = n * op / par; c = int(cap); if (c < cap) c++; if (v < c) v = c; print v }'; }
+# first attack of team index i is spread over one interval so teams do not all fire at once
+off_for() { awk -v iv="$1" -v n="${#TP[@]}" -v i="$2" 'BEGIN{ if (n < 1) n = 1; print int(i * iv / n) }'; }
 read -r -a TP <<<"${TEAM_PRESSURES:-}"
 if [ "${#TP[@]}" -gt 1 ] && [ "${BASE_IV:-0}" -gt 0 ]; then
   echo "CALDERA_ALL_TEAMS=1" >> /etc/caldera-attack.env
   rm -f /etc/systemd/system/caldera-attack-t*.service /etc/systemd/system/caldera-attack-t*.timer
+  IDX=-1
   for e in "${TP[@]}"; do
+    IDX=$((IDX+1))
     k="${e%%:*}"; pr="${e#*:}"; g=prod; [ "$k" != 1 ] && g="prod-t$k"
     printf 'CALDERA_AGENT_GROUP=%s\nCALDERA_ALL_TEAMS=0\n' "$g" > "/etc/caldera-attack-t$k.env"; chmod 600 "/etc/caldera-attack-t$k.env"
     [ "$k" = 1 ] && { CALDERA_ATTACK_INTERVAL_MIN="$(iv_for "$pr")"; continue; }
@@ -162,7 +167,7 @@ UNIT
 Description=Scheduled Caldera attacks (Blue team $k, pressure $pr)
 [Timer]
 AccuracySec=1s
-OnActiveSec=${CALDERA_ATTACK_DELAY_MIN:-10}min
+OnActiveSec=$(( ${CALDERA_ATTACK_DELAY_MIN:-10} + $(off_for "$(iv_for "$pr")" "$IDX") ))min
 OnUnitActiveSec=$(iv_for "$pr")min
 [Install]
 WantedBy=timers.target
