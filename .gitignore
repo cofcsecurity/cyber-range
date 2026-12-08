@@ -21,10 +21,7 @@ player-credentials.txt
 .range-staged/
 handout/
 
-# assistant / editor tooling and local scratch: never part of the repo
-.claude/
-.claude*
-CLAUDE.local.md
+# editor tooling and local scratch: never part of the repo
 .cursor/
 .aider*
 .idea/
@@ -40,3 +37,7 @@ presets/local/
 .range-watchdog.*
 .range-live-progress.md
 INCOMPLETE-LIVE-TEST.md
+
+# Terraform plan files can hold sensitive values
+tfplan
+*.tfplan

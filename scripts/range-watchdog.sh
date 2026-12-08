@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dead-man's switch for a live range test: destroys the range if the session that built it cannot (usage ran out, crash, laptop sleep ended).
-# Independent of any Claude session. The laptop must stay on and online while it runs (it holds the Mac awake with caffeinate -s).
+# Runs on its own, with no other process needed. The laptop must stay on and online while it runs (it holds the Mac awake with caffeinate -s).
 #
 #   scripts/range-watchdog.sh [--minutes 150] [--dry-run]      run in the foreground; start it detached:
 #       nohup caffeinate -s scripts/range-watchdog.sh > /dev/null 2>&1 &
