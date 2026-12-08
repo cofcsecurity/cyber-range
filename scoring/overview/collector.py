@@ -287,18 +287,20 @@ def parse(text):
 
 
 # ---- compose ------------------------------------------------------------------------------
-VPN_NET = "10.200."
 
 
 def vpn_name(ip):
-    """Tunnel address -> the config's name (provision/vpn.sh pools: team 1 blue .0.2-62, red .0.65-126, gold .0.129-190;
-    Blue team k >= 2 is 10.200.k.x, config t<k>blue<n>)."""
-    if not ip.startswith(VPN_NET): return None
-    try: _, _, third, last = (int(x) for x in ip.split("."))
+    """Tunnel address -> the config's name (provision/vpn.sh pools: team 1 blue .0.2-62, red .0.65-126, gold .0.129-190, coach .0.193-252;
+    Blue team k >= 2 has the (k-2)th /26 of 10.208.0.0/12, config t<k>blue<n>)."""
+    try: a, b, c, d = (int(x) for x in ip.split("."))
     except ValueError: return None
-    if third >= 2: return "t%dblue%d" % (third, last - 1)
-    n = last
-    return "blue%d" % (n - 1) if n < 64 else "red%d" % (n - 64) if n < 128 else "gold%d" % (n - 128)
+    if a != 10: return None
+    if b == 200 and c == 0:
+        return ("blue%d" % (d - 1) if d < 64 else "red%d" % (d - 64) if d < 128 else "gold%d" % (d - 128) if d < 192 else "coach%d" % (d - 192))
+    if 208 <= b < 224:
+        off = (b - 208) * 65536 + c * 256 + d
+        return "t%dblue%d" % (off // 64 + 2, off % 64 - 1)
+    return None
 
 
 # the organizers sign in with the instance's own default login (their key pair) or the gold account; players never get these
@@ -307,7 +309,7 @@ GOLD_USERS = {"ubuntu", "ec2-user", "admin", "ssm-user"}
 
 def role_of(user, tty, frm, box):
     u = user.lower(); v = vpn_name(frm) or ""
-    if u.startswith("gold") or v.startswith("gold") or u in GOLD_USERS: return "gold"
+    if u.startswith("gold") or v.startswith("gold") or v.startswith("coach") or u in GOLD_USERS: return "gold"
     if u in ("redplayer", "kali") or u.startswith("red") or v.startswith("red") or box in RED_BOXES: return "red"
     return "blue"
 

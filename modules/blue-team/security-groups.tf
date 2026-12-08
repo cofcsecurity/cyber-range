@@ -28,21 +28,21 @@ resource "aws_security_group" "sg_blue_dns" {
     protocol    = "tcp"
     from_port   = 53
     to_port     = 53
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "DNS udp from VPC"
     protocol    = "udp"
     from_port   = 53
     to_port     = 53
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "SSH from VPC"
     protocol    = "tcp"
     from_port   = 22
     to_port     = 22
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   egress {
     description = "Allow all egress"
@@ -79,14 +79,14 @@ resource "aws_security_group" "sg_blue_web" {
     protocol    = "tcp"
     from_port   = 8000
     to_port     = 8000
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "SSH from VPC"
     protocol    = "tcp"
     from_port   = 22
     to_port     = 22
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   egress {
     description = "Allow all egress"
@@ -109,14 +109,14 @@ resource "aws_security_group" "sg_blue_codb" {
     protocol    = "tcp"
     from_port   = 3306
     to_port     = 3306
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "SSH from VPC"
     protocol    = "tcp"
     from_port   = 22
     to_port     = 22
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   egress {
     description = "Allow all egress"
@@ -139,21 +139,21 @@ resource "aws_security_group" "sg_blue_samba" {
     protocol    = "tcp"
     from_port   = 139
     to_port     = 139
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "SMB from VPC"
     protocol    = "tcp"
     from_port   = 445
     to_port     = 445
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "SSH from VPC"
     protocol    = "tcp"
     from_port   = 22
     to_port     = 22
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   egress {
     description = "Allow all egress"
@@ -176,42 +176,42 @@ resource "aws_security_group" "sg_blue_mail" {
     protocol    = "tcp"
     from_port   = 25
     to_port     = 25
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "IMAP from VPC"
     protocol    = "tcp"
     from_port   = 143
     to_port     = 143
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "SMTP submission from VPC"
     protocol    = "tcp"
     from_port   = 587
     to_port     = 587
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "IMAPS from VPC"
     protocol    = "tcp"
     from_port   = 993
     to_port     = 993
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "Webmail (Roundcube) from VPC"
     protocol    = "tcp"
     from_port   = 80
     to_port     = 80
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "SSH from VPC"
     protocol    = "tcp"
     from_port   = 22
     to_port     = 22
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   egress {
     description = "Allow all egress"
@@ -234,14 +234,14 @@ resource "aws_security_group" "sg_blue_mongo" {
     protocol    = "tcp"
     from_port   = 27017
     to_port     = 27017
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   ingress {
     description = "SSH from VPC"
     protocol    = "tcp"
     from_port   = 22
     to_port     = 22
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = var.range_cidrs
   }
   egress {
     description = "Allow all egress"

@@ -46,10 +46,7 @@ moved {
   to   = module.blue_team["1"].aws_subnet.blue_subnet
 }
 
-moved {
-  from = aws_route_table.blue_routes
-  to   = module.blue_team["1"].aws_route_table.blue_routes
-}
+# aws_route_table.blue_routes is the one shared route table again (blue-teams.tf), so it is not moved into team 1's module.
 
 moved {
   from = aws_route_table_association.blue_routes

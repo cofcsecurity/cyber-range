@@ -31,7 +31,7 @@ TEAM=1; case "$NAME" in *@[0-9]*) TEAM="${NAME#*@}"; NAME="${NAME%@*}";; esac
 ROW="$(echo "$BOXES" | awk -v n="$NAME" '$1==n')"
 [ -n "$ROW" ] || { echo "unknown box '$NAME' (run with no args to list)" >&2; exit 1; }
 read -r _ IP USER <<<"$ROW"
-[ "$TEAM" != 1 ] && IP="${IP/10.0.10./10.0.$((9 + TEAM)).}"   # Blue team k's copy of the box
+[ "$TEAM" != 1 ] && IP="${IP/10.0.10./$(. "$(dirname "$0")/lib-teams.sh"; team_prefix "$TEAM").}"   # Blue team k's copy of the box
 [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }
 BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
 [ "$NAME" = scoring ] && IP="$(terraform output -raw scoring_private_ip)"
