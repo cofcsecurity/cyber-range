@@ -82,7 +82,7 @@ These come with the base build, whatever scenario is chosen.
 
 ### Published passwords on every account
 
-- **What:** players get every login and password (`player-credentials.txt`),
+- **What:** players get every login and password (`acmee-credentials.txt`),
   and so should assume Red has them too. About 120 logins, no box names.
 - **Find:** which box each login is on: `/etc/passwd` on each Linux box,
   `Get-LocalUser` on each Windows box, `Get-ADUser -Filter *` on the DC.

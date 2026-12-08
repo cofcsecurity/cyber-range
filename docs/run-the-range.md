@@ -94,9 +94,10 @@ scripts/range-discord.sh
 ```
 
 It prints the announcement (also on your clipboard) and writes
-`player-credentials.txt`. Post the message in Discord and attach three files:
+`acmee-credentials.txt` and `blue-bastion-credentials.txt` (the jump box login). Post the message in Discord and attach four files:
 
-- `player-credentials.txt`
+- `acmee-credentials.txt`
+- `blue-bastion-credentials.txt`
 - `docs/acmee-brief.md`
 - `docs/acmee-staff.md`
 

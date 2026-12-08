@@ -381,6 +381,33 @@ def admin_logout():
 
 
 # ---- staff intranet ----
+# Staff only, behind a plain login: the same staff logins as the site admin (check_staff_login). It is weak on purpose: one
+# password check, no lockout, no second factor. A staff sign-in opens the intranet, never the admin panel.
+@app.before_request
+def intranet_gate():
+    if request.path.startswith("/intranet") and request.path != "/intranet/login" and not session.get("staff"):
+        return redirect(url_for("intranet_login", next=request.path))
+
+
+@app.route("/intranet/login", methods=["GET", "POST"])
+def intranet_login():
+    bad = False
+    if request.method == "POST":
+        u = request.form.get("u", "").strip()
+        if check_staff_login(u, request.form.get("p", "")):
+            session["staff"] = u
+            nxt = request.args.get("next", "")
+            return redirect(nxt if nxt.startswith("/intranet") and not nxt.startswith("//") else url_for("intranet"))
+        bad = True
+    return render_template("intranet_login.html", bad=bad)
+
+
+@app.route("/intranet/logout")
+def intranet_logout():
+    session.pop("staff", None)
+    return redirect(url_for("intranet_login"))
+
+
 @app.route("/intranet")
 def intranet():
     return render_template("intranet.html", news=news(3))

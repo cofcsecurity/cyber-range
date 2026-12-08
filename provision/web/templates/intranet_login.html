@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Staff intranet | {{ brand }}{% endblock %}
+{% block body %}<h2>Staff intranet</h2>
+<p class="muted">Sign in with your ACMEE staff login.</p>
+<form class="box" method="post" action=""><label for="i-u">User</label><input id="i-u" name="u" autocomplete="username"><label for="i-p">Password</label><input id="i-p" type="password" name="p" autocomplete="current-password"><button>Sign in</button>{% if bad %}<p class="muted">Wrong login.</p>{% endif %}</form>
+{% endblock %}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Everything to hand Blue, in one folder: ./handout/ (git-ignored, holds passwords and keys).
 #   discord-message.txt        the announcement, also copied to the clipboard (macOS)
-#   player-credentials.txt     every login and its password, no box names
+#   acmee-credentials.txt     every login and its password, no box names
 #   acmee-brief.md, acmee-staff.md
 #   vpn-configs-blue.zip       the Blue players' WireGuard configs (blue1.conf ...); vpn-configs-all.zip adds Red and Gold
 #   blue-team-packet.pdf       the packet, laid out like the SECCDC team packet (scripts/range-packet.py)
@@ -25,7 +25,7 @@ rm -rf "$OUT"/team-*
 cp docs/acmee-brief.md docs/acmee-staff.md "$OUT/"
 if [ "$(team_count)" = 1 ]; then
   scripts/range-discord.sh > "$OUT/discord-message.txt" 2>/dev/null || echo "WARN: the Discord message could not be built" >&2   # also copies it to the clipboard
-  mv -f player-credentials.txt "$OUT/" 2>/dev/null
+  mv -f acmee-credentials.txt blue-bastion-credentials.txt "$OUT/" 2>/dev/null
 fi
 if [ "${ENABLE_VPN:-1}" != 0 ]; then
   ls vpn-configs/*.conf >/dev/null 2>&1 || scripts/vpn-configs.sh >/dev/null 2>&1
@@ -61,7 +61,7 @@ else
   team_pack() {
     local k="$1" D="$OUT/team-$1"
     mkdir -p "$D"; chmod 700 "$D"
-    NO_CLIP=1 TEAM_ID="$k" CREDS_OUT="$D/player-credentials.txt" scripts/range-discord.sh > "$D/discord-message.txt" 2>/dev/null || echo "WARN: the Discord message for team $k could not be built" >&2
+    NO_CLIP=1 TEAM_ID="$k" CREDS_OUT="$D/acmee-credentials.txt" BASTION_OUT="$D/blue-bastion-credentials.txt" scripts/range-discord.sh > "$D/discord-message.txt" 2>/dev/null || echo "WARN: the Discord message for team $k could not be built" >&2
     cp docs/acmee-brief.md docs/acmee-staff.md "$D/"
     [ -s "$W/$k.blue" ] && (cd vpn-configs && zip -q -j "../$D/vpn-configs.zip" -@ < "$W/$k.blue")
     TEAM_ID="$k" python3 scripts/range-packet.py --out "$D/blue-team-packet.pdf" >/dev/null || echo "WARN: the packet PDF for team $k could not be made (needs Chrome)" >&2

@@ -171,7 +171,7 @@ def test_handout_for_n_teams_is_one_folder_per_team_and_linear(n, tmp_path):
     out = root / "handout"
     for k in (1, 2, n):
         t = out / ("team-%d" % k)
-        assert sorted(p.name for p in t.iterdir()) == ["acmee-brief.md", "acmee-staff.md", "blue-team-packet.pdf", "discord-message.txt", "player-credentials.txt", "vpn-configs.zip"], k
+        assert sorted(p.name for p in t.iterdir()) == ["acmee-brief.md", "acmee-credentials.txt", "acmee-staff.md", "blue-bastion-credentials.txt", "blue-team-packet.pdf", "discord-message.txt", "vpn-configs.zip"], k
         import zipfile
         names = zipfile.ZipFile(t / "vpn-configs.zip").namelist()
         pre = "blue" if k == 1 else "t%dblue" % k

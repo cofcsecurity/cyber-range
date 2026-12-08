@@ -23,7 +23,7 @@ their passwords in `provision/range.env`.
 | Handed out | What it is |
 |---|---|
 | `player` login | the jump box only |
-| `player-credentials.txt` | every login in `users.csv` except the jump box and the unlisted accounts, plus the three service accounts, as `username password`, sorted by username. No box names. Written by `scripts/range-creds.sh` (and `range-discord.sh`) |
+| `acmee-credentials.txt` | every login in `users.csv` except the jump box and the unlisted accounts, plus the three service accounts, as `username password`, sorted by username. No box names. Written by `scripts/range-creds.sh` (and `range-discord.sh`) |
 | `docs/acmee-staff.md` | the HR roster: name, department, title, username, current or left |
 
 Players work out which box each login belongs to (try it, read `/etc/passwd`,
