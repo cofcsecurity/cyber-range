@@ -168,6 +168,7 @@ def stage_ps(src, n, kind):
 
 def win_all(teams, scenarios, seed_file=None):
     """Stage every Windows scenario script that names the guard's directory, once per team, into .range-staged/ (read by windows-accounts.tf)."""
+    if not teams: raise SystemExit("stage-implant: no teams given (--teams is empty)")
     sd = seed(seed_file); count = 0
     for sc in scenarios:
         d = os.path.join(REPO, "setups", "acme", "scenarios", sc, "windows")
