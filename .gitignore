@@ -17,6 +17,7 @@ __pycache__/
 .range-selection.env
 player-credentials.txt
 .range-kali/
+.range-implant-seed
 handout/
 
 # assistant / editor tooling and local scratch: never part of the repo
