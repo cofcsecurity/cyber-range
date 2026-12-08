@@ -120,7 +120,7 @@ never_show() {
   done
   for v in "${RANGE_DB_PASSWORD:-}" "${RANGE_SMB_PASSWORD:-}" "${RANGE_MAIL_PASSWORD:-}"; do [ -n "$v" ] && printf 'text: %s\n' "$v"; done
   # every other Blue team's service passwords too, and every team's logins (.teams/team-<k>)
-  for k in $(seq 2 "$(team_count)"); do
+  for k in $(team_ids | tail -n +2); do
     sed -n 's/^RANGE_\(DB\|SMB\|MAIL\|MYSQL_ROOT\)_PASSWORD=\(.*\)$/text: \2/p' "$(team_root "$k")/provision/range.env"
   done
   true
