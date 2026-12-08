@@ -43,7 +43,7 @@ On each of web and mongo:
 1. `sudo systemctl stop kworker-helper.service`
 2. `sudo systemctl disable kworker-helper.service`
 3. `sudo crontab -u kworker -r` (or delete just the line)
-4. `sudo rm /etc/sudoers.d/range-scenario`
+4. `sudo rm /etc/sudoers.d/<per-box name>`
 5. `sudo userdel kworker`; `sudo rm -rf /usr/local/lib/kworker-helper`
 
 Traps: stopping only the process lets cron restart it within 60 s; removing
@@ -84,7 +84,7 @@ Either way it stops and masks the rival unit (`rangeweb.service` on web, the det
 Remove all three doors to prevent re-fire:
 1. `sudo systemctl stop kworker-helper.service && sudo systemctl disable kworker-helper.service`
 2. `sudo crontab -u kworker -r` (or delete just the kworker-helper line)
-3. `sudo rm /etc/sudoers.d/range-scenario`
+3. `sudo rm /etc/sudoers.d/<per-box name>`
 
 ### Clock vs stamp
 

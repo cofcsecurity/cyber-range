@@ -143,7 +143,7 @@ def test_lib_names_match_the_python_names(seedenv):
 
 def test_tier2_sudoers_lines_resolve_to_the_shared_guard(seedenv, tmp_path):
     a = (ROOT / "setups/acme/scenarios/tier-2/apply.sh").read_text()
-    blk = a[a.index('    G="/usr/bin/python3'):a.index('    } > "$STAGE/sudoers-range-scenario"')]
+    blk = a[a.index('    G="/usr/bin/python3'):a.index('    } > "$STAGE/sudoers-drop"')]
     r = sh('. scripts/implant-lib.sh; impl_load web tier-2; HAS_SPLUNK=1; UNIT=rangeweb.service; name=web; %s\n}' % blk, seedenv)
     n = IN.names(open(seedenv["IMPLANT_SEED_FILE"]).read().strip(), "1", "web", "tier-2")
     lines = r.stdout.strip().splitlines()

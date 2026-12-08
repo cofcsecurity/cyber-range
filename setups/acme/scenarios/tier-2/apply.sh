@@ -90,7 +90,7 @@ for pair in "web 10.0.10.10" "mongo 10.0.10.80"; do
       echo "kworker ALL=(root) NOPASSWD: $G disrupt mask-unit $UNIT"
       echo "kworker ALL=(root) NOPASSWD: $G disrupt kill-proc kworkerex|xmrig|kinsing"
       echo "kworker ALL=(root) NOPASSWD: $G disrupt note Free Anvils full-burn escalation on $name"
-    } > "$STAGE/sudoers-range-scenario"
+    } > "$STAGE/sudoers-drop"
   }
 
   upload "$ip"
@@ -123,7 +123,7 @@ sudo systemctl stop kworker-helper.service >/dev/null 2>&1 || true'
   if off anvil-sudoers; then
     echo "  skipping anvil-sudoers (PLANTS_OFF)"
   else
-    bx "$ip" 'sudo install -m 440 /tmp/tier2-stage/sudoers-range-scenario /etc/sudoers.d/$IMPL_SUDOERS
+    bx "$ip" 'sudo install -m 440 /tmp/tier2-stage/sudoers-drop /etc/sudoers.d/$IMPL_SUDOERS
 sudo visudo -cf /etc/sudoers.d/$IMPL_SUDOERS'
   fi
 
