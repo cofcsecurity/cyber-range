@@ -113,5 +113,5 @@ def test_provision_timeout_stops_the_remote_script_too():
     s = read("scripts/provision-range.sh")
     # the remote half runs under timeout (its own backstop) with a tag; the watchdog names that tag to the box before it kills ssh
     assert "sudo timeout -k 15" in s and "PROV_TAG=" in s and "pkill -TERM -f 'PROV_TAG=$tag'" in s
-    assert s.count('"$(remote_bash)"') == 2 and '"sudo bash -s"' not in s
+    assert s.count('"$(remote_bash)"') == 3 and '"sudo bash -s"' not in s
     assert re.search(r"stop_remote \"\$r\" \"\$n\"; kill_tree \"\$p\"", s)   # the box is told first, so the host is clean before the next row

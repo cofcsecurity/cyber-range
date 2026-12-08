@@ -44,20 +44,44 @@ resource "aws_network_acl" "red_subnet_acl" {
   }
 }
 
+# N Kali boxes for Red (KALI_COUNT, default 1; docs/red-kali.md). Box 1 is the old "kalione" at 10.0.30.10 (the moved blocks keep an
+# existing range's state); box n is 10.0.30.(9+n). The cap on the count is an INTENTIONAL safety net in kali-max.env.
+locals {
+  kali_cap_file = file("${path.module}/kali-max.env")
+  max_kali      = tonumber(regex("(?m)^MAX_KALI=([0-9]+)", local.kali_cap_file)[0])
+  kali_ceil     = tonumber(regex("(?m)^KALI_ADDRESS_CEILING=([0-9]+)", local.kali_cap_file)[0])
+  kali_n        = var.enable_kali ? var.kali_count : 0
+}
+
+resource "terraform_data" "kali_valid" {
+  input = local.kali_n
+  lifecycle {
+    precondition {
+      condition     = local.max_kali >= 1 && local.max_kali <= local.kali_ceil
+      error_message = "kali-max.env: MAX_KALI (${local.max_kali}) must be between 1 and ${local.kali_ceil}: Kali boxes use 10.0.30.10-19 and Caldera is 10.0.30.20."
+    }
+    precondition {
+      condition     = local.kali_n >= 0 && local.kali_n <= local.max_kali
+      error_message = "kali_count: ${local.kali_n} Kali boxes asked for, but this range allows 0 to ${local.max_kali}. The limit is an intentional safety net (kali-max.env; docs/red-kali.md says how to raise it)."
+    }
+  }
+}
+
 resource "aws_network_interface" "kalione_nic" {
+  count           = local.kali_n
   subnet_id       = aws_subnet.red_subnet.id
-  private_ips     = ["10.0.30.10"]
+  private_ips     = ["10.0.30.${10 + count.index}"]
   security_groups = [aws_security_group.range_default_sg.id]
 
   tags = {
-    Name = "range_kalione"
+    Name = count.index == 0 ? "range_kalione" : "range_kali${count.index + 1}"
   }
 }
 
 resource "aws_instance" "kalione" {
-  count             = var.enable_kali ? 1 : 0
+  count             = local.kali_n
   ami               = data.aws_ami.kali.id
-  instance_type     = "t2.micro"
+  instance_type     = var.kali_instance_type
   availability_zone = var.aws_availability_zone
   key_name          = aws_key_pair.range_ssh_public_key.key_name
 
@@ -67,13 +91,15 @@ resource "aws_instance" "kalione" {
   }
 
   network_interface {
-    network_interface_id = aws_network_interface.kalione_nic.id
+    network_interface_id = aws_network_interface.kalione_nic[count.index].id
     device_index         = 0
   }
 
   iam_instance_profile = aws_iam_instance_profile.range_ssm.name
 
   tags = {
-    "Name" = "Kali One"
+    "Name" = count.index == 0 ? "Kali One" : "Kali ${count.index + 1}"
   }
+
+  depends_on = [terraform_data.kali_valid]
 }

@@ -55,6 +55,9 @@ text. How to use them: [selector.md](selector.md).
 | Automatic replies to questions and service issues | `HD_AUTO_REPLY` | `1` | 0, 1 |
 | If practice is shorter than scenarios | `SCHEDULE_FIT` | `fit` | fit, cut |
 | How broken the Blue boxes start | `BOX_BROKENNESS` | `off` | off, light, medium, heavy |
+| Kali boxes for Red (0 = none) | `KALI_COUNT` | `1` | a whole number from 0 to the Kali cap (below) |
+| Size of each Kali box | `KALI_TYPE` | `t2.micro` | t2.micro, t3.small, t3.medium, t3.large |
+| Red VPN configs | `VPN_RED_CLIENTS` | empty | a whole number from 0 to 60 |
 | Spare VPN configs per Blue team (for late arrivals) | `VPN_SPARES` | `2` | a whole number from 0 to 10 |
 
 ### What each value means
@@ -136,6 +139,10 @@ text. How to use them: [selector.md](selector.md).
 ## The Blue team cap
 
 `BLUE_TEAMS` may list at most 6 teams. That is an intentional safety net against an accidental huge range and AWS bill, set once in `blue-teams-max.env` (`MAX_BLUE_TEAMS`) and read by Terraform, the selector and this page. The address plan allows 1260 at most. Why, and how to raise it step by step: [multi-team.md](multi-team.md#the-team-cap).
+
+## The Kali cap
+
+`KALI_COUNT` may be at most 6. Like the Blue team cap it is an intentional safety net, set once in `kali-max.env` (`MAX_KALI`) and read by Terraform, the selector and this page. How to raise it, and the logins, VPN and cost: [red-kali.md](red-kali.md).
 
 ## Presets
 

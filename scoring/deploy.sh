@@ -70,12 +70,15 @@ BLUE_TEAM_COUNT="$(team_count)"
 python3 scoring/render-competition.py scoring/competition.yaml.tmpl "${RENDER_ARGS[@]}" | box 'cat > /opt/scoring/competition.yaml.tmpl'
 # the spectator overview's box list belongs to the setup (docs/spectator.md)
 OV_BOXES="$REPO_DIR/setups/${RANGE_SETUP:-acme}/overview-boxes.tsv"
+# Kali boxes (KALI_COUNT, docs/red-kali.md): the setup's one kali row becomes one row per box, kali, kali2 ... at 10.0.30.10 and up; 0 drops it
+KALI_N="${KALI_COUNT:-1}"
+expand_kali() { awk -F'|' -v n="$KALI_N" 'BEGIN{OFS="|"} $1=="kali"{ for (i = 1; i <= n; i++) { $1 = (i > 1 ? "kali" i : "kali"); $2 = (i > 1 ? "Kali " i : "Kali (red toolkit)"); $3 = "10.0.30." (9 + i); print } next } {print}'; }
 if [ -f "$OV_BOXES" ]; then
   if [ "$(team_count)" -gt 1 ]; then
     # several Blue teams: the non-Blue boxes once, then each team's own Blue boxes (ids <box>-t<k> after team 1, its prefix,
     # only the boxes its network has) with the team in a 9th field, and /etc/overview/teams.json for the map and the score line
     OVT="$(mktemp -d)"
-    { grep -Ev '^[[:space:]]*[a-z0-9_-]+\|[^|]*\|[^|]*\|blue\|' "$OV_BOXES"
+    { grep -Ev '^[[:space:]]*[a-z0-9_-]+\|[^|]*\|[^|]*\|blue\|' "$OV_BOXES" | expand_kali
       for k in $(team_ids); do
         s=""; [ "$k" != 1 ] && s="-t$k"
         while IFS='|' read -r id label ip zone osn kind ports snap rest; do
@@ -90,7 +93,7 @@ if [ -f "$OV_BOXES" ]; then
     done | python3 -c 'import sys, json; print(json.dumps([json.loads(l) for l in sys.stdin]))' > "$OVT/teams.json"
     box 'sudo tee /etc/overview/teams.json >/dev/null' < "$OVT/teams.json"
   else
-    box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null' < "$OV_BOXES"
+    expand_kali < "$OV_BOXES" | box 'sudo install -d -m 755 /etc/overview && sudo tee /etc/overview/boxes.tsv >/dev/null'
     box 'sudo rm -f /etc/overview/teams.json'
   fi
 else
@@ -290,7 +293,7 @@ minutes late. It does not change anything on any box. Do not stop, attack or "cl
 If this box or its services go down, the spectators simply see that. Details: docs/spectator.md
 NOTE
   printf 'SPECTATOR_DELAY_SEC=%s\nENABLE_COACH=%s\nENABLE_COACH_INTERACTIVE=%s\nCOACH_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${ENABLE_COACH:-0}" "${ENABLE_COACH_INTERACTIVE:-0}" "${COACH_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
-  # The organizers' copy (docs/spectator-plan.md, stage 7): live, behind a password, on 127.0.0.1:8091 only, run as
+  # The organizer copy (docs/spectator-plan.md, stage 7): live, behind a password, on 127.0.0.1:8091 only, run as
   # its own user. The collector writes the live files into a directory only that user's group can read; the public
   # app's user (overview) cannot. The password is made for this page alone and only its hash stays on the box.
   id overview-org >/dev/null 2>&1 || sudo useradd -r -M -d /nonexistent -s /usr/sbin/nologin overview-org
@@ -540,7 +543,13 @@ if [ "$RESET_DB" = 1 ]; then
   sudo docker rm -f $(sudo docker ps -aq -f name=bootstrap) >/dev/null 2>&1 || true
   sudo docker exec scoring-mysql-1 sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "DROP DATABASE scoring_engine; CREATE DATABASE scoring_engine; GRANT ALL ON scoring_engine.* TO '"'"'se_user'"'"'@'"'"'%'"'"';"'
 fi
-$DC up -d 2>&1 | tail -3
+# worker count and round time for this many teams (scoring/scoring_load.py: checks per round / what one worker does)
+if [ -f scoring_load.py ]; then
+  eval "$(python3 scoring_load.py competition.yaml)"
+  echo "[scoring] $CHECKS checks per round -> $WORKER_REPLICAS worker(s); round time $ROUND_SEC s"
+  printf 'CHECKS=%s\nWORKER_REPLICAS=%s\nROUND_SEC=%s\n' "$CHECKS" "$WORKER_REPLICAS" "$ROUND_SEC" > scale.env
+fi
+$DC up -d --scale worker="${WORKER_REPLICAS:-1}" 2>&1 | tail -3
 # Re-extract over /opt/scoring keeps the old inode for the single-file
 # inject bind mounts (injects/*.py, templates.json), so always restart web
 # to load the current files; engine only needs restarting on --reset-db.

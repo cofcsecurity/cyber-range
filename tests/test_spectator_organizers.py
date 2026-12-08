@@ -1,4 +1,4 @@
-"""The organizers' live view and health page (docs/spectator-plan.md, stage 7): a separate copy of the app, on
+"""The organizer live view and health page (docs/spectator-plan.md, stage 7): a separate copy of the app, on
 loopback only, behind a password made for it alone; the public app never has its routes or reads its files."""
 import base64
 import json
@@ -49,7 +49,7 @@ def test_public_app_has_no_organizer_routes_and_never_reads_the_live_file(tmp_pa
     assert c.get("/api/feed").get_json()["upto"] == 1000
 
 
-# ---- the organizers' copy ----------------------------------------------------------------------------
+# ---- the organizer copy ----------------------------------------------------------------------------
 
 def test_organizer_copy_needs_the_password(tmp_path, monkeypatch):
     c, _ = make_app(tmp_path, monkeypatch, organizers=True)

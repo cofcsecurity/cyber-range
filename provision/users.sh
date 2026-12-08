@@ -81,12 +81,14 @@ Match User $PLAYER_USER
 
 SSHD
   if [ "$PLAYER_USER" = player ]; then
+    # every Kali box (KALI_COUNT, docs/red-kali.md): 10.0.30.10 and up; with one box this is the old single entry
+    KALI_PERMIT=""; for n in $(awk -v n="${KALI_COUNT:-1}" 'BEGIN{for(i=1;i<=n;i++)print i}'); do KALI_PERMIT="${KALI_PERMIT:+$KALI_PERMIT }10.0.30.$((9 + n)):*"; done
     cat >> /etc/ssh/sshd_config <<SSHD
 
 Match User redplayer
     PasswordAuthentication yes
     AllowTcpForwarding local
-    PermitOpen $ALL_BLUE_IPS 10.0.30.10:* 10.0.30.20:* 10.0.20.10:80 10.0.20.10:443
+    PermitOpen $ALL_BLUE_IPS $KALI_PERMIT 10.0.30.20:* 10.0.20.10:80 10.0.20.10:443
     GatewayPorts no
     PermitTunnel no
     X11Forwarding no

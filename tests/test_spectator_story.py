@@ -57,10 +57,10 @@ def test_an_outage_still_open_is_counting(st):
 
 def test_pause(st):
     assert st.paused_since([], samples()) is None
-    ev = EVENTS + [{"ts": 900, "kind": "round", "act": "paused", "text": "The organizers paused the event"}]
+    ev = EVENTS + [{"ts": 900, "kind": "round", "act": "paused", "text": "The event was paused"}]
     assert st.paused_since(ev, samples(paused_from=900)) == 900
     b = st.build(ev, samples(paused_from=900), NODES, 1200)
-    assert b["caption"].startswith("The organizers have paused the event")
+    assert b["caption"].startswith("The event is paused")
 
 
 def test_caption_explains_the_latest_thing_or_sums_up(st):

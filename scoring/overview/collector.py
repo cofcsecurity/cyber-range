@@ -16,7 +16,7 @@ import base64, json, os, re, socket, ssl, sys, time, urllib.request
 from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import feed, health, picture, spoilers  # noqa: E402  (siblings: the shared feed, health, pictures, spoiler control)
+import feed, health, picture, spoilers, ssm_fanout  # noqa: E402  (siblings: the shared feed, health, pictures, spoiler control)
 
 DATA = os.environ.get("OVERVIEW_DIR", "/var/lib/overview")
 TELEMETRY_SEC = int(os.environ.get("TELEMETRY_SEC", "60"))
@@ -39,7 +39,7 @@ TRAFFIC_WINDOW_SEC = int(os.environ.get("TRAFFIC_WINDOW_SEC", "120"))
 # flow logs reach CloudWatch a few minutes after the fact, so the window ends at least this long ago, and
 # never less than the spectator delay
 TRAFFIC_LAG_SEC = int(os.environ.get("TRAFFIC_LAG_SEC", "420"))
-# The organizers' live view and health page (stage 7): written here only when the directory exists, and only the
+# The organizer live view and health page (stage 7): written here only when the directory exists, and only the
 # organizer app's user can read it (deploy.sh makes it 750 root:overview-org). Never read by the public app.
 ORG_DIR = os.environ.get("OVERVIEW_ORG_DIR", "/var/lib/overview-org")
 COACH_FEED = os.environ.get("OVERVIEW_COACH_FEED", "/var/lib/overview-coachfeed")   # the delayed coach picture (root:overview-coach 750)
@@ -241,7 +241,8 @@ def snapshot(name, ip, port, path):
 def telemetry(ssm, ec2, cache):
     """-> {private_ip: parsed dict} for every running instance that answers SSM."""
     insts = {}
-    for r in ec2.describe_instances(Filters=[{"Name": "instance-state-name", "Values": ["running"]}, {"Name": "tag:Project", "Values": ["cyber-range"]}])["Reservations"]:
+    for page in ec2.get_paginator("describe_instances").paginate(Filters=[{"Name": "instance-state-name", "Values": ["running"]}, {"Name": "tag:Project", "Values": ["cyber-range"]}]):
+      for r in page["Reservations"]:
         for i in r["Instances"]:
             insts[i["InstanceId"]] = (i.get("PrivateIpAddress"), "windows" if i.get("Platform") == "windows" else "linux")
             if {t["Key"]: t["Value"] for t in i.get("Tags", [])}.get("Name", "").lower() == "bastion":
@@ -253,27 +254,10 @@ def telemetry(ssm, ec2, cache):
         online |= {i["InstanceId"] for i in page["InstanceInformationList"]}
     insts = {i: v for i, v in insts.items() if i in online}
     out = {}
-    sent = []
     for osn, doc, script in (("linux", "AWS-RunShellScript", LINUX), ("windows", "AWS-RunPowerShellScript", WINDOWS)):
         ids = [i for i, v in insts.items() if v[1] == osn]
-        if ids:
-            try:
-                cid = ssm.send_command(InstanceIds=ids, DocumentName=doc, Parameters={"commands": [script]}, TimeoutSeconds=30)["Command"]["CommandId"]
-                sent.append((cid, ids))
-            except Exception as e:
-                print("ssm send failed:", e, file=sys.stderr)
-    deadline = time.time() + 40
-    pending = [(cid, i) for cid, ids in sent for i in ids]
-    while pending and time.time() < deadline:
-        time.sleep(3); still = []
-        for cid, iid in pending:
-            try:
-                r = ssm.get_command_invocation(CommandId=cid, InstanceId=iid)
-            except Exception:
-                still.append((cid, iid)); continue
-            if r["Status"] in ("Pending", "InProgress", "Delayed"): still.append((cid, iid)); continue
-            if r["Status"] == "Success": out[insts[iid][0]] = parse(r.get("StandardOutputContent", ""))
-        pending = still
+        for iid, (status, text) in ssm_fanout.run(ssm, ids, doc, [script]).items():
+            if status == "Success": out[insts[iid][0]] = parse(text)
     return out
 
 
@@ -303,7 +287,7 @@ def vpn_name(ip):
     return None
 
 
-# the organizers sign in with the instance's own default login (their key pair) or the gold account; players never get these
+# organizers sign in with the instance's own default login (their key pair) or the gold account; players never get these
 GOLD_USERS = {"ubuntu", "ec2-user", "admin", "ssm-user"}
 
 
@@ -373,7 +357,7 @@ def main():
         if t0 - last_snap >= 30:
             for n, (_, ip, port, path) in SNAPS.items():
                 if n in spoilers.load().nosnap:
-                    snaps.pop(n, None); snap_why[n] = "the organizers do not show this page"; continue
+                    snaps.pop(n, None); snap_why[n] = "this page is not shown"; continue
                 ts, why = snapshot(n, ip, port, path)
                 if ts: snaps[n] = ts; snap_why.pop(n, None); hl.ok("pictures")
                 else: snap_why[n] = why; hl.fail("pictures", "%s: %s" % (n, why))
@@ -469,7 +453,7 @@ def main():
         paused = bool(isinstance(rnd, dict) and rnd.get("engine_paused"))
         if cache.get("paused") is not None and paused != cache["paused"]:
             events.append({"ts": int(t0), "kind": "round", "act": "paused" if paused else "resumed",
-                           "text": "The organizers paused the event" if paused else "The event is running again"})
+                           "text": "The event was paused" if paused else "The event is running again"})
         cache["paused"] = paused
         state = {"ts": int(t0), "title": TITLE, "round": rnd, "score": {"labels": bar.get("labels", []), "service": bar.get("service_scores", []),
                  "inject": bar.get("inject_scores", []), "total": bar.get("adjusted_scores", [])},
@@ -499,7 +483,7 @@ def main():
         tmp = os.path.join(DATA, "state.json.tmp")
         open(tmp, "w").write(json.dumps(spoilers.load().scrub(out))); os.replace(tmp, os.path.join(DATA, "state.json"))
         if os.path.isdir(ORG_DIR):
-            # the organizers' view: the newest state, no delay; still scrubbed, in case it is on a screen in the room
+            # the organizer view: the newest state, no delay; still scrubbed, in case it is on a screen in the room
             live = dict(state, delay=0, organizer=True, motion_default=MOTION_DEFAULT)
             if logs: live["traffic"] = dict(traffic, error=traffic_err) if traffic else {"rows": [], "boxes": {}, "waiting": not traffic_err, "error": traffic_err}
             try:

@@ -52,7 +52,7 @@ scoring box).
   (load, memory, uptime, network in and out, failed services), what it is talking to, and
   for the web and mail boxes a **still picture of the real page**: a PNG, nothing to click. Escape or
   the browser's Back button returns to the board. When a box has no picture, its detail says why (the
-  page did not answer, the organizers do not show it, or the scoring box has no renderer).
+  page did not answer, this page is not shown, or the scoring box has no renderer).
 
   ![A box's picture](screenshots/overview-picture.png)
 - **The ticker**: a stock-market style tape along the bottom. Each scored service runs past
@@ -68,7 +68,7 @@ scoring box).
     and the most boxes Red held at once.
   - **A caption under the map**: one sentence for people who do not know the scenario. It explains the
     latest thing from the last ten minutes, or else sums up ("Blue is keeping 13 of 14 scored services up").
-  - **Pause**: when the organizers pause the scoring engine, a banner says so and since when. The header
+  - **Pause**: when the scoring engine is paused, a banner says so and since when. The header
     clock stops at that time and the tape stands still.
 
   ![The story](screenshots/overview-story.png)
@@ -221,9 +221,9 @@ The page is public, so it is built so that watching it gives neither team an edg
   writes. It takes no input beyond a box name and a snapshot time that must match the
   current picture.
 
-## For the organizers: the live view and the health page
+## For organizers: the live view and the health page
 
-The organizers have their own copy of the overview: **live, behind a password, and reachable only from the
+Organizers have their own copy of the overview: **live, behind a password, and reachable only from the
 scoring box itself.** Port 8090 is plain HTTP and open to people outside the range, so the copy is a
 separate service on `127.0.0.1:8091` (`overview-organizers`, run as user `overview-org`), and organizers
 open it through the same tunnel as the help desk:
@@ -241,7 +241,7 @@ passwords in 5 minutes, the copy refuses every login for 5 minutes.
   projector and explain. The header says **Live: organizers only**. The never-show list still applies, in
   case the screen is shown in the room. Keep it away from players.
 
-  ![The organizers' live view](screenshots/overview-organizers.png)
+  ![The organizer live view](screenshots/overview-organizers.png)
 - **Overview health** (`/health`, linked at the bottom of the board) is for checking that the overview itself
   is working. It refreshes every 10 seconds and shows:
   - whether the collector is running and keeping time;
@@ -301,7 +301,7 @@ box and the scoring box. See [setups/acme/overview-boxes.tsv](../setups/acme/ove
 
 `scoring/overview/`: `collector.py` (gathers, delays, writes
 `/var/lib/overview/state.json` and the snapshots), `traffic.py` (the optional traffic view),
-`app.py` (read-only Flask app on 8090; with `OVERVIEW_ORGANIZERS=1` the organizers' copy on 127.0.0.1:8091),
+`app.py` (read-only Flask app on 8090; with `OVERVIEW_ORGANIZERS=1` the organizer copy on 127.0.0.1:8091),
 `health.py` (the health page's data), `static/index.html` (the page), `static/summary.html` and
 `static/health.html`. Installed by
 `scoring/deploy.sh`. The traffic view's AWS side is `spectator-traffic.tf`.
