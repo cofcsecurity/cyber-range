@@ -195,4 +195,4 @@ whole agent group never errors on the wrong box.
 
 The paths above (`/etc/range-implants/...`, `guard.py`, `guard.env`) are the names in this readable source and in the tests. On a box the guard
 and its files get per-box names from `sim/implant_names.py`, and `scripts/stage-implant.py` strips docstrings, comments and giveaway strings from
-the deployed copies; see docs/organizers/implant-names.md. The Windows guard is not converted yet.
+the deployed copies; see docs/organizers/implant-names.md. The Windows guard and scenario scripts are staged the same way (`stage-implant.py guard-ps1` / `ps`).
