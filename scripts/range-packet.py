@@ -251,11 +251,11 @@ def build():
     sec.append("<section class=cover>%s<div class=co>%s</div>%s<div class=bar></div><h1>%s: Blue Team Packet</h1><div class=team>%s%s</div><div class=date>%s</div></section>" % (
         logo, co if t["logo_svg"] else "", ("<div class=tag>%s</div>" % E(t["tagline"])) if t["tagline"] else "", E(t["event"]), E(team_label),
         (", %d players, %s network" % (PEOPLE, E(NETWORK))) if MULTI else "", today))
-    toc = [("", "A Letter from %s" % t["short"], []), ("1", "Competition Schedule", []),
+    toc = [("", "A Letter from %s" % t["short"], []), ("1", "Competition Schedule", ["How an event usually goes"]),
            ("2", "Competition Rules", ["Terms", "Team composition and the captain", "Competition rules", "Professional conduct", "Observation of Blue Team work", "Judging, penalties and disputes"]),
            ("3", "Scoring", ["Service scoring", "Injects", "Red Team activity", "Incident response reports", "Help Desk and recovery"]),
            ("4", "Initial Connection Information", []), ("5", "Competition Network Information", ["Machines", "Service expectations", "Off-limits and supporting infrastructure"]),
-           ("6", "Communication and Reporting", ["Who to talk to", "What to document"]), ("7", "Quick Start", []), ("8", "Glossary", [])]
+           ("6", "Communication and Reporting", ["Who to talk to", "What to document", "Reports", "If something goes wrong"]), ("7", "Quick Start", []), ("8", "Questions Teams Ask", ["Captain's checklist"]), ("9", "Glossary", [])]
     sec.append("<section class=toc><h2>Contents</h2>%s</section>" % "".join(
         "<p class=t1>%s</p>" % ("%s&nbsp;&nbsp;%s" % (n, E(tt)) if n else E(tt)) + "".join("<p class=t2>%s.%d&nbsp;&nbsp;%s</p>" % (n, i + 1, E(x)) for i, x in enumerate(sub)) for n, tt, sub in toc))
     # company letter -------------------------------------------------------------------------------------------------
@@ -271,6 +271,14 @@ def build():
                    E(t["blurb"]) if t["blurb"] else "", table(["Event", "When"], [[E(a), E(b)] for a, b in sched], "Table 1: High-Level Schedule"),
                    ("<ul><li><b>Length of the event</b>: %s from T0.</li><li><b>Red Team activity</b> is part of the event and can begin once hands on keyboard does.</li></ul>" % E(hm(PRACTICE))) if PRACTICE else
                    "<ul><li><b>Red Team activity</b> is part of the event and can begin once hands on keyboard does.</li></ul>"))
+    sec[-1] = sec[-1].replace("</section>", """<h3>1.1&nbsp;&nbsp;How an event usually goes</h3>
+<p>There is no fixed script, and the White Team does not tell you when anything will happen. Teams that do well tend to move through the same phases, often overlapping:</p>
+<ol><li><b>Orientation.</b> Read this packet, the company brief and the staff roster. Connect, open the scoreboard and the Help Desk, and name your Captain.</li>
+<li><b>Inventory.</b> Find out what you own: machines, services, accounts, who may sign in where. Write it down before changing it.</li>
+<li><b>Securing.</b> Change what the credential list shows, close what the company does not need, and compare what you find with the company brief.</li>
+<li><b>Keeping it running.</b> The scoreboard checks every scored service on a schedule for the whole event. Watch it after every change, and do the injects as they arrive.</li>
+<li><b>When something happens.</b> Contain it, restore service, and write it up for the incident report (section 3.4).</li>
+<li><b>Debrief.</b> After the event ends, the White Team reviews what happened with every team. Notes kept during the event are what make it useful.</li></ol>""" + "</section>")
     # 2 rules ----------------------------------------------------------------------------------------------------------
     sec.append("""<section id=s2><h2><span class=n>2</span>&nbsp;&nbsp;Competition Rules</h2>
 <p>The range tests a team's ability to secure and administer a networked business while keeping its services running. Your team takes over a set of
@@ -430,7 +438,22 @@ The company brief and the staff roster are attached too. The jump box login is n
 <li>what you changed, and the old value if you can say what it was;</li>
 <li>every password you changed, and whether the Help Desk has the new one;</li>
 <li>anything that looks wrong but that you have not touched yet;</li>
-<li>screenshots or command output for anything you may want to report.</li></ul></section>""")
+<li>screenshots or command output for anything you may want to report.</li></ul>
+<p>A log entry can be as short as this:</p>
+<pre>14:20  web   found an extra admin account (name); disabled it; old state noted in the log
+14:35  web   changed the site's database password; sent it to the Help Desk (ticket open)</pre>
+<h3>6.3&nbsp;&nbsp;Reports</h3>
+<p>When you find evidence of an intrusion, write it up as soon as you have the facts, while they are fresh. For each incident give:</p><ol>
+<li>the machine and account involved, and the time it started and stopped, with the evidence for each;</li>
+<li>how it got in, what it did, and whether it left anything behind to come back by;</li>
+<li>what you did about it and what effect it had on the business;</li>
+<li>screenshots or command output that support all of the above.</li></ol>
+<p>A report that is accurate and specific scores better than a long one that guesses. Say what you know and what you do not. Reports go in through the injects portal, one per incident, and a report that covers several incidents says so clearly.</p>
+<h3>6.4&nbsp;&nbsp;If something goes wrong</h3><ul>
+<li><b>You are locked out.</b> Open an access-recovery ticket (section 3.5). Do not wait.</li>
+<li><b>A service will not come back.</b> Check what changed and when, in your log, before you change anything else.</li>
+<li><b>The range itself looks broken</b> (the scoreboard, the Help Desk or the VPN). Tell the White Team in the Discord channel and say what you saw. Do not try to fix it.</li>
+<li><b>You think you broke a rule.</b> Tell the White Team at once, through your Captain, and say what happened.</li></ul></section>""")
     # 7 quick start -----------------------------------------------------------------------------------------------------
     sec.append("""<section id=s7><h2><span class=n>7</span>&nbsp;&nbsp;Quick Start</h2>
 <p>Before hands on keyboard:</p><ul class=check>
@@ -443,11 +466,27 @@ The company brief and the staff roster are attached too. The jump box login is n
 <li>Compare accounts and admin rights with the company brief's policy; write down what does not match before you change it.</li>
 <li>Back up anything you are about to change.</li></ul>
 <p>Throughout:</p><ul class=check><li>Watch the scoreboard after every change.</li><li>Check your inject list.</li><li>Write down what you do.</li></ul></section>""" % (" or the VPN" if VPN else "", PREFIX))
+    sec.append("""<section id=s8><h2><span class=n>8</span>&nbsp;&nbsp;Questions Teams Ask</h2>
+<p>Things that look like faults and are not, and the answers to questions every team asks.</p>
+<dl><dt>Why can I not run a scanner from the jump box?</dt><dd>The jump box is deliberately minimal, with no scanning tools and no sudo for players. The machines you defend are yours to use however you need.</dd>
+<dt>Why can I not reach another team's network or the jump box's other subnets?</dt><dd>Your access is limited to your own team's network by design. Another team's network is out of bounds, and the range keeps it that way.</dd>
+<dt>Why does a status line say the White Team can see my session?</dt><dd>Where coach view is on, command-line sessions on the Linux machines are watched by the White Team, and the line says so. It is a stated rule, not a fault, and the Windows machines may be watched the same way.</dd>
+<dt>Why is the spectator view behind the game?</dt><dd>It is deliberately delayed, so nobody can use it to see what is happening now. Do not rely on it, and do not expect it to match the scoreboard.</dd>
+<dt>Why did the scoreboard go red when I changed a password?</dt><dd>The scoring engine signs in with a stored password for some services. Send the new one to the Help Desk (section 3.5) and the service scores again from the next round.</dd>
+<dt>A machine is not how I expected it to be. Is the range broken?</dt><dd>Ordinary systems are not tidy. Treat anything unexpected as part of the work: find it, fix it and write it down. If you believe the range itself is at fault, ask the White Team before you act.</dd>
+<dt>Can I rebuild or reset a machine?</dt><dd>The Help Desk does not rebuild machines. Its recovery restores your way in, not your changes or a broken service, so keep a note of what you change and back up before you do.</dd>
+<dt>Can I have help from someone outside the team?</dt><dd>No. Coaches, faculty and former players may not help during the event.</dd></dl>
+<h3>8.1&nbsp;&nbsp;Captain's checklist</h3><ul class=check>
+<li>Every player has a login for the jump box%s and has tested it.</li><li>The shared log exists and everyone can write to it.</li>
+<li>One person owns the Help Desk, one the injects, and everyone knows who.</li>
+<li>Passwords you change are recorded and, for scoring logins, sent to the Help Desk.</li>
+<li>Nobody is working on a machine they have not told the team about.</li>
+<li>Reports and injects go in before their deadlines, not at them.</li></ul></section>""" % (", and the VPN set up" if VPN else ""))
     gl = [("Hands on keyboard", "The start of the event, T0, when Blue may begin work."), ("Inject", "A business task from the Gold Team, graded against a rubric."),
           ("Help Desk", "The ticket system for talking to the Gold Team about the range itself."), ("Jump box", "The machine you connect through to reach your network."),
           ("Scoring round", "One pass of the scoring engine over every scored service."), ("Scored service", "A service with a check that earns points when it passes."),
           ("White subnet", "The network of the event's own systems, 10.0.20.0/24, which is out of scope for Blue and Red."), ("Incident report", "A write-up of an intrusion, graded per host and time frame.")] + [tuple(x) for x in t["glossary_extra"]]
-    sec.append("<section id=s8><h2><span class=n>8</span>&nbsp;&nbsp;Glossary</h2><dl>%s</dl></section>" % "".join("<dt>%s</dt><dd>%s</dd>" % (E(a), E(b)) for a, b in sorted(gl)))
+    sec.append("<section id=s9><h2><span class=n>9</span>&nbsp;&nbsp;Glossary</h2><dl>%s</dl></section>" % "".join("<dt>%s</dt><dd>%s</dd>" % (E(a), E(b)) for a, b in sorted(gl)))
     runhead = "%s | %s" % (t["name"], "%s: Blue Team Packet" % t["event"])
     runfoot = t["footer"] or t["name"]
     return ("<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style><div class=rh data-h=\"%s\"></div><div class=rf data-f=\"%s\"></div>%s" % (
