@@ -50,9 +50,21 @@ variable "ssm_msi_url" {
 # Which optional boxes to build (scripts/range-up.sh sets these from the selection; docs/options.md).
 # A box that is not built costs nothing. Existing builds keep their boxes (the moved blocks below).
 variable "enable_kali" {
-  description = "The Kali box for red people"
+  description = "The Kali boxes for red people"
   type        = bool
   default     = true
+}
+
+variable "kali_count" {
+  description = "How many Kali boxes (0 to MAX_KALI in kali-max.env); 1 is the single box of old ranges"
+  type        = number
+  default     = 1
+}
+
+variable "kali_instance_type" {
+  description = "Instance size of every Kali box (t2.micro is enough for stock tools; raise it for heavy cracking)"
+  type        = string
+  default     = "t2.micro"
 }
 
 variable "enable_scoring" {
