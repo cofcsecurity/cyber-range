@@ -16,7 +16,7 @@ Additionally, the range is meant to be ephemeral(ish) and destructible such that
 
 ```bash
 scripts/range-up.sh --preset event    # build (about 30 minutes)
-scripts/range-discord.sh              # announcement + player-credentials.txt
+scripts/range-discord.sh              # announcement + acmee-credentials.txt
 scripts/range-down.sh                 # always tear down; must end with "No leaks found."
 ```
 
@@ -269,9 +269,9 @@ site-to-site link (`onprem.tf`) that only exists when `onprem_public_ip` is set.
 
 Run `scripts/range-discord.sh`. It prints the announcement
 (`docs/organizers/discord-message.md`) with the jump box address and login filled
-in, copies it to the clipboard, and writes `player-credentials.txt`: every company
+in, copies it to the clipboard, and writes `acmee-credentials.txt`: every company
 login and password, over a hundred, sorted by username, with no hint of which box
-each is for. Post the message and attach `player-credentials.txt`,
+each is for. Post the message and attach `acmee-credentials.txt`,
 [docs/acmee-brief.md](docs/acmee-brief.md) and
 [docs/acmee-staff.md](docs/acmee-staff.md). The message tells players how to reach the
 jump box, the scoreboard, the help desk and (when on) the VPN and the spectator view.

@@ -2,10 +2,10 @@
 
 Organizer-only. Run `scripts/range-discord.sh`: it prints the message below with
 this build's addresses and jump box login filled in, copies it to the clipboard, and
-writes `player-credentials.txt`. The VPN section is left out when the build has no VPN,
+writes `acmee-credentials.txt`. The VPN section is left out when the build has no VPN,
 and the spectator line when the spectator overview is off. Post the message and attach:
 
-- `player-credentials.txt`: every login IT knows about and its password (over a hundred),
+- `acmee-credentials.txt`: every login IT knows about and its password (over a hundred),
   sorted by username, with no hint of which system each belongs to.
 - `docs/acmee-brief.md` and `docs/acmee-staff.md`: the company brief and the HR
   staff roster.
@@ -61,7 +61,7 @@ Servers you are responsible for:
 The network is `10.0.10.0/24`. Log in to the jump box (bring the VPN up first if you have one), then connect to the first box in the network, `10.0.10.5`.
 
 **Accounts**
-`player-credentials.txt` (attached) lists every login IT knows about, with its
+`acmee-credentials.txt` (attached) lists every login IT knows about, with its
 password: over a hundred of them, all legitimate. It does not say which system
 each one is for. Assume the attackers have the same list. HR's staff roster
 (attached) says who works here.

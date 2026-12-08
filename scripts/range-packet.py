@@ -399,7 +399,7 @@ Password: %s</pre>
 RDP client: localhost:50000</pre>
 %s
 %s
-<p><b>Accounts.</b> The list of every login the IT department knows about, with its password, is attached to the announcement (<code>player-credentials.txt</code>); it does not say which machine each belongs to.
+<p><b>Accounts.</b> The list of every login the IT department knows about, with its password, is attached to the announcement (<code>acmee-credentials.txt</code>); it does not say which machine each belongs to.
 The company brief and the staff roster are attached too. The jump box login is not on that list.</p>
 <p>Assume the attackers have the same list.</p></section>""" % (
         "Bring WireGuard up first (below). " if VPN else "", PREFIX, E(PLAYER), E(JUMP), E(player_password()), PREFIX, E(PLAYER), E(JUMP),

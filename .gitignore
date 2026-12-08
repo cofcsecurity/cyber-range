@@ -15,7 +15,8 @@ vpn-configs/
 # Python bytecode
 __pycache__/
 .range-selection.env
-player-credentials.txt
+acmee-credentials.txt
+blue-bastion-credentials.txt
 .range-kali/
 .range-implant-seed
 .range-staged/

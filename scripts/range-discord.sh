@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Print the Discord announcement with this build's IPs and jump box login filled in,
-# and write player-credentials.txt to attach with it
+# and write acmee-credentials.txt and blue-bastion-credentials.txt to attach with it
 # (template: docs/organizers/discord-message.md). Copies it to the clipboard on macOS.
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
@@ -33,5 +33,8 @@ MSG="$(sed -n '/^## Message/,$p' docs/organizers/discord-message.md | tail -n +3
         -e "s|{{WS_WORD}}|$WS_WORD|g" -e "s|{{WS_S}}|$WS_S|g" -e "s|{{RDP_VPN}}|$RDP_VPN|g" -e "s|{{SCORING_IP}}|$SCORING_PUB|g" -e "s|{{SCORING_PRIVATE}}|$SCORING_PRIV|g")"
 printf '%s\n' "$MSG"
 [ -z "${NO_CLIP:-}" ] && command -v pbcopy >/dev/null && printf '%s\n' "$MSG" | pbcopy && echo "(copied to the clipboard)" >&2
-TEAM_ID="$TEAM_ID" scripts/range-creds.sh "${CREDS_OUT:-player-credentials.txt}"
-echo "Attach: player-credentials.txt, docs/acmee-brief.md, docs/acmee-staff.md" >&2
+TEAM_ID="$TEAM_ID" scripts/range-creds.sh "${CREDS_OUT:-acmee-credentials.txt}"
+# the jump box login is its own file (not in the ACMEE list): the Blue team's bastion address, login and password
+BASTION_OUT="${BASTION_OUT:-blue-bastion-credentials.txt}"
+printf 'Blue jump box (bastion)\n\nhost      %s\nusername  %s\npassword  %s\n' "$JUMP" "$PLAYER" "$(row bastion "$PLAYER")" > "$BASTION_OUT"
+echo "Attach: acmee-credentials.txt, blue-bastion-credentials.txt, docs/acmee-brief.md, docs/acmee-staff.md" >&2
