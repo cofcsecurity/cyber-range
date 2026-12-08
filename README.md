@@ -164,6 +164,20 @@ with dummy data (`scripts/spectator-dummy-state.py`):
 
 ![Spectator overview, 150 Blue teams, whole page](docs/screenshots/spectator-150-teams-full-page.png)
 
+### Red team size
+
+`KALI_COUNT` sets how many Kali boxes Red gets (1 by default, up to the `MAX_KALI` cap), `KALI_TYPE` their size. Each Kali is its own tile on the spectator map, a red player's login names the box it lives on, and the cost line in the builder moves with the count. Shown with dummy data and fake addresses; details in [docs/red-kali.md](docs/red-kali.md).
+
+![Spectator overview, 1 Kali box](docs/screenshots/red-size-spectator-1-kali.png)
+
+![Spectator overview, 4 Kali boxes](docs/screenshots/red-size-spectator-4-kali.png)
+
+![Spectator overview, 6 Kali boxes](docs/screenshots/red-size-spectator-6-kali.png)
+
+![The builder with 1 Kali box: estimated cost $1.69](docs/screenshots/red-size-builder-1-kali.png)
+
+![The builder with 6 Kali boxes: estimated cost $2.92](docs/screenshots/red-size-builder-6-kali.png)
+
 ### Box brokenness
 
 `BOX_BROKENNESS` (off, light, medium, heavy) gives every Blue Linux box a few ordinary admin snags at the end of the build, scaled to the team's
