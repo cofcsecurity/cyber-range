@@ -135,7 +135,7 @@ text. How to use them: [selector.md](selector.md).
 
 ## The Blue team cap
 
-`BLUE_TEAMS` may list at most 6 teams. That is an intentional safety net against an accidental huge range and AWS bill, set once in `blue-teams-max.env` (`MAX_BLUE_TEAMS`) and read by Terraform, the selector and this page. The address plan allows 10 at most. Why, and how to raise it step by step: [multi-team.md](multi-team.md#the-team-cap).
+`BLUE_TEAMS` may list at most 6 teams. That is an intentional safety net against an accidental huge range and AWS bill, set once in `blue-teams-max.env` (`MAX_BLUE_TEAMS`) and read by Terraform, the selector and this page. The address plan allows 1260 at most. Why, and how to raise it step by step: [multi-team.md](multi-team.md#the-team-cap).
 
 ## Presets
 

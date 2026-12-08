@@ -13,6 +13,8 @@ Usage: scripts/range-teams.py "<blue_teams spec>"      e.g. "4:mini,4:full"     
 Re-running keeps the passwords already made for a team (so a re-provision does not change them) unless --fresh.
 """
 import csv, os, re, secrets, shutil, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import addrplan
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETUP = os.environ.get("RANGE_SETUP", "acme")
@@ -39,7 +41,7 @@ def link_farm(src, dst, skip=()):
 
 def parse(spec):
     specs = [s.strip() for s in (spec or "8:full").split(",") if s.strip()]
-    prefixes = ["10.0.10"] + ["10.0.%d" % (9 + k) for k in range(2, len(specs) + 1)]
+    prefixes = ["10.0.10"] + [addrplan.prefix(k) for k in range(2, len(specs) + 1)]
     return specs, prefixes
 
 

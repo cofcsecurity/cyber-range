@@ -1,6 +1,6 @@
-# Scaling to hundreds of Blue teams: PLAN ONLY, NOT BUILT
+# Scaling to hundreds of Blue teams: PLAN, stages 0-1 partly built offline only
 
-Nothing in this document is implemented. Today the range supports 1 to 10 teams (see [multi-team.md](multi-team.md)), and
+Status: stage 0 (`scripts/scale-check.sh`, an offline plan-size harness) and the Terraform part of stage 1 (address plan past 10 teams, one shared route table, constant-size NACLs, secondary CIDR blocks) are written and checked **offline only** (`terraform plan` in a scratch copy, tests); nothing has been applied or tested live. Everything else below is still a plan. Today the range supports 1 to 10 teams (see [multi-team.md](multi-team.md)), and
 `MAX_BLUE_TEAMS=6` is an intentional spending safety net. **Hard rule: no live range with more than 6 Blue teams, in any test.**
 Anything at 50, 100 or 300 teams is checked offline only (arithmetic, address-plan tests, config generation timing,
 `terraform validate`), with no AWS resources and no apply.
@@ -55,7 +55,7 @@ shared scoring reached over peering (or Transit Gateway for three or more pods).
 - Caldera: keep per-team cadence constant, cap active operations globally.
 - Provisioning is bounded-parallel with a per-team timeout. Throughput is limited by SSM concurrency and NAT/apt. Rough guess 45 to 60
   minutes at 100 teams and 2 to 3 hours at 300; unmeasured. Add `--batch N` to build 25 to 50 teams at a time.
-- Terraform: about 40 resources per team, so about 4,000 at 100 teams and 12,000 at 300. Use `-parallelism`, and one state per pod.
+- Terraform, measured offline (`scripts/scale-check.sh`, mini teams of 4, plan only, no refresh): 42 fixed resources plus 19 per mini team and about 39 per full team: 233 at 10 teams, 994 at 50, 1,944 at 100, 5,745 at 300; the plan takes 8 s, 16 s and 27 s. Apply time is not measured (it needs a live range) and will be far longer. Use `-parallelism`, and one state per pod.
 
 ## 5. Handouts, packets, VPN
 
