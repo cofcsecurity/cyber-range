@@ -87,3 +87,11 @@ def test_in_world_text_stays_in_world():
     for text in (letter, brief):
         assert not re.search(r"scor(e|ed|ing|eboard)|points", text)
     assert "reloads the order page every few minutes" in letter
+
+
+def test_non_string_theme_values_fall_back_quietly(tmp_path):
+    theme = {"name": 7, "short": ["x"], "tagline": {"a": 1}, "footer": 3, "logo": 5,
+             "intro": {"title": 9, "from": [1], "role": None, "paragraphs": [1, "A real paragraph.", {"x": 1}]},
+             "glossary_extra": [["Term", 5], ["Good", "Fine"], "bad", [1, 2]]}
+    html, err = build(tmp_path, setup(tmp_path, theme))
+    assert "A real paragraph." in html and "Traceback" not in err

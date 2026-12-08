@@ -156,8 +156,12 @@ def load_theme(setup_dir=None):
         if isinstance(raw.get(grp), dict):
             for k, v in raw[grp].items():
                 if k in t[grp] and isinstance(v, str) and (grp == "fonts" and re.fullmatch(r"[\w ,'\"-]+", v) or grp == "colors" and _HEX.match(v)): t[grp][k] = v
-    if isinstance(raw.get("intro"), dict): t["intro"] = raw["intro"]
-    if isinstance(raw.get("glossary_extra"), list): t["glossary_extra"] = [x for x in raw["glossary_extra"] if isinstance(x, list) and len(x) == 2]
+    if isinstance(raw.get("intro"), dict):   # only text survives: a number or a list in a text field is ignored, not shown or crashed on
+        i = raw["intro"]
+        t["intro"] = {k: i[k] for k in ("title", "from", "role") if isinstance(i.get(k), str)}
+        if isinstance(i.get("paragraphs"), list): t["intro"]["paragraphs"] = [x for x in i["paragraphs"] if isinstance(x, str)]
+    if isinstance(raw.get("glossary_extra"), list):
+        t["glossary_extra"] = [x for x in raw["glossary_extra"] if isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x)]
     if not t["name"]:
         nm = ""
         try: nm = re.search(r'SETUP_NAME="?([^"\n]*)', open(os.path.join(setup_dir, "setup.env")).read()).group(1).strip()
@@ -330,7 +334,7 @@ disqualification, or removal from the event.</li>
 <li>The White Team's decision on a rule question or on a penalty is final during the event.</li>
 <li>An appeal of a result must be made in writing to the White Team within one hour after the event ends. Its decision is final.</li>
 <li>For questions about the rules, ask the White Team in the event's Discord channel before you act, not after.</li></ol></section>""" % (
-        note("While the coach view is on, your shell sessions on the Linux machines are labelled <code>[WHITE TEAM]</code> in the status line, and coaches may watch them%s. The ACMEE employee accounts on those machines are wrapped the same way, because they are ordinary logins. The jump box logins and the White Team's own infrastructure accounts are not, and the Windows machines are not wrapped (their desktops may be watched by picture instead)." %
+        note("While the coach view is on, your shell sessions on the Linux machines are labelled <code>[WHITE TEAM]</code> in the status line, and coaches may watch them%s. The company's employee accounts on those machines are wrapped the same way, because they are ordinary logins. The jump box logins and the White Team's own infrastructure accounts are not, and the Windows machines are not wrapped (their desktops may be watched by picture instead)." %
              (": when coaches take part in a session live, a message in that terminal says so" if interactive else ""), "On purpose") if coach else
         note("The spectator view, if the White Team opens one, runs about five minutes behind the range, so it cannot be used to read the live state for you.", "On purpose") if SPECT else ""))
     # 3 scoring ---------------------------------------------------------------------------------------------------------
