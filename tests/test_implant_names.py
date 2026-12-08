@@ -176,7 +176,7 @@ def test_organizer_key_lists_the_names_for_the_seed(seedenv):
     assert ".range-implant-seed" in (ROOT / ".gitignore").read_text()
 
 
-CONVERTED = ["tier-2", "tier-4"]   # scenarios whose files no longer carry the fixed guard paths (extended as each tier is converted)
+CONVERTED = ["tier-2", "tier-4", "tier-6"]   # scenarios whose files no longer carry the fixed guard paths (extended as each tier is converted)
 
 
 @pytest.mark.parametrize("sc", CONVERTED)
@@ -192,3 +192,14 @@ def test_converted_scenarios_have_no_fixed_guard_paths(sc):
 def test_converted_scenario_scripts_use_the_lib(sc):
     t = (ROOT / "setups/acme/scenarios" / sc / "apply.sh").read_text()
     assert "implant-lib.sh" in t and "impl_stage_guard" in t and "sim/guard.py" not in t
+
+
+@pytest.mark.parametrize("sc", CONVERTED)
+def test_every_staged_sample_is_clean_and_compiles(sc):
+    for f in sorted((ROOT / "setups/acme/scenarios" / sc / "sim").glob("*.py")):
+        if "guard" not in f.read_text():
+            continue
+        out = ST.stage(f.read_text(), IN.names("seed-x", 1, "web", sc), "sample")
+        compile(out, str(f), "exec")
+        for g in ST.GIVEAWAYS:
+            assert g not in out, (f, g)
