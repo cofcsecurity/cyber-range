@@ -145,6 +145,12 @@ prov_row() {
   if [ "$team" != 1 ] && [ "$base" != dns ] && [ "$base" != users-bastion ] && [[ "$base" != so-* ]]; then
     { printf 'export %q\n' "TEAM_DNS=$(team_prefix "$team").5"; cat provision/resolver.sh; } | boxin "$ip" "$user" "$(remote_bash)" 2>&1 | tail -1
   fi
+  # Teams past 10 are in the blue supernet 10.16.0.0/12: tell Red's containment guard (sim/guard.py) which /16 blocks this build added, so
+  # the planted samples on those boxes may treat them as the range. Root-owned, never for a team within the first 10, and never wider than a /16.
+  if [ "$team" -gt 10 ] && [ "$base" != users-bastion ] && [[ "$base" != so-* ]] && [[ "$base" != wt-* ]]; then
+    blocks="$(for k in $(team_ids); do [ "$k" -gt 10 ] && echo "$(team_prefix "$k" | cut -d. -f1,2).0.0/16"; done | sort -u)"
+    printf '%s\n' "$blocks" | boxin "$ip" "$user" 'sudo install -d -m 755 /etc/range-implants && sudo tee /etc/range-implants/blue-supernet >/dev/null && sudo chown root:root /etc/range-implants/blue-supernet && sudo chmod 644 /etc/range-implants/blue-supernet' 2>&1 | tail -1
+  fi
   # NUM_CLIENTS controls how many WireGuard client configs are generated (consumed by provision/vpn.sh)
   # Default to 10 if not set (backward compatible: same behavior as before)
   NUM_CLIENTS="${NUM_CLIENTS:-10}"
