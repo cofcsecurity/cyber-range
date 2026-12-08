@@ -293,7 +293,7 @@ minutes late. It does not change anything on any box. Do not stop, attack or "cl
 If this box or its services go down, the spectators simply see that. Details: docs/spectator.md
 NOTE
   printf 'SPECTATOR_DELAY_SEC=%s\nENABLE_COACH=%s\nENABLE_COACH_INTERACTIVE=%s\nCOACH_DELAY_SEC=%s\nAWS_REGION=us-east-1\nTRAFFIC_LOG_GROUP=%s\nSPECTATOR_MOTION=%s\n' "${SPECTATOR_DELAY_SEC:-300}" "${ENABLE_COACH:-0}" "${ENABLE_COACH_INTERACTIVE:-0}" "${COACH_DELAY_SEC:-300}" "${TRAFFIC_LOG_GROUP:-}" "${SPECTATOR_MOTION:-1}" | sudo tee /etc/overview.env >/dev/null
-  # The organizers' copy (docs/spectator-plan.md, stage 7): live, behind a password, on 127.0.0.1:8091 only, run as
+  # The organizer copy (docs/spectator-plan.md, stage 7): live, behind a password, on 127.0.0.1:8091 only, run as
   # its own user. The collector writes the live files into a directory only that user's group can read; the public
   # app's user (overview) cannot. The password is made for this page alone and only its hash stays on the box.
   id overview-org >/dev/null 2>&1 || sudo useradd -r -M -d /nonexistent -s /usr/sbin/nologin overview-org

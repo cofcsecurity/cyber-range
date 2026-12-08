@@ -36,7 +36,7 @@ With the coach view on, ordinary ssh logins on the Blue Linux boxes, the company
 box reads and empties those files every ~20 s over AWS SSM (`scoring/overview/coach_capture.py`) and the coach page shows
 them no newer than the coach delay allows.
 
-- Not wrapped: root, `ubuntu`, `admin`, `ec2-user`, `gold` (the organizers' management and recovery login: never wrapped and never attachable, even by the
+- Not wrapped: root, `ubuntu`, `admin`, `ec2-user`, `gold` (the management and recovery login: never wrapped and never attachable, even by the
   coach helper), the jump box logins `player` and `redplayer`, service accounts, Caldera,
   scoring, scp and sftp. Commands run as `ssh box command` pass straight through.
 - Players can see it (status line, `$TMUX`, Ctrl-b) and, being root on their boxes, could remove it. It is not hidden or
