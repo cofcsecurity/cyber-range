@@ -23,11 +23,16 @@ shared guard path and the manifest path on its first two lines; Caldera abilitie
 `scripts/scenario-stop.sh` works out each box's flag and journal the same way, so it must run on the laptop that built the range (or one
 with the same `.range-implant-seed`). Delete the seed between builds to get new names; keep it while a range is up.
 
-Converted: the Linux side of tiers 2, 4, 6, 7, 8, 9 and 10 (every tier that deploys the guard), and the Blue-supernet marker that provisioning writes.
-Not converted (no deployed Linux guard to rename): the Windows side. `sim/Guard.ps1` is not deployed by any apply script today, and the Windows
-plants (tier-7 `windows/fs.ps1`, the tier-8 ws1 script) ship in Terraform user data with no per-box seed, so their `C:\ProgramData\range-implants`
-directory and `STOP` flag are still the fixed, greppable names. A Windows stager would be the PowerShell equivalent of `scripts/stage-implant.py`
-and an apply-time delivery path that does not exist yet; until then, treat the Windows plants as findable by one search.
+Converted: every tier that deploys the guard or names its directory, on Linux (tiers 2, 4, 6, 7, 8, 9, 10) and on Windows (the tier-7 fs plant and
+`sim/Guard.ps1`), plus the Blue-supernet marker that provisioning writes.
+
+Windows: one directory under `C:\ProgramData` per team and box (`win_dir`), with the stop flag, settings file, journal, manifest folder, marker and the
+guard script named inside it (`scripts/implant-names.py` prints them as `win_*`). `scripts/stage-implant.py guard-ps1` and `ps` write the deployed
+copies with a PowerShell-aware strip (comments and `<# #>` blocks outside strings; the logic is untouched, which the tests check token by token) and
+`Guard` renamed in every identifier. The scenario scripts ship in Terraform user data, so `scripts/range-up.sh` first runs
+`stage-implant.py win-all`, which writes one staged copy per team into `.range-staged/` (git-ignored); `windows-accounts.tf` reads that copy for any
+script that names the directory and stops the build if it is missing. `scripts/scenario-stop.sh` prints each Windows box's flag path at the end; create
+that file over RDP to stop a running implant (the tier-7 fs trigger and encryptor check it). The tier-8 ws1 script has no flag check.
 
 Which boxes: tier-4 calls 10.0.10.20 its "mail" box; names follow the real box (mysql, by the last octet of the address), so the stop script, the
 scenario and the lister agree. The caldera box (10.0.30.20) has its own name for the tier-10 settings file. Where an ability needs the guard path
