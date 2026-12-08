@@ -14,15 +14,22 @@ SCORING_PRIV="$(terraform output -raw scoring_private_ip 2>/dev/null || echo 10.
 SPECT="$(terraform output -raw spectator_url 2>/dev/null || true)"
 [ -f .range-selection.env ] && { set -a; . ./.range-selection.env; set +a; }
 # optional sections: <!-- vpn --> ... <!-- /vpn --> and <!-- spectator --> ... <!-- /spectator -->
+. scripts/lib-teams.sh
+# the box list follows what this team's network really has (its size, ENABLE_WINDOWS): a box it lacks is not announced
 DROP=" "
+for b in samba dc fs; do team_has "$TEAM_ID" "$b" || DROP="${DROP}$b "; done
+WS_WORD=Two; WS_S=s; RDP_VPN=", RDP to \`10.0.10.15:3389\`"
+if ! team_has "$TEAM_ID" ws1; then DROP="${DROP}ws1 "; RDP_VPN=""; fi
+team_has "$TEAM_ID" ws2 || { WS_WORD=One; WS_S=""; }
+team_has "$TEAM_ID" dc || team_has "$TEAM_ID" ws1 || DROP="${DROP}rdp "
 [ "${ENABLE_VPN:-0}" = 1 ] || DROP="${DROP}vpn "
 if [ "${ENABLE_SPECTATOR:-1}" = 0 ] || [ -z "$SPECT" ]; then DROP="${DROP}spectator "; AND=" and Help"; else AND=", spectator view"; fi
 row() { awk -F, -v b="$1" -v u="$2" '$1==b && $2==u {print $3}' "$CSV"; }
 MSG="$(sed -n '/^## Message/,$p' docs/organizers/discord-message.md | tail -n +3 \
-  | awk -v drop="$DROP" '/^<!-- [a-z]+ -->$/ { if (index(drop, " " $2 " ")) skip = 1; next }
-                        /^<!-- \/[a-z]+ -->$/ { skip = 0; next } !skip' \
+  | awk -v drop="$DROP" '/^<!-- [a-z0-9]+ -->$/ { if (index(drop, " " $2 " ")) skip = 1; next }
+                        /^<!-- \/[a-z0-9]+ -->$/ { skip = 0; next } !skip' \
   | sed -e "s|{{JUMP_IP}}|$JUMP|g" -e "s|{{SPECTATOR_URL}}|$SPECT|g" -e "s|{{SPECTATOR_AND}}|$AND|g" -e "s|{{PLAYER_USER}}|$PLAYER|g" -e "s|{{PLAYER_PASSWORD}}|$(row bastion "$PLAYER")|g" -e "s|10\.0\.10\.|$PFX.|g" \
-        -e "s|{{SCORING_IP}}|$SCORING_PUB|g" -e "s|{{SCORING_PRIVATE}}|$SCORING_PRIV|g")"
+        -e "s|{{WS_WORD}}|$WS_WORD|g" -e "s|{{WS_S}}|$WS_S|g" -e "s|{{RDP_VPN}}|$RDP_VPN|g" -e "s|{{SCORING_IP}}|$SCORING_PUB|g" -e "s|{{SCORING_PRIVATE}}|$SCORING_PRIV|g")"
 printf '%s\n' "$MSG"
 command -v pbcopy >/dev/null && printf '%s\n' "$MSG" | pbcopy && echo "(copied to the clipboard)" >&2
 TEAM_ID="$TEAM_ID" scripts/range-creds.sh "${CREDS_OUT:-player-credentials.txt}"

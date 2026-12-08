@@ -43,12 +43,20 @@ Servers you are responsible for:
 - DNS server (Debian)
 - Web server (Ubuntu), company website and staff intranet
 - Database server (CentOS), MySQL
+<!-- samba -->
 - File server (CentOS), Samba share
+<!-- /samba -->
 - Mail server (Ubuntu), mail and webmail
 - Document database (Ubuntu), MongoDB
+<!-- dc -->
 - Windows domain controller (Active Directory)
+<!-- /dc -->
+<!-- fs -->
 - Windows file server
-- Two Windows employee workstations
+<!-- /fs -->
+<!-- ws1 -->
+- {{WS_WORD}} Windows employee workstation{{WS_S}}
+<!-- /ws1 -->
 
 The network is `10.0.10.0/24`. Log in to the jump box (bring the VPN up first if you have one), then connect to the first box in the network, `10.0.10.5`.
 
@@ -58,6 +66,7 @@ password: over a hundred of them, all legitimate. It does not say which system
 each one is for. Assume the attackers have the same list. HR's staff roster
 (attached) says who works here.
 
+<!-- rdp -->
 **Connecting to Windows (RDP)**
 Forward a port through the jump box, then point an RDP client at it:
 ```
@@ -65,6 +74,7 @@ ssh -L 50000:10.0.10.<host>:3389 {{PLAYER_USER}}@{{JUMP_IP}}
 RDP client: localhost:50000
 ```
 You will need a valid login for that machine (local or domain).
+<!-- /rdp -->
 
 <!-- vpn -->
 **VPN (optional)**
@@ -72,7 +82,7 @@ You will get your own WireGuard config file in a direct message. Do not share it
 1. Install WireGuard: <https://www.wireguard.com/install/> (Windows, macOS, Linux, phones).
 2. In WireGuard, **Import tunnel from file**, pick your file, then **Activate**.
 3. Check it: `ping 10.0.10.5` answers. Only range traffic goes through the tunnel.
-You can then reach the boxes directly (`ssh webdev@10.0.10.10`, RDP to `10.0.10.15:3389`),
+You can then reach the boxes directly (`ssh webdev@10.0.10.10`{{RDP_VPN}}),
 the scoreboard and the Help Desk. Step by step for every system: the VPN guide your
 White Team links, or ask in this channel.
 <!-- /vpn -->

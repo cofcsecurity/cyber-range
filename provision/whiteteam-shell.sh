@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WHITE TEAM coach view (docs/coach-view.md): staff logins on this box run inside a labeled tmux session and the
+# WHITE TEAM coach view (docs/coach-view.md): ordinary logins on this box (the employee accounts included) run inside a labeled tmux session and the
 # session's output is copied to a log the scoring box collects (over AWS SSM) for the coaches' delayed view.
 # Only ssh logins of ordinary accounts: root, the organizer logins (ubuntu, admin, ec2-user), services, scoring and
 # Red's tooling are not wrapped. Players can see it (the status line says so) and, being root, could remove it.
@@ -11,7 +11,7 @@ command -v tmux >/dev/null 2>&1 || { echo "whiteteam-shell: tmux unavailable, lo
 install -d -m 755 /opt/whiteteam
 cat > /opt/whiteteam/README-OUT-OF-SCOPE.txt <<'NOTE'
 WHITE TEAM infrastructure, OUT OF SCOPE for Red and Blue: not malware, do not attack it.
-Staff ssh logins on this box run inside a tmux session labeled "WHITE TEAM". Coaches can watch it, and the
+Ordinary ssh logins on this box (the employee accounts included) run inside a tmux session labeled "WHITE TEAM". Coaches can watch it, and the
 session's output is copied to /var/log/whiteteam for the coaches' delayed view. Nothing is changed on the box by it.
 Details: docs/coach-view.md
 NOTE
@@ -66,7 +66,7 @@ rm -f /etc/ssh/sshd_config.d/20-whiteteam.conf
 sed -i '/^# BEGIN WHITE TEAM coach view/,/^# END WHITE TEAM coach view/d' /etc/ssh/sshd_config
 cat >> /etc/ssh/sshd_config <<'CONF'
 
-# BEGIN WHITE TEAM coach view (docs/coach-view.md): staff logins run in a labeled tmux session
+# BEGIN WHITE TEAM coach view (docs/coach-view.md): ordinary logins run in a labeled tmux session
 Match User *,!root,!ubuntu,!admin,!ec2-user,!ssm-user,!gold,!player,!redplayer,!wt-coach
     ForceCommand /opt/whiteteam/shell
 # END WHITE TEAM coach view

@@ -330,7 +330,7 @@ disqualification, or removal from the event.</li>
 <li>The White Team's decision on a rule question or on a penalty is final during the event.</li>
 <li>An appeal of a result must be made in writing to the White Team within one hour after the event ends. Its decision is final.</li>
 <li>For questions about the rules, ask the White Team in the event's Discord channel before you act, not after.</li></ol></section>""" % (
-        note("While the coach view is on, your shell sessions on the Linux machines are labelled <code>[WHITE TEAM]</code> in the status line, and coaches may watch them%s. Players on the jump box, the staff logins and the Windows machines are not wrapped that way." %
+        note("While the coach view is on, your shell sessions on the Linux machines are labelled <code>[WHITE TEAM]</code> in the status line, and coaches may watch them%s. The ACMEE employee accounts on those machines are wrapped the same way, because they are ordinary logins. The jump box logins and the White Team's own infrastructure accounts are not, and the Windows machines are not wrapped (their desktops may be watched by picture instead)." %
              (": when coaches take part in a session live, a message in that terminal says so" if interactive else ""), "On purpose") if coach else
         note("The spectator view, if the White Team opens one, runs about five minutes behind the range, so it cannot be used to read the live state for you.", "On purpose") if SPECT else ""))
     # 3 scoring ---------------------------------------------------------------------------------------------------------

@@ -11,7 +11,7 @@ The public page on :8090 is untouched.
 |---|---|---|
 | Spectator overview (`ENABLE_SPECTATOR`) | on | the public page, unchanged |
 | Delay the public page (`ENABLE_SPECTATOR_DELAY`) | on | off = the public page is live. The selector warns: Red and Blue players can open it too |
-| Coach view (`ENABLE_COACH`) | off | the coach logins, per-team views and the shared terminal sessions below |
+| Coach view (`ENABLE_COACH`) | off | the coach logins, per-team views and the watched terminal sessions below |
 | Delay the coach views (`ENABLE_COACH_DELAY`) | on | off = live, still read-only |
 | Interactive coaching (`ENABLE_COACH_INTERACTIVE`) | off | needs the coach view. Live and logged, whatever the coach delay says. The selector warns |
 | `SPECTATOR_DELAY_SEC` | 300 | the length of both delays, as before |
@@ -29,9 +29,9 @@ coach off) is unchanged.
   steer the team in real time) or blue **LIVE, read-only**. Every box tile carries the same chip.
 - Windows desktops in B1 are delayed pictures only (B2b, below); the tile says so until the first picture arrives.
 
-## Shared terminal sessions
+## Watched terminal sessions
 
-With the coach view on, ordinary staff ssh logins on the Blue Linux boxes run inside a tmux session whose status line reads
+With the coach view on, ordinary ssh logins on the Blue Linux boxes, the company's employee accounts included, run inside a tmux session whose status line reads
 "WHITE TEAM, coaches can watch this session". Every login gets its own session (`wt-<user>-<pid>`, never an existing one), so a second login as the same account does not land in a live shell. The session's output is copied to `/var/log/whiteteam/<user>.log` (the directory is root's and cannot be listed; each account's log is its own file, mode 600, so one player cannot read or replace another's); the scoring
 box reads and empties those files every ~20 s over AWS SSM (`scoring/overview/coach_capture.py`) and the coach page shows
 them no newer than the coach delay allows.
@@ -43,7 +43,7 @@ them no newer than the coach delay allows.
   defended. If a box's capture stops, the tile stays empty.
 - Red: a Red with root on a box can read the live tmux session and the on-box log, which holds Blue's commands. The log is
   emptied about every 20 s so little builds up, and nothing is sent anywhere Red can reach. Anyone, Red included, who logs in
-  with a staff account lands in the same wrapped session, so Red's activity through such a login shows in the coach view too.
+  with an employee account lands in the same wrapped session, so Red's activity through such a login shows in the coach view too.
 - Labeling: `/opt/whiteteam/README-OUT-OF-SCOPE.txt`, the `[WHITE TEAM]` status line, and the services
   `overview-coach` / `overview-coach-capture` (user `overview-coach`) all say white team, out of scope for Red and Blue.
 
@@ -85,7 +85,7 @@ Off unless `ENABLE_COACH_INTERACTIVE` is on; until then every coach view is read
 - **Banner:** red, "LIVE, INTERACTIVE: WHITE TEAM ACTIVITY". A tile with a live terminal shows a red chip "LIVE, WATCHING" or
   "LIVE, TYPING"; every other tile keeps its delayed or live read-only chip. The delayed mode cannot be used to steer a team: live
   terminals only exist in this mode.
-- **Terminals:** each Linux box tile lists the accounts that have a shared terminal open (Refresh looks again). **Watch live** attaches
+- **Terminals:** each Linux box tile lists the accounts that have a watched terminal open (Refresh looks again). Each login has its own session; if an account has several open, a coach attaches to its most recently active one, and only that one. **Watch live** attaches
   read-only (the server drops anything typed). **Take over** asks for confirmation, then what you type goes into the player's session.
   Esc stays with the terminal while you type in it; use Back or Leave. The player's terminal shows a `[WHITE TEAM]` notice when a coach
   attaches and when they leave, and the box's log (`logger -t whiteteam`) records it.
