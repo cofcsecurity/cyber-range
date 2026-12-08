@@ -1,6 +1,6 @@
 """The Blue address plan beyond 10 teams (docs/scale-plan.md): one formula in Terraform, shell and Python, unique and non-overlapping up
 to 300 teams, never touching the infrastructure or the VPN pools, and a constant number of ACL rules per team."""
-import ipaddress, pathlib, re, subprocess, sys
+import ipaddress, pathlib, re, shutil, subprocess, sys
 
 import pytest
 
@@ -41,6 +41,7 @@ def test_shell_and_python_agree():
         assert bash_prefix(k) == addrplan.prefix(k), k
 
 
+@pytest.mark.skipif(not shutil.which("terraform"), reason="terraform is not installed here")
 def test_terraform_formula_agrees(tmp_path):
     """Evaluate blue-teams.tf's own expression for the prefix with `terraform console` (no providers, no AWS)."""
     expr = re.search(r'prefix\s*=\s*(i < 10 \? .*)', (ROOT / "blue-teams.tf").read_text()).group(1).strip()
