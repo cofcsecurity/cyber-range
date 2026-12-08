@@ -396,8 +396,10 @@ def intranet_login():
         u = request.form.get("u", "").strip()
         if check_staff_login(u, request.form.get("p", "")):
             session["staff"] = u
-            nxt = request.args.get("next", "")
-            return redirect(nxt if nxt.startswith("/intranet") and not nxt.startswith("//") else url_for("intranet"))
+            # only a known intranet page is ever the target; the requested value is looked up, never used as the URL
+            pages = {"/intranet": url_for("intranet"), "/intranet/directory": url_for("directory"),
+                     "/intranet/news": url_for("news_page"), "/intranet/resources": url_for("resources")}
+            return redirect(pages.get(request.args.get("next", ""), url_for("intranet")))
         bad = True
     return render_template("intranet_login.html", bad=bad)
 
