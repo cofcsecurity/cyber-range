@@ -207,9 +207,7 @@ range. The tunnel carries the range VPC
 `VPN_SPARES` (default 2, up to 10) pre-generates spare configs per team at build time. Someone arriving late gets one from the organizer, or you
 add more live with `scripts/range-vpn-add.sh --team K --count N`, which prints a QR code per config (the same code is saved as a PNG in
 `handout/vpn-late/team-K/`, for the WireGuard phone app to scan). It fails clearly if the team's pool is full. Delivery is by direct message
-or the QR, from the laptop that built the range. A sample code (dummy keys):
-
-![A late-arrival config as a QR code](docs/screenshots/vpn-late-qr.png)
+or the QR, from the laptop that built the range.
 
 ## Caldera, help desk and webmail
 

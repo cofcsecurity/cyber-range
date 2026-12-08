@@ -33,8 +33,6 @@ many configs a build makes.
 ### Late arrivals
 
 Late-arrival configs are issued by the organizer, from the laptop that built the range, and delivered by direct message (the `.conf`, or its QR
-
-![A late-arrival config as a QR code (dummy keys)](screenshots/vpn-late-qr.png)
 code, which the WireGuard phone app scans). Nobody else can issue one: not Blue, not Red, not the help desk.
 
 - **Spares made at build:** `VPN_SPARES` (default 2, 0 to 10) extra configs per Blue team, `t<k>spare<i>.conf`. They are real peers in
