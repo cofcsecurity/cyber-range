@@ -5,7 +5,7 @@
 # Idempotent; safe to re-run (the logic-bomb data folder is regenerated).
 # Boxes are reached over the bastion, the same way scripts/range-ssh.sh does.
 # Each plant part honours PLANTS_OFF (--plants tier-6:-<id>), the same way
-# tier-2/apply.sh does; the shared guard / guard.env / manifest / journal are
+# tier-2/apply.sh does; the shared guard / settings / manifest / journal are
 # installed on every box regardless (they are the containment infra).
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"
@@ -35,28 +35,28 @@ REHITS="${ENABLE_REHITS:-0}"
 REHIT_MIN="${REHIT_MIN:-30}"
 SPREAD="${SPREAD:-hop}"
 
-# shared guard + guard.env are staged once; every box gets them (infra step)
-cp sim/guard.py "$STAGE/guard.py"
-printf '# tier-6 guard.env - gates from provision (no secrets; world-readable)\nDESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\nSPREAD=%s\n' \
-    "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" "$SPREAD" > "$STAGE/guard.env"
+# The deployed guard and its files get this box's own names (scripts/implant-lib.sh, docs/organizers/implant-names.md): nothing on a box
+# says "guard" or names the set, and no two boxes share a path.
+. scripts/implant-lib.sh
+stage_box() { # $1 = box name: the guard copies and the settings file; the box's own parts are added by the caller
+  impl_load "$1" tier-6; rm -rf "${STAGE:?}"/*
+  impl_stage_guard "$STAGE"
+  printf 'DESTRUCTIVE=%s\nLOCKOUT=%s\nREHITS=%s\nREHIT_MIN=%s\nSPREAD=%s\n' \
+      "$DESTRUCTIVE" "$LOCKOUT" "$REHITS" "$REHIT_MIN" "$SPREAD" > "$STAGE/g.env"
+}
 
-# infra: shared guard, guard.env, this box's manifest, journal, group.
+# infra: shared guard, settings, this box's manifest, journal, group, and the note the abilities read.
 # $3 = the box's manifest already staged as $STAGE/<name>.conf
 infra() { # $1=ip $2=user $3=staged-manifest-name
   local ip=$1 u=$2 man=$3
-  COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - guard.py guard.env "$man" | \
+  cp "$STAGE/$man" "$STAGE/m.conf"
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - g.shared g.env m.conf | \
     bxin "$ip" "$u" 'umask 022; rm -rf /tmp/tier6-infra && mkdir -p /tmp/tier6-infra && tar -xf - -C /tmp/tier6-infra'
-  bx "$ip" "$u" "sudo install -d -m 755 /usr/local/lib/range-implants /etc/range-implants /var/lib/range-implants
-sudo install -m 644 /tmp/tier6-infra/guard.py /usr/local/lib/range-implants/guard.py
-sudo install -m 644 /tmp/tier6-infra/guard.env /etc/range-implants/guard.env
-sudo chown root:root /etc/range-implants/guard.env
-sudo install -D -m 644 /tmp/tier6-infra/$man /etc/range-implants/manifest.d/tier-6.conf
-id -u range-implants >/dev/null 2>&1 || sudo groupadd -r range-implants
-id -u splunk >/dev/null 2>&1 && sudo usermod -aG range-implants splunk || true
-sudo touch /var/lib/range-implants/journal
-sudo chown root:range-implants /var/lib/range-implants/journal
-sudo chmod 620 /var/lib/range-implants/journal
-sudo chattr +a /var/lib/range-implants/journal 2>/dev/null || true
+  STAGE_DIR=/tmp/tier6-infra
+  bx "$ip" "$u" "$(impl_infra_script splunk)
+sudo install -D -m 644 /tmp/tier6-infra/m.conf $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE
+sudo install -d -m 755 /var/lib/svc-backup
+printf '%s\\n%s\\n' $IMPL_SHARED_GUARD $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE | sudo tee /var/lib/svc-backup/.installed >/dev/null
 sudo rm -rf /tmp/tier6-infra"
 }
 
@@ -66,9 +66,9 @@ sudo rm -rf /tmp/tier6-infra"
 # svc-backup's hop to root is NOPASSWD too, for the guard's non-root re-exec.
 # Exact commands only.
 lockout_door() { # $1=ip $2=user $3=admin-username
-  local ip=$1 u=$2 admin=$3 g="/usr/bin/python3 /usr/local/lib/range-implants/guard.py"
+  local ip=$1 u=$2 admin=$3 g="/usr/bin/python3 $IMPL_SHARED_GUARD"
   {
-    echo '# tier-6 Leaver Lockout: the svc-backup door (exact-command only)'
+    echo '# exact commands only'
     echo "splunk ALL=(svc-backup) NOPASSWD: $g disrupt passwd $admin"
     echo "splunk ALL=(svc-backup) NOPASSWD: $g disrupt deny-ssh $admin"
     echo "splunk ALL=(svc-backup) NOPASSWD: $g disrupt terminate-user $admin"
@@ -79,17 +79,18 @@ lockout_door() { # $1=ip $2=user $3=admin-username
     echo "svc-backup ALL=(root) NOPASSWD: $g disrupt passwd $admin"
     echo "svc-backup ALL=(root) NOPASSWD: $g disrupt deny-ssh $admin"
     echo "svc-backup ALL=(root) NOPASSWD: $g disrupt terminate-user $admin"
-  } > "$STAGE/sudoers-range-scenario"
-  COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - sudoers-range-scenario | \
-    bxin "$ip" "$u" 'tar -xf - -C /tmp && sudo install -m 440 /tmp/sudoers-range-scenario /etc/sudoers.d/range-scenario && sudo visudo -cf /etc/sudoers.d/range-scenario && rm -f /tmp/sudoers-range-scenario'
+  } > "$STAGE/sudoers-drop"
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - sudoers-drop | \
+    bxin "$ip" "$u" "tar -xf - -C /tmp && sudo install -m 440 /tmp/sudoers-drop /etc/sudoers.d/$IMPL_SUDOERS && sudo visudo -cf /etc/sudoers.d/$IMPL_SUDOERS && rm -f /tmp/sudoers-drop"
 }
 
 # ---------------------------------------------------------------- web (10.0.10.10)
 echo "[tier-6] web"
+stage_box web
 bxin 10.0.10.10 ubuntu 'umask 022; rm -rf /tmp/tier6 && mkdir -p /tmp/tier6'
-COPYFILE_DISABLE=1 tar --no-xattrs -C setups/acme/scenarios/tier-6/sim -cf - refresh.py archive_copy.py | \
-  bxin 10.0.10.10 ubuntu 'tar -xf - -C /tmp/tier6'
-COPYFILE_DISABLE=1 tar --no-xattrs -C sim -cf - guard.py | \
+impl_stage_sample setups/acme/scenarios/tier-6/sim/refresh.py "$STAGE/refresh.py"
+impl_stage_sample setups/acme/scenarios/tier-6/sim/archive_copy.py "$STAGE/archive_copy.py"
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - refresh.py archive_copy.py "$IMPL_LIB_MOD.py" | \
   bxin 10.0.10.10 ubuntu 'tar -xf - -C /tmp/tier6'
 cp setups/acme/scenarios/tier-6/disrupt/web.conf "$STAGE/web.conf"
 WEB_ADMIN="$(awk '$1=="passwd"{print $2; exit}' setups/acme/scenarios/tier-6/disrupt/web.conf)"
@@ -111,7 +112,7 @@ else
   sudo install -m 755 /tmp/tier6/refresh.py /usr/local/lib/apt-refresh/refresh.py
   printf "#!/bin/sh\nexec /usr/bin/python3 /usr/local/lib/apt-refresh/refresh.py \"\$@\"\n" | sudo tee /usr/local/lib/apt-refresh/refresh >/dev/null
   sudo chmod 755 /usr/local/lib/apt-refresh/refresh
-  sudo install -m 644 /tmp/tier6/guard.py /usr/local/lib/apt-refresh/guard.py
+  sudo install -m 644 /tmp/tier6/'"$IMPL_LIB_MOD"'.py /usr/local/lib/apt-refresh/'"$IMPL_LIB_MOD"'.py
   [ -f /usr/local/lib/apt-refresh/helper.env ] || printf "DEADLINE_EPOCH=%s\n" "$(( $(date +%s) + 7200 ))" | sudo tee /usr/local/lib/apt-refresh/helper.env >/dev/null
   sudo rm -rf /usr/local/lib/apt-refresh/data; sudo mkdir -p /usr/local/lib/apt-refresh/data
   for i in $(seq 1 200); do printf "case ACM-26-%04d cache entry\n" "$i" | sudo tee "/usr/local/lib/apt-refresh/data/case-$i.txt" >/dev/null; done'
@@ -172,6 +173,7 @@ infra 10.0.10.10 ubuntu web.conf
 
 # ---------------------------------------------------------------- mail (10.0.10.40)
 echo "[tier-6] mail"
+stage_box mail
 cp setups/acme/scenarios/tier-6/disrupt/mail.conf "$STAGE/mail.conf"
 MAIL_ADMIN="$(awk '$1=="passwd"{print $2; exit}' setups/acme/scenarios/tier-6/disrupt/mail.conf)"
 bx 10.0.10.40 ubuntu 'sudo install -d -m 755 /usr/local/lib/tier6-archive
@@ -201,13 +203,13 @@ bx 10.0.10.40 ubuntu 'if ! sudo grep -rqF "tier6-legal-hint" /home/range/Maildir
   printf "Message-ID: <tier6-legal-hint@range.internal>\nFrom: legal@range.internal\nTo: range@range.internal\nSubject: RE: Cayote refunds - why do replies arrive twice?\n\nI keep seeing our answers to the Cayote matter twice in the sent folder. Who else can read this mailbox? Legal wants a name by Friday.\n\n" | sudo sendmail -t
   echo "[tier-6] mail: seeded legal hint mail"
 fi'
-# copy.py + guard.py onto mail (the archive copier's containment)
+# copy.py + its guard copy onto mail (the archive copier's containment)
 bxin 10.0.10.40 ubuntu 'umask 022; rm -rf /tmp/tier6 && mkdir -p /tmp/tier6'
-COPYFILE_DISABLE=1 tar --no-xattrs -C setups/acme/scenarios/tier-6/sim -cf - archive_copy.py | bxin 10.0.10.40 ubuntu 'tar -xf - -C /tmp/tier6'
-COPYFILE_DISABLE=1 tar --no-xattrs -C sim -cf - guard.py | bxin 10.0.10.40 ubuntu 'tar -xf - -C /tmp/tier6'
-bx 10.0.10.40 ubuntu 'sudo install -m 755 /tmp/tier6/archive_copy.py /usr/local/lib/tier6-archive/copy.py
-  sudo install -m 644 /tmp/tier6/guard.py /usr/local/lib/tier6-archive/guard.py
-  sudo rm -rf /tmp/tier6'
+impl_stage_sample setups/acme/scenarios/tier-6/sim/archive_copy.py "$STAGE/archive_copy.py"
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - archive_copy.py "$IMPL_LIB_MOD.py" | bxin 10.0.10.40 ubuntu 'tar -xf - -C /tmp/tier6'
+bx 10.0.10.40 ubuntu "sudo install -m 755 /tmp/tier6/archive_copy.py /usr/local/lib/tier6-archive/copy.py
+  sudo install -m 644 /tmp/tier6/$IMPL_LIB_MOD.py /usr/local/lib/tier6-archive/$IMPL_LIB_MOD.py
+  sudo rm -rf /tmp/tier6"
 if off leaver-lockout; then
   echo "  skipping leaver-lockout sudoers (PLANTS_OFF)"
 else
@@ -217,6 +219,7 @@ infra 10.0.10.40 ubuntu mail.conf
 
 # ---------------------------------------------------------------- mysql (10.0.10.20)
 echo "[tier-6] mysql"
+stage_box mysql
 cp setups/acme/scenarios/tier-6/disrupt/mysql.conf "$STAGE/mysql.conf"
 if off leaver-grant; then
   echo "  skipping leaver-grant (PLANTS_OFF)"
@@ -229,15 +232,15 @@ else
   # the abuse implant: config written from the same source the grant uses,
   # then a per-minute root cron + the .installed marker
   bxin 10.0.10.20 ec2-user 'umask 022; rm -rf /tmp/tier6 && mkdir -p /tmp/tier6'
-  COPYFILE_DISABLE=1 tar --no-xattrs -C setups/acme/scenarios/tier-6/sim -cf - mysql_abuse.py | bxin 10.0.10.20 ec2-user 'tar -xf - -C /tmp/tier6'
-  COPYFILE_DISABLE=1 tar --no-xattrs -C sim -cf - guard.py | bxin 10.0.10.20 ec2-user 'tar -xf - -C /tmp/tier6'
+  impl_stage_sample setups/acme/scenarios/tier-6/sim/mysql_abuse.py "$STAGE/mysql_abuse.py"
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - mysql_abuse.py "$IMPL_LIB_MOD.py" | bxin 10.0.10.20 ec2-user 'tar -xf - -C /tmp/tier6'
   bx 10.0.10.20 ec2-user "sudo install -d -m 755 /usr/local/lib/tier6-abuse
   sudo install -m 755 /tmp/tier6/mysql_abuse.py /usr/local/lib/tier6-abuse/mysql_abuse.py
-  sudo install -m 644 /tmp/tier6/guard.py /usr/local/lib/tier6-abuse/guard.py
+  sudo install -m 644 /tmp/tier6/$IMPL_LIB_MOD.py /usr/local/lib/tier6-abuse/$IMPL_LIB_MOD.py
   printf 'user=gearhart\npassword=$GEARHART_PW\nhost=127.0.0.1\ndb=appdb\n' | sudo tee /usr/local/lib/tier6-abuse/abuse.env >/dev/null
   sudo chmod 644 /usr/local/lib/tier6-abuse/abuse.env
   (sudo crontab -l 2>/dev/null | grep -vF 'tier6-abuse/mysql_abuse.py'; echo '*/1 * * * * /usr/bin/python3 /usr/local/lib/tier6-abuse/mysql_abuse.py >/dev/null 2>&1') | sudo crontab -
-  sudo touch /usr/local/lib/tier6-abuse/.installed
+  printf '%s\\n%s\\n' $IMPL_SHARED_GUARD $IMPL_MANIFEST_DIR/$IMPL_MANIFEST_FILE | sudo tee /usr/local/lib/tier6-abuse/.installed >/dev/null
   sudo rm -rf /tmp/tier6"
 fi
 infra 10.0.10.20 ec2-user mysql.conf

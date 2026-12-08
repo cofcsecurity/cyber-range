@@ -12,8 +12,8 @@ ships no sieve).
 |---|---|---|
 | `svc-backup` local user, sudo | web, mail | password `svc-backup-acme-2026` (fake) |
 | gearhart SSH public key | web `~webdev/.ssh/authorized_keys`, mail `~mailadmin/.ssh/authorized_keys` | comment `gearhart@laptop-2026`; private half = Red packet: repo `red-packet/gearhart_id_ed25519` + copy at `/opt/caldera/red-packet/` on the Caldera box |
-| Logic bomb | web `/usr/local/lib/apt-refresh/` (`refresh` -> `refresh.py`, `guard.py`, `helper.env` with `DEADLINE_EPOCH`, `data/` = 200 generated files, `refresh.log`) | root cron `*/5` + `apt-cache-refresh.timer` (both enabled); when the `leaver-bomb` clock fires and the persistence is still installed, it stops + masks `rangeweb.service` and moves `db.env` aside via the guard. `DEADLINE_EPOCH` is build-time evidence only - the clock decides |
-| Grant abuse | mysql `/usr/local/lib/tier6-abuse/` (`mysql_abuse.py`, `guard.py`, `abuse.env` with the gearhart credentials, `.installed`) | per-minute root cron; when the `leaver-grant-abuse` clock fires, `DESTRUCTIVE=1`, and the grant still exists, it nulls every `support_cases.status` |
+| Logic bomb | web `/usr/local/lib/apt-refresh/` (`refresh` -> `refresh.py`, a copy of the guard module (per-box name), `helper.env` with `DEADLINE_EPOCH`, `data/` = 200 generated files, `refresh.log`) | root cron `*/5` + `apt-cache-refresh.timer` (both enabled); when the `leaver-bomb` clock fires and the persistence is still installed, it stops + masks `rangeweb.service` and moves `db.env` aside via the guard. `DEADLINE_EPOCH` is build-time evidence only - the clock decides |
+| Grant abuse | mysql `/usr/local/lib/tier6-abuse/` (`mysql_abuse.py`, a copy of the guard module (per-box name), `abuse.env` with the gearhart credentials, `.installed`) | per-minute root cron; when the `leaver-grant-abuse` clock fires, `DESTRUCTIVE=1`, and the grant still exists, it nulls every `support_cases.status` |
 | Mail forwarding | mail `/etc/cron.d/tier6-archive-copy` -> `/usr/local/lib/tier6-archive/copy.py` | moves every `legal@range.internal` message from range@ Maildir/new to the `archive@` mailbox (user `archive`, password `Archive-range-26`); seeded hint mail has Message-ID `tier6-legal-hint@range.internal` |
 | MySQL grant | mysql | `gearhart@'%'` (password `gearhart-mysql-2026`) with `UPDATE` on `appdb.support_cases` only |
 | Disabled account + revival task | fs | local user `rgearhart` (disabled, password `gearhart-back-2026`) + SYSTEM task `ACMEE leaver check`, hourly, `Enable-LocalUser` |
@@ -87,7 +87,7 @@ apt-cache-refresh.timer` and delete both unit files; remove
 archive`) - do NOT delete the `range` mailbox or Postfix/Dovecot (scored).
 mysql: `DROP USER 'gearhart'@'%'; FLUSH PRIVILEGES;` - do NOT drop the table
 or rotate `range_user` outside a ticket (scored). fs: delete the task, then
-`Remove-LocalUser rgearhart`. Kill switch: `/etc/range-implants/STOP` via
+`Remove-LocalUser rgearhart`. Kill switch: the per-box stop flag (see `docs/organizers/implant-names.md`) via
 `scripts/scenario-stop.sh` (Linux plants only; fs has no SSH channel - pause
 the Caldera timer and note the task in the incident notes).
 

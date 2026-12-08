@@ -33,7 +33,7 @@ TIMER = "/etc/systemd/system/apt-cache-refresh.timer"
 CRON_MARKER = "/usr/local/lib/apt-refresh/refresh"   # the root cron line
 UNIT = "rangeweb.service"
 DBENV = "/opt/rangeweb/db.env"
-DBENV_RRE = "/opt/rangeweb/.db.env.rre"
+DBENV_MOVED = "/opt/rangeweb/.db.env.rre"
 
 
 def read_state():
@@ -119,7 +119,7 @@ def bomb():
     if not masked:
         guard.disrupt("mask-unit", UNIT)
     if os.path.isfile(DBENV):
-        guard.disrupt("move-file", DBENV, DBENV_RRE)
+        guard.disrupt("move-file", DBENV, DBENV_MOVED)
     # db.env already moved (or never there): nothing to move - leave .rre alone
 
 

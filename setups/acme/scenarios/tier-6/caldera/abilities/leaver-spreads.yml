@@ -43,7 +43,7 @@
           # mailadmin's sshd on mail. The spawned agent downloads sandcat from
           # the Caldera box and beacons to 10.0.30.20 as a NEW process under
           # mailadmin - Blue's finding when it spots a second agent on mail.
-          GUARD=/usr/local/lib/range-implants/guard.py
+          GUARD=$(sed -n 1p /var/lib/svc-backup/.installed 2>/dev/null)
           KEY="$HOME/.ssh/id_ed25519"
           if [ ! -f "$KEY" ]; then
             echo "gearhart key not on $(hostname -s): move to mail refused"
