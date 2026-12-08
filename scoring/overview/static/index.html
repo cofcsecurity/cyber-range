@@ -419,7 +419,7 @@ function fmtRate(b) { if (!b && b !== 0) return "–"; const u = ["B/s","kB/s","
 function fmtUp(s) { if (s === null || s === undefined || s === "") return "–"; s = +s; const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60); return d ? d+"d "+h+"h" : h ? h+"h "+m+"m" : m+"m"; }
 function fmtBytes(b) { const u = ["B","kB","MB","GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return b.toFixed(i && b < 10 ? 1 : 0) + " " + u[i]; }
 function ago(ts) { const m = Math.max(0, Math.round((state.ts - ts) / 60)); return m < 1 ? "under a minute" : m === 1 ? "1 minute" : m + " minutes"; }
-function clock(ts) { return new Date(ts * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"}); }
+function clock(ts) { return new Date(ts * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit", timeZoneName:"short"}); }
 
 // a port can answer while the service behind it is broken (a 502): the scoring engine's check decides.
 // The scored check's name is the one shown everywhere, so a service has one name on the map, the board and the tape.
