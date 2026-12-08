@@ -164,10 +164,6 @@ with dummy data (`scripts/spectator-dummy-state.py`):
 
 ![Spectator overview, 150 Blue teams, whole page](docs/screenshots/spectator-150-teams-full-page.png)
 
-Before the compact view, 150 teams were a sliver:
-
-![150 Blue teams before the compact view](docs/screenshots/spectator-150-teams-before.png)
-
 ### Box brokenness
 
 `BOX_BROKENNESS` (off, light, medium, heavy) gives every Blue Linux box a few ordinary admin snags at the end of the build, scaled to the team's
