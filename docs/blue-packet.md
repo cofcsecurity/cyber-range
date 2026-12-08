@@ -16,6 +16,8 @@ view, spectator view and Help Desk recovery are on, and the recovery delay. It n
 attacks there are, what they use or what they do; it says only that Red is active, and more or less often on a harder network.
 The jump box, coach and spectator limits are written as "by design" notes so nobody takes them for faults.
 
+![Packet cover](screenshots/blue-packet-cover.png) ![Letter](screenshots/blue-packet-letter.png)
+
 ## Theme
 
 The packet carries no company name, colors or logo of its own. Each setup may have `setups/<setup>/theme.json`
