@@ -74,6 +74,7 @@ export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="$
 export BOX_BROKENNESS="${BOX_BROKENNESS:-off}"
 # Spare WireGuard configs per Blue team, made at build and kept back for late arrivals (docs/vpn.md)
 export VPN_SPARES="${VPN_SPARES:-2}"
+export VPN_RED_CLIENTS VPN_GOLD_CLIENTS VPN_COACH_CLIENTS   # from the selection (sourced above, not exported): provision-range.sh reads them; empty = its defaults
 ENABLE_VPN="${ENABLE_VPN:-1}"; export ENABLE_VPN
 AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"
 export AWS_PROFILE
