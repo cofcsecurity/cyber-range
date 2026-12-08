@@ -77,3 +77,13 @@ def test_blue_text_rules(tmp_path, setup_name):
 def test_mini_team_numbers(tmp_path):
     html, _ = build(tmp_path, setup(tmp_path), team=1)
     assert "Blue Team 1" in html
+
+
+def test_in_world_text_stays_in_world():
+    """The company letter and the company brief never mention scoring: that language belongs to the rules and scoring sections."""
+    theme = json.loads((ROOT / "setups" / "acme" / "theme.json").read_text())
+    letter = " ".join(theme["intro"]["paragraphs"]).lower()
+    brief = (ROOT / "docs" / "acmee-brief.md").read_text().lower()
+    for text in (letter, brief):
+        assert not re.search(r"scor(e|ed|ing|eboard)|points", text)
+    assert "reloads the order page every few minutes" in letter

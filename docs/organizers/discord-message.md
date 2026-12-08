@@ -23,7 +23,7 @@ The boxes are named but not numbered: players map the network themselves.
 **ACMEE Corporation range**
 
 You are the defenders of ACMEE Corporation, a (slightly dangerous) anvil and
-rocket supplier. Everything is live and being scored. Find out what you own,
+rocket supplier. Everything is live. Find out what you own,
 secure it, keep the services up.
 
 Read the attached company brief first: what each system is for and what normal

@@ -22,11 +22,11 @@
   "intro": {
     "title": "A note from Human Resources",
     "paragraphs": [
-      "Welcome to ACMEE. We sell anvils, rockets, giant magnets and other heavy goods by mail order, and about a hundred of us in nine departments keep that running: IT, Finance, Sales, HR, Legal, Marketing, Engineering, Customer Returns and Customer Support.",
-      "The administrator who looked after our systems left recently. He left some notes. Nobody in the building is certain what was changed in the last few months, and that is the reason you are here.",
+      "Welcome to ACMEE. We sell anvils, rockets, giant magnets and other heavy goods by mail order. About a hundred of us in nine departments keep that running: IT, Finance, Sales, HR, Legal, Marketing, Engineering, Customer Returns and Customer Support.",
+      "The administrator who looked after our systems has left, and left some notes. Nobody in the building is certain what was changed in the last few months, which is why you are here.",
       "Our largest customer, W. E. Cayote, orders most weeks. He also files a return, a review and a letter from his lawyers on the same schedule. Legal relies on the accuracy of his case history, so the website, the database behind it and the mail that reaches Legal need to stay up and stay correct.",
-      "Please read the company brief and the staff roster that came with this packet. HR keeps the roster up to date. HR does not know which systems anyone signs in to. That part is now yours.",
-      "Everything you manage is in use today. Customers are placing orders, staff are signing in, and the scoreboard checks every service on a schedule. Keep it all running, and write down what you do."
+      "The company brief and staff roster came with this packet. HR keeps the roster current. HR does not know which systems anyone signs in to. That part is now yours.",
+      "None of this has been paused for your arrival. Orders are coming in, staff are signing in, and someone in Finance reloads the order page every few minutes to be sure it still works. Keep everything running, and write down what you do."
     ],
     "from": "Grace Hopper",
     "role": "HR Manager, on behalf of ACMEE Corporation"
