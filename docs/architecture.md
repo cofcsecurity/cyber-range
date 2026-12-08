@@ -93,7 +93,7 @@ flowchart LR
   user -- "VPN mode: WireGuard" --> bastion
   bastion --> boxes["blue / red boxes"]
   agents["sandcat agents<br/>(splunk user)"] -- "beacon :8888" --> caldera
-  caldera -- "timer: Discovery, Collection, Thief<br/>every 20 min" --> agents
+  caldera -- "timer: Discovery, Collection, Thief<br/>on a timer" --> agents
   clients["blue Linux boxes"] -- "Elastic Agent / syslog" --> so["Security Onion (on-prem)"]
   scoring -- "HTTP / DNS / SQL / SMB / mail checks" --> boxes
   blue2["Blue team"] -- "password-change tickets" --> hd["Help Desk (white subnet)"]

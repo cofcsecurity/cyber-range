@@ -48,8 +48,8 @@ Pressure = (boxes / people) / (10 / 8). A full network with 8 people is 1.00.
 | 0.8 to 1.25 | Even |
 | over 1.25 | Hard |
 
-Scheduled-attack cadence is the base interval divided by pressure (clamped to half to double, never under 5 minutes),
-so a Hard team is hit more often. Scenario re-hit intervals scale the same way, and destructive actions are off for
+Scheduled attacks come less often to an Easy team and more often to a Hard one (the formula is in
+[organizers/red-cadence.md](organizers/red-cadence.md)). Scenario re-hit intervals scale the same way, and destructive actions are off for
 Easy teams. The level shows in the selector summary, the cost estimate and the team's packet.
 
 ## The team cap
