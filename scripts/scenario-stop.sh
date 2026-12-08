@@ -13,7 +13,7 @@
 # Windows boxes (fs .50, ws1 .15, ws2 .25) have no SSH channel: pausing the
 # timer stops future Caldera triggers, and a Windows implant that is already
 # running exits when it next checks its flag. To stop one mid-run, write
-# C:\ProgramData\range-implants\STOP over RDP, or run the scenario's stop
+# the box's stop flag (printed at the end) over RDP, or run the scenario's stop
 # ability through Caldera while its agent is alive. Each scenario's ANSWERS.md
 # lists the flag paths.
 #
@@ -174,5 +174,6 @@ PY
   fi
 fi
 echo "[stop] windows (fs .50, ws1 .15, ws2 .25): no SSH channel - timer paused;"
-echo "       write C:\\ProgramData\\range-implants\\STOP over RDP to stop a running implant"
+echo "       create this file over RDP to stop a running implant (this team's own name on each box):"
+for wb in fs ws1 ws2; do impl_load "$wb" stop; echo "         $wb: $IMPL_WIN_FLAG"; done
 exit $FAIL

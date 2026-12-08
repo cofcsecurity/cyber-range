@@ -34,7 +34,8 @@ chk   "canonical key"         10.0.30.20 ubuntu 'sudo test -s /opt/caldera/rre-k
 chk   "decryptor on caldera"  10.0.30.20 ubuntu 'sudo test -f /opt/caldera/rre/decryptor.py && echo YES || echo NO'
 echo "--- windows fs (manual, RDP) ---"
 echo "  C:\\Shares\\Finance\\2025 has ~201 generated files"
-echo "  C:\\ProgramData\\range-implants: rre-encrypt.ps1, trigger.ps1, FIRE_AT, rre.key"
+impl_load fs tier-7
+echo "  $IMPL_WIN_DIR: rre-encrypt.ps1, trigger.ps1, FIRE_AT, rre.key (the directory is this team's own name for the fs box)"
 echo "  Get-ScheduledTask 'Finance nightly sync' -> Ready, every minute, SYSTEM"
 echo "--- scored services ---"
 chkre "smbd active"           10.0.10.30 ec2-user 'systemctl is-active smb | grep -q active && echo YES || echo NO' 'YES'

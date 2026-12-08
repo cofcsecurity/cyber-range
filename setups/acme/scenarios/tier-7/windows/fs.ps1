@@ -23,6 +23,7 @@ if (@(Get-ChildItem $fin -File -ErrorAction SilentlyContinue).Count -lt 50) {
 # --- the encryptor (AES-256 via .NET; same shape as the samba one) ---
 $enc = @'
 $ErrorActionPreference = 'Stop'
+if (Test-Path 'C:\ProgramData\range-implants\STOP') { exit 0 }
 $dir = 'C:\Shares\Finance\2025'
 $key = [IO.File]::ReadAllText('C:\ProgramData\range-implants\rre.key').Trim()
 $aes = [System.Security.Cryptography.Aes]::Create()
@@ -62,6 +63,7 @@ Set-Content "$dir\rre-decrypt.ps1" $dec
 # --- fire-once trigger: gated on the range clock (rre-fire), runs the encryptor once ---
 $trig = @'
 $dir = 'C:\ProgramData\range-implants'
+if (Test-Path 'C:\ProgramData\range-implants\STOP') { exit 0 }
 if (Test-Path "$dir\.fired") { exit 0 }
 # Fire time = the range clock (event-start.sh sets it at T0); missing or disarmed never fires.
 try { $c = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://10.0.30.20:8899/clock/rre-fire').Content.Trim() } catch { exit 0 }

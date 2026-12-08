@@ -203,3 +203,86 @@ def test_every_staged_sample_is_clean_and_compiles(sc):
         compile(out, str(f), "exec")
         for g in ST.GIVEAWAYS:
             assert g not in out, (f, g)
+
+
+# ---- Windows ----
+import shutil, tempfile
+PWSH = shutil.which("pwsh")
+WIN_FILES = [("guard-ps1", ROOT / "sim/Guard.ps1", "tier-7"), ("ps", ROOT / "setups/acme/scenarios/tier-7/windows/fs.ps1", "tier-7")]
+
+
+def _stage_win(kind, path, team, box, sc):
+    return ST.stage_ps(path.read_text(), IN.names("seed-x", team, box, sc), kind)
+
+
+def test_windows_names_are_not_shared_between_boxes_or_teams():
+    seen = {}
+    for t in range(1, 7):
+        for box in ("fs", "ws1", "ws2", "dc"):
+            for k, v in ST.win_names(IN.names("seed-x", str(t), box, "tier-7")).items():
+                if k in ("dir", "marker", "flag", "env", "manifest_dir", "journal", "guard", "alias"):
+                    assert (k, v) not in seen, (k, v, seen.get((k, v)))
+                    seen[(k, v)] = (t, box)
+
+
+@pytest.mark.parametrize("kind,path,sc", WIN_FILES)
+def test_staged_powershell_has_no_giveaways_comments_or_old_paths(kind, path, sc):
+    out = _stage_win(kind, path, "2", "fs", sc)
+    for g in ST.GIVEAWAYS + ("Guard", "organizer", "range-implants"):
+        assert g not in out, g
+    assert not re.search(r"(^|\s)#", out.replace("'#", "").replace('"#', "")) or kind == "ps" and "#" not in out
+    assert "<#" not in out
+
+
+def test_the_stop_flag_in_the_staged_scenario_script_is_this_boxs_flag():
+    n = IN.names("seed-x", "3", "fs", "tier-7")
+    out = ST.stage_ps((ROOT / "setups/acme/scenarios/tier-7/windows/fs.ps1").read_text(), n, "ps")
+    assert out.count("Test-Path '%s'" % ST.win_names(n)["flag"]) == 2
+
+
+@pytest.mark.skipif(not PWSH, reason="no pwsh")
+@pytest.mark.parametrize("kind,path,sc", WIN_FILES)
+def test_staged_powershell_parses(kind, path, sc, tmp_path):
+    f = tmp_path / "s.ps1"; f.write_text(_stage_win(kind, path, "2", "fs", sc))
+    r = subprocess.run([PWSH, "-NoProfile", "-c", '$t=$null;[void][System.Management.Automation.Language.Parser]::ParseFile("%s",[ref]$null,[ref]$t); $t.Count' % f], capture_output=True, text=True)
+    assert r.stdout.strip() == "0", r.stdout + r.stderr
+
+
+@pytest.mark.skipif(not PWSH, reason="no pwsh")
+def test_stripping_never_changes_the_tokens_of_guard_ps1(tmp_path):
+    src = (ROOT / "sim/Guard.ps1").read_text()
+    a, b = tmp_path / "a.ps1", tmp_path / "b.ps1"; a.write_text(src); b.write_text(ST.ps_strip(src))
+    cmd = '$t=$null;$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile("%s",[ref]$t,[ref]$e); ($t | Where-Object {$_.Kind -ne "Comment" -and $_.Kind -ne "NewLine"} | ForEach-Object {$_.Text}) -join "|"'
+    ra, rb = (subprocess.run([PWSH, "-NoProfile", "-c", cmd % f], capture_output=True, text=True).stdout for f in (a, b))
+    assert ra and ra == rb
+
+
+@pytest.mark.skipif(not PWSH, reason="no pwsh")
+def test_staged_windows_guard_fails_closed_like_the_repo_one(tmp_path):
+    f = tmp_path / "g.ps1"; f.write_text(_stage_win("guard-ps1", ROOT / "sim/Guard.ps1", "2", "fs", "tier-7"))
+    mine = subprocess.run([PWSH, "-NoProfile", "-File", str(f), "disrupt", "passwd", "bob"], capture_output=True, text=True)
+    orig = subprocess.run([PWSH, "-NoProfile", "-File", str(ROOT / "sim/Guard.ps1"), "disrupt", "passwd", "bob"], capture_output=True, text=True)
+    assert mine.returncode == orig.returncode == 2          # no settings file on this machine: refused, nothing done
+    assert "fail-closed" in mine.stderr + mine.stdout
+    n = IN.names("seed-x", "2", "fs", "tier-7")
+    assert "range-implants" not in mine.stdout + mine.stderr
+    gone = subprocess.run([PWSH, "-NoProfile", "-File", str(tmp_path / "missing.ps1"), "disrupt", "passwd", "bob"], capture_output=True, text=True)
+    assert gone.returncode != 0                              # a deleted guard cannot be run at all
+
+
+def test_windows_guard_keeps_the_range_rule_and_deny_by_default_text():
+    out = _stage_win("guard-ps1", ROOT / "sim/Guard.ps1", "2", "fs", "tier-7")
+    assert "-lt 16 -or $second -gt 31" in out and "fail-closed" in out and "$script:" in out
+    assert out.count("exit 2") >= (ROOT / "sim/Guard.ps1").read_text().count("exit 2")
+
+
+def test_win_all_stages_per_team_files_and_the_terraform_reads_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(ST, "REPO", str(tmp_path)); (tmp_path / "setups/acme/scenarios/tier-7").mkdir(parents=True)
+    shutil.copytree(ROOT / "setups/acme/scenarios/tier-7/windows", tmp_path / "setups/acme/scenarios/tier-7/windows")
+    sf = tmp_path / "seed"; sf.write_text("seed-x\n")
+    ST.win_all(["1", "2"], ["tier-7"], str(sf))
+    a = (tmp_path / ".range-staged/team-1/tier-7/fs.ps1").read_text(); b = (tmp_path / ".range-staged/team-2/tier-7/fs.ps1").read_text()
+    assert a != b and "range-implants" not in a + b
+    tf = (ROOT / "windows-accounts.tf").read_text()
+    assert ".range-staged/team-${id}/${s}/${box}.ps1" in tf and 'regexall("range-implants"' in tf
+    assert "stage-implant.py win-all" in (ROOT / "scripts/range-up.sh").read_text()
