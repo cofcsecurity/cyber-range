@@ -16,6 +16,7 @@ vpn-configs/
 __pycache__/
 .range-selection.env
 player-credentials.txt
+.range-kali/
 handout/
 
 # assistant / editor tooling and local scratch: never part of the repo
