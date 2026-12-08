@@ -37,3 +37,6 @@ CLAUDE.local.md
 .pytest_cache/
 presets/local/
 .teams/
+.range-watchdog.*
+.range-live-progress.md
+INCOMPLETE-LIVE-TEST.md

@@ -346,3 +346,7 @@ From a live build. Every service starts green.
 
 DNS, MySQL, Samba, Mongo, Windows and the bastion have no web page, so those
 images are the output of commands run against the live boxes.
+
+### Live testing
+
+Start `scripts/range-watchdog.sh` (under `nohup caffeinate -s`) before any live build: it destroys the range and leak-checks it if the test is not finished in time. See [docs/scale-plan.md](docs/scale-plan.md#live-testing-safety-the-watchdog).

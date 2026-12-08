@@ -93,6 +93,10 @@ Stage 4 only if more than about 100 teams are really needed.
 
 Still a plan: the engine's round-time setting, pods or peering (stage 4), and every number above that says model.
 
+## Live testing safety: the watchdog
+
+Before any live build, start `nohup caffeinate -s scripts/range-watchdog.sh &` (default 150 minutes; the laptop must stay on and online). It is independent of any Claude session: at the deadline, or if `.range-watchdog.fire` exists, it checks the account (126301120351 only), runs `scripts/range-down.sh` (3 tries), `scripts/check-leaks.sh --expect-down`, deletes `.range-selection.env`, writes `INCOMPLETE-LIVE-TEST.md`, appends a "LIVE TEST DID NOT FINISH" entry here (uncommitted) and notifies. Extend by writing a later epoch to `.range-watchdog.deadline`. The session keeps `.range-live-progress.md` current and, as the last step of a normal finish (after its own destroy and leak check), touches `.range-watchdog.done` and confirms the PID in `.range-watchdog.pid` has exited. Offline tests: `tests/test_range_watchdog.py` (dry run).
+
 ## Live check menu (everything owed; all at 6 teams or fewer, none run yet)
 
 Prices are estimates from the hourly list prices in `scripts/range-cost.sh` (run it on the real selection before each build and trust it over these). A mini team is about $0.10/hour, a full team with Windows about $0.8 to $1/hour, the shared core (Kali, scoring, Caldera, bastion) about $0.5/hour; a build takes 30 to 50 minutes, a Windows build longer. Always destroy, `scripts/check-leaks.sh --expect-down`, delete `.range-selection.env`.
@@ -109,6 +113,21 @@ Prices are estimates from the hourly list prices in `scripts/range-cost.sh` (run
 | 8 | Guard de-fingerprint, tier-2 on 2 boxes (web, mongo) of 2 mini teams, plus one Windows box: on each box the `.installed` note resolves, the splunk sudoers door runs the shared guard (`sudo -l -U splunk` shows the per-box path), the Caldera ability runs, the stop flag (`scripts/scenario-stop.sh`, from the laptop that built it) stops the helper within a cycle, deleting the root-owned guard makes the sample fail closed, and `grep -r range-implants /etc /usr/local /var` finds nothing on any Linux box. Windows (one fs box, tier-7): the staged `.range-staged/` script ran in user data, `C:\ProgramData` holds only the per-box directory (nothing named range-implants), a copy of the staged guard script runs and refuses without its settings file, and creating the flag file that `scripts/scenario-stop.sh` prints stops the trigger | the per-box names work end to end and the old fixed names are gone on Linux | 2 mini (+ 1 full for Windows) | 0.5 h / <$0.5 (+ ~$1) | the build laptop's `.range-implant-seed` |
 
 **Order, fewest builds.** Build A (cheapest sufficient): 3 mini teams with 3 Kali boxes, the coach role, brokenness medium and the spare configs: checks 1, 2, 3, 4, 5, 7 in about 1.5 hours, about **$1 to $1.6** in range cost, roughly 30 to 45 turns of your usage (most of it waiting on the build). Build B (full): A plus one full team with Windows for check 6, about 3 hours, about **$4 to $6**, 55 to 75 turns. Skippable with least risk: check 4 (one shell setting, low blast radius, tested offline) and the light brokenness half of 3; check 6 only matters if Windows is used at the event. Check 7 can share the VPN client of check 1. Do not skip 1, 5 or 7 if Red will be larger than one person: nothing else shows a real client tunnel or the new code on a box.
+
+## Live results: Build A (2026-12-08, 3 mini teams + 3 Kali, tier-2, coach on, brokenness medium; about 1 h of range time, destroyed afterwards)
+
+| Check | Result |
+|---|---|
+| 1 Real WireGuard client, coach role | Server side verified: the coach config routes only to the scoring box and the bastion firewall allows that pool ssh to scoring only. **Owed:** a real tunnel (needs root on the laptop). |
+| 2 `range-vpn-add` | Server side verified: `--team 2 --count 1` added a peer to the live interface and wg0.conf; spare configs exist. **Owed:** a real client using one. |
+| 3 Brokenness medium | Applied on all 15 Linux boxes (log); snags seen on web@2 (proxy, hosts) and mongo@2 (timezone); the fixes worked. `apt update` still failed afterwards with "no Release file" on the focal repo (base image, not a snag). Light level not run. |
+| 4 Player umask | Verified: interactive shell umask 0002, new file 664, session log written. |
+| 5 Stage 3 | Marker absent at 3 teams, `scale.env` written (1 worker), 3 staggered Caldera timers. SSM chunking and `--batch` cannot be told apart at 3 teams: not shown. |
+| 6 Windows | Skipped by decision. Still owed. |
+| 7 Several Kali | Verified: `red1/2/3` log in on their own Kali only, the baked `kali` password is refused everywhere, 3 Kali tiles in the spectator state, `range-vpn-add --role red --count 2` added `red-late1/2` live. Red presence shown on the right Kali tile (a `red2` login on kali2 appeared as a Red session on kali2 after the 5 minute spectator delay, labelled "session 1 via jump box" rather than by user name); real Red tunnel owed. **Defect:** `VPN_RED_CLIENTS=4` built 3 Red configs. |
+| 8 Guard de-fingerprint, Linux (web, mongo) | Verified: note file resolves, sudoers door runs the per-box shared guard, per-box names differ between boxes, no fixed names left, `scenario-stop.sh` writes each box's flag and `--resume` clears it, deleting the guard makes the door call fail (rival unit stays up). Not shown: the stop flag stopping a running helper (the helper exits at once while the clock is not started). Windows part skipped, still owed. |
+
+Found live: the tier-2 Caldera ability file had been corrupted by an earlier edit (22,258 lines); restored, with a test. `scenario-stop.sh` printed "agent ... delete failed (Expecting value...)" for each Caldera agent (not investigated).
 
 ## Verified live (one range of 3 mini Blue teams, destroyed afterwards)
 
