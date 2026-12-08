@@ -180,7 +180,7 @@ scripts/range-ssh.sh web -L 8080:10.0.10.10:80   # web service at http://localho
 ```
 
 With the VPN (`scripts/range-up.sh --vpn`), import your own config from
-`vpn-configs/` (`blueN.conf` for Blue, `redN.conf` for Red, `goldN.conf` for Gold) into the
+`vpn-configs/` (`blueN.conf` for Blue, `redN.conf` for Red, `goldN.conf` for Gold; late arrivals: `scripts/range-vpn-add.sh --team K --count N`, spares in `handout/vpn-spares/`, see [docs/vpn.md](docs/vpn.md)) into the
 WireGuard app (<https://www.wireguard.com/install/>). Each role reaches only its part of the
 range. The tunnel carries the range VPC
 (`10.0.0.0/16`) only, with DNS at `10.0.10.5` for `range.internal` names such as

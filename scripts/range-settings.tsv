@@ -21,3 +21,4 @@ HD_AUTO_APPLY|1|Scoring password updates applied automatically|0,1|1=A new scori
 HD_AUTO_REPLY|1|Automatic replies to questions and service issues|0,1|1=Questions and service-issue tickets get a standard reply straight away.;0=They wait in the queue for a person on Gold.
 SCHEDULE_FIT|fit|If practice is shorter than scenarios|fit,cut|fit=Condensed: every timed event still happens, closer together, and red runs one level easier.;cut=Events after the end of the practice are dropped.
 BOX_BROKENNESS|off|How broken the Blue boxes start|off,light,medium,heavy|off=Every box is clean and consistent, as before.;light=One ordinary admin snag per box.;medium=Two snags per box.;heavy=Four snags per box. Every snag can be fixed by a Blue admin login; nothing is fixed or hinted in advance. A team with fewer boxes per person gets one fewer, a loaded team one more.
+VPN_SPARES|2|Spare VPN configs per Blue team (for late arrivals)|int:0-10|

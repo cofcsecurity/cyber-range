@@ -38,6 +38,15 @@ if [ "$NTEAMS" -gt 1 ]; then
   VPN_BLUE_CLIENTS="${TEAM_SIZES[0]:-4}"
   for n in "${TEAM_SIZES[@]}"; do [ "$n" -gt 60 ] && { echo "vpn: at most 60 configs per team" >&2; exit 1; }; done
 fi
+# Spare configs (VPN_SPARES per Blue team, docs/vpn.md): real peers made at build and kept back by the organizer for late arrivals
+# (t<k>spare<i>.conf). A team's pool is its /26, .2 to .62: players and spares together must fit, and anything more is added later with
+# scripts/range-vpn-add.sh.
+VPN_SPARES="${VPN_SPARES:-0}"
+case "$VPN_SPARES" in ''|*[!0-9]*) echo "vpn: VPN_SPARES must be a number" >&2; exit 1;; esac
+[ $((VPN_BLUE_CLIENTS + VPN_SPARES)) -gt 61 ] && { echo "vpn: team 1 needs $((VPN_BLUE_CLIENTS + VPN_SPARES)) addresses (players plus spares) but a team's pool holds 61: lower VPN_SPARES or the team size" >&2; exit 1; }
+if [ "$NTEAMS" -gt 1 ]; then
+  for n in "${TEAM_SIZES[@]}"; do [ $((n + VPN_SPARES)) -gt 61 ] && { echo "vpn: a team of $n plus $VPN_SPARES spares needs $((n + VPN_SPARES)) addresses but a team's pool holds 61: lower VPN_SPARES or the team size" >&2; exit 1; }; done
+fi
 export DEBIAN_FRONTEND=noninteractive
 dpkg -s wireguard >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq wireguard; }
 
@@ -122,8 +131,11 @@ PersistentKeepalive = 25
 CONF
   }
   for i in $(seq 1 "$VPN_BLUE_CLIENTS"); do mkclient "blue$i" "10.200.0.$((i+1))" "${PREFIXES[0]}.5"; done
+  for i in $(seq 1 "$VPN_SPARES"); do [ "$i" -ge 1 ] && mkclient "t1spare$i" "10.200.0.$((VPN_BLUE_CLIENTS+i+1))" "${PREFIXES[0]}.5"; done
   for t in $(seq 2 "$NTEAMS"); do
-    for i in $(seq 1 "${TEAM_SIZES[$((t-1))]:-4}"); do mkclient "t${t}blue$i" "10.200.$t.$((i+1))" "${PREFIXES[$((t-1))]}.5"; done
+    sz="${TEAM_SIZES[$((t-1))]:-4}"
+    for i in $(seq 1 "$sz"); do mkclient "t${t}blue$i" "10.200.$t.$((i+1))" "${PREFIXES[$((t-1))]}.5"; done
+    for i in $(seq 1 "$VPN_SPARES"); do [ "$i" -ge 1 ] && mkclient "t${t}spare$i" "10.200.$t.$((sz+i+1))" "${PREFIXES[$((t-1))]}.5"; done
   done
   for i in $(seq 1 "$VPN_RED_CLIENTS");  do mkclient "red$i"  "10.200.0.$((64+i))"; done
   for i in $(seq 1 "$VPN_GOLD_CLIENTS"); do mkclient "gold$i" "10.200.0.$((128+i))"; done

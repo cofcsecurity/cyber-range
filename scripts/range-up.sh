@@ -68,6 +68,8 @@ export TF_VAR_scenario_names="$RANGE_SCENARIOS"
 export SO_MANAGER_IP="${SO_MANAGER_IP:-}" SO_MODE="${SO_MODE:-}" SO_AGENT_URL="${SO_AGENT_URL:-}" SO_SYSLOG_PORT="${SO_SYSLOG_PORT:-514}" SO_CLIENTS="${SO_CLIENTS:-install}"
 # Box brokenness (docs/box-brokenness.md): off, light, medium or heavy
 export BOX_BROKENNESS="${BOX_BROKENNESS:-off}"
+# Spare WireGuard configs per Blue team, made at build and kept back for late arrivals (docs/vpn.md)
+export VPN_SPARES="${VPN_SPARES:-2}"
 ENABLE_VPN="${ENABLE_VPN:-1}"; export ENABLE_VPN
 AWS_PROFILE="${AWS_PROFILE:?Set AWS_PROFILE (env or scripts/range.env) to your AWS CLI profile for the range account (see README.md)}"
 export AWS_PROFILE
