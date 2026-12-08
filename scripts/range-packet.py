@@ -8,7 +8,7 @@ filled in from this build and dressed in the setup's own theme (setups/<setup>/t
 
 Inputs, all from this checkout: .range-selection.env (what was built), setups/<setup>/overview-boxes.tsv
 (the boxes), scoring/competition.yaml.tmpl (scored services and points), provision/range.env and
-setups/<setup>/users.csv (the jump box login). The addresses come from the environment:
+setups/<setup>/users.csv (the jump box logins). The addresses come from the environment:
 JUMP_IP, SCORING_IP (public), SCORING_PRIVATE, SPECTATOR_URL. Blue-safe only: no Red or Gold boxes,
 no planted weaknesses, no organizer notes. The PDF is made by headless Chrome from an HTML page in
 the same serif, numbered-section style; --html keeps the HTML instead.
@@ -52,7 +52,7 @@ PEOPLE, NETWORK = int(_p or 8), (_n or "full")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import addrplan
 PREFIX = addrplan.prefix(TEAM)
-PLAYER = "player" if TEAM == 1 else "player%d" % TEAM
+LOGIN_STEM = "blue" if TEAM == 1 else "t%dblue" % TEAM       # the jump box logins: one per player, named like the VPN configs
 MISSING = {"full": set(), "standard": {"fs", "ws2"}, "mini": {"samba", "dc", "fs", "ws1", "ws2"}}[NETWORK]
 WIN_OFF = SEL.get("ENABLE_WINDOWS", "1") == "0"
 BOX_OCTET = {"dns": "5", "web": "10", "mysql": "20", "samba": "30", "mail": "40", "mongo": "80", "dc": "60", "fs": "50", "ws1": "15", "ws2": "25"}
@@ -71,18 +71,6 @@ def level():
 
 def hm(m):
     return ("%d h %02d min" % (m // 60, m % 60)) if m >= 60 and m % 60 else ("%d h" % (m // 60) if m >= 60 else "%d min" % m)
-
-
-def player_password():
-    if os.environ.get("PACKET_PLAYER_PASSWORD"): return os.environ["PACKET_PLAYER_PASSWORD"]
-    root = REPO if TEAM == 1 else os.path.join(REPO, ".teams", "team-%d" % TEAM)
-    try:
-        for r in csv.DictReader(open(os.path.join(root, "setups", SETUP, "users.csv"))):
-            if r["box"] == "bastion" and r["user"] == PLAYER:
-                return r["password"]
-    except OSError:
-        pass
-    return "(given by the White Team)"
 
 
 def blue_boxes():
@@ -320,7 +308,7 @@ Do not run keystroke, screen or video recording software.</li></ol>
 <li>Staff accounts, admin rights and sign-ins should follow the company brief's policy. Removing or disabling an account the policy says must exist can break a scored check.</li>
 <li>Injects are business tasks from the Gold Team. Complete them in the format asked for and submit them on time (section 3.2).</li></ol>
 <h4>Access and recovery</h4><ol>
-<li>Everyone on your team connects through the jump box, with the team's jump box login from section 4, or over WireGuard when the VPN is on.</li>
+<li>Everyone on your team connects through the jump box, with the jump box login of their own from section 4, or over WireGuard when the VPN is on.</li>
 <li>If you lock yourself out of a machine, open an access-recovery ticket on the Help Desk (section 3.5). Nobody else will restore your access.</li></ol>""" % E(SC_PRIV))
     sec.append("""<h3>2.4&nbsp;&nbsp;Professional conduct</h3><ol>
 <li>Everyone, competitors and officials alike, behaves professionally at all times during the event and the sessions around it, toward other players, the White, Gold and Red Teams.</li>
@@ -391,18 +379,19 @@ Red does not use the scoring engine, the Help Desk, or the jump box against you.
            "<i>Activate</i>, and check with <code>ping %s.5</code>. The VPN reaches your team's network, the scoreboard and the Help Desk directly, and nothing of any other team. "
            "A player who joins late asks the White Team for a config of their own.</p>") % PREFIX if VPN else ""
     sec.append("""<section id=s4 class=flow><h2><span class=n>4</span>&nbsp;&nbsp;Initial Connection Information</h2>
-<p>%sEvery player on your team uses the jump box, each in their own session, with the team's jump box login below. From there you go on to the first box in the network, <code>%s.5</code>. The other machines are reached from that one.</p>
-<pre>ssh %s@%s
-Password: %s</pre>
+<p>%sEvery player on your team uses the jump box, each in their own session, with a jump box login of their own: one login and password per player, sent to you by direct message with your VPN config (not shared, not on this page). From there you go on to the first box in the network, <code>%s.5</code>. The other machines are reached from that one.</p>
+<pre>ssh &lt;your login&gt;@%s
+Password: &lt;your password&gt;</pre>
+<p>Your login is named <code>%s&lt;number&gt;</code> and is yours alone: a teammate's login, or a shared one, is not how you get in.</p>
 <p><b>Windows (RDP).</b> Forward a port through the jump box, then point an RDP client at it:</p>
-<pre>ssh -L 50000:%s.&lt;host&gt;:3389 %s@%s
+<pre>ssh -L 50000:%s.&lt;host&gt;:3389 &lt;your login&gt;@%s
 RDP client: localhost:50000</pre>
 %s
 %s
 <p><b>Accounts.</b> The list of every login the IT department knows about, with its password, is attached to the announcement; it does not say which machine each belongs to.
-The company brief and the staff roster are attached too. The jump box login is not on that list.</p>
+The company brief and the staff roster are attached too. The jump box logins are not on that list.</p>
 <p>Assume the attackers have the same list.</p></section>""" % (
-        "Bring WireGuard up first (below). " if VPN else "", PREFIX, E(PLAYER), E(JUMP), E(player_password()), PREFIX, E(PLAYER), E(JUMP),
+        "Bring WireGuard up first (below). " if VPN else "", PREFIX, E(JUMP), E(LOGIN_STEM), PREFIX, E(JUMP),
         note("The jump box is deliberately minimal: no scanning tools, no sudo for players, and it reaches only your own team's network. Whatever you need beyond that comes from the machines you defend."),
         vpn))
     # 5 network ---------------------------------------------------------------------------------------------------------
@@ -422,11 +411,11 @@ The company brief and the staff roster are attached too. The jump box login is n
 <h3>5.3&nbsp;&nbsp;Off-limits and supporting infrastructure</h3>
 <p>The jump box and the supporting infrastructure are not managed by Blue Team and must not be interfered with or blocked. The supporting infrastructure occupies <b>10.0.20.0/24</b>, the white subnet, and includes the scoring engine and the Help Desk.</p><ul>
 <li>Scoreboard, Service Status and Inject Portal: <code>https://%s</code> (accept the certificate warning).</li>
-<li>Help Desk: <code>http://%s:8080</code>. Without the VPN, tunnel it first with <code>ssh -L 8080:%s:8080 %s@%s</code> and open <code>http://localhost:8080</code>.</li>%s</ul>
+<li>Help Desk: <code>http://%s:8080</code>. Without the VPN, tunnel it first with <code>ssh -L 8080:%s:8080 &lt;your login&gt;@%s</code> and open <code>http://localhost:8080</code>.</li>%s</ul>
 <p>Scoring checks arrive from <code>%s</code>. Blocking that address, or the white subnet, makes every service fail and can cut you off from the event.</p></section>""" % (
         teamnote(), PREFIX, table(["Hostname", "System", "Services"], rows, "Table 3: Machines on the Blue Network"),
         table(["Service", "What it must do"], exprows, "Table 4: Service expectations", "wide"),
-        E(SC_PUB), E(SC_PRIV), E(SC_PRIV), E(PLAYER), E(JUMP),
+        E(SC_PUB), E(SC_PRIV), E(SC_PRIV), E(JUMP),
         ("<li>Spectator view: <code>%s</code>, read-only and delayed.</li>" % E(SPECT)) if SPECT else "", E(SC_PRIV)))
     # 6 communication ---------------------------------------------------------------------------------------------------
     sec.append("""<section id=s6 class=flow><h2><span class=n>6</span>&nbsp;&nbsp;Communication and Reporting</h2>

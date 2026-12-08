@@ -169,6 +169,7 @@ def test_handout_for_n_teams_is_one_folder_per_team_and_linear(n, tmp_path):
     took = time.time() - t0
     assert r.returncode == 0, r.stderr[-500:]
     out = root / "handout"
+    seen_pw = set()
     for k in (1, 2, n):
         t = out / ("team-%d" % k)
         assert sorted(p.name for p in t.iterdir()) == ["acmee-brief.md", "acmee-credentials.txt", "acmee-staff.md", "blue-bastion-credentials.txt", "blue-team-packet.pdf", "discord-message.txt", "vpn-configs.zip"], k
@@ -177,6 +178,13 @@ def test_handout_for_n_teams_is_one_folder_per_team_and_linear(n, tmp_path):
         pre = "blue" if k == 1 else "t%dblue" % k
         assert sorted(names) == ["%s%d.conf" % (pre, i) for i in (1, 2, 3, 4)], (k, names)     # its own four players, no spare, no other team
         assert addrplan.prefix(k) + ".5" in (t / "discord-message.txt").read_text() or k == 1
+        # the jump box file: one login per player, each with its own password, none seen on another team's file or in the posted message
+        lines = [l.split() for l in (t / "blue-bastion-credentials.txt").read_text().splitlines() if l.startswith(pre)]
+        assert [l[0] for l in lines] == ["%s%d" % (pre, i) for i in (1, 2, 3, 4)], (k, lines)
+        pws = [l[1] for l in lines]
+        assert len(set(pws)) == 4 and not (seen_pw & set(pws)), k
+        seen_pw |= set(pws)
+        assert not any(p in (t / "discord-message.txt").read_text() for p in pws), k
     assert len(list(out.glob("team-*"))) == n and len(list((out / "vpn-spares").glob("team-*"))) == n
     assert not list(out.glob("team-*/*spare*")) and (out / "vpn-spares" / "team-2" / "t2spare1.conf").exists()
     print("handout %d teams: %.1f s" % (n, took))

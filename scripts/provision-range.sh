@@ -164,9 +164,18 @@ prov_row() {
       COPYFILE_DISABLE=1 tar --no-xattrs -C "$cdir" -cf - . | boxin "$ip" "$user" 'tar -xf - -C /tmp/scenario-caldera' >/dev/null
     done
   fi
-  script="$base"; USERS_BOX=""; USERS_B64=""; BREAK_BOX=""
+  script="$base"; USERS_BOX=""; USERS_B64=""; BREAK_BOX=""; PLAYER_USERS=""
   case "$base" in agents-*) script=caldera-agent;; so-*) script=so-client;; wt-*) script=whiteteam-shell;; brk-*) script=box-brokenness; BREAK_BOX="${base#brk-}";; users-*) script=users; USERS_BOX="${base#users-}"
-    USERS_B64="$(awk -F, -v b="$USERS_BOX" '$1==b' "$troot/setups/${RANGE_SETUP:-acme}/users.csv" | base64 | tr -d '\n')";; esac
+    # the jump box gets one login per Blue player of this team (blue1.. / t<k>blue1..): a row for a player the team does not have is not created,
+    # and a team larger than the roster is an error (add blue<N> rows to users.csv; teams 2 and up are made by scripts/range-teams.py)
+    PLAYER_USERS=" $(team_users "$team") "
+    USERS_B64="$(awk -F, -v b="$USERS_BOX" -v keep="$PLAYER_USERS" '$1==b && ($2 !~ /^(t[0-9]+)?blue[0-9]+$/ || index(keep, " " $2 " "))' "$troot/setups/${RANGE_SETUP:-acme}/users.csv" | base64 | tr -d '\n')";;
+  esac
+  if [ "$USERS_BOX" = bastion ]; then
+    for u in $PLAYER_USERS; do
+      awk -F, -v u="$u" '$1=="bastion" && $2==u {f=1} END{exit !f}' "$troot/setups/${RANGE_SETUP:-acme}/users.csv" || { echo "error: no jump box login $u in $troot/setups/${RANGE_SETUP:-acme}/users.csv (team $team has $(team_people "$team") players): add blue<N> rows" >&2; exit 1; }
+    done
+  fi
   # a team's Linux boxes (not its DNS box) are told to use the team's own resolver: the VPC's DHCP option names team 1's
   if [ "$team" != 1 ] && [ "$base" != dns ] && [ "$base" != users-bastion ] && [[ "$base" != so-* ]]; then
     { printf 'export %q\n' "TEAM_DNS=$(team_prefix "$team").5"; cat provision/resolver.sh; } | boxin "$ip" "$user" "$(remote_bash)" 2>&1 | tail -1
@@ -187,7 +196,7 @@ prov_row() {
   if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=$RED_VPN" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "VPN_SPARES=${VPN_SPARES:-0}" "VPN_COACH_CLIENTS=$([ "${ENABLE_COACH:-0}" = 1 ] && echo "${VPN_COACH_CLIENTS:-$(team_ids | wc -l | tr -d " ")}" || echo 0)" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
          "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \
          "WEB_VULNS=$WEBV" "SCENARIO_ADVERSARIES=$CADV" "SO_MANAGER_IP=${SO_MANAGER_IP:-}" "SO_MODE=${SO_MODE:-}" "SO_AGENT_URL=${SO_AGENT_URL:-}" "SO_SYSLOG_PORT=${SO_SYSLOG_PORT:-514}" \
-         "KALI_COUNT=${KALI_N:-1}" "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "BOX_BROKENNESS=${BOX_BROKENNESS:-off}" "BREAK_BOX=$BREAK_BOX" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USER=$(team_user "$team")" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
+         "KALI_COUNT=${KALI_N:-1}" "ENABLE_COACH_INTERACTIVE=${ENABLE_COACH_INTERACTIVE:-0}" "BOX_BROKENNESS=${BOX_BROKENNESS:-off}" "BREAK_BOX=$BREAK_BOX" "TEAM_ID=$team" "TEAM_PREFIX=$(team_prefix "$team")" "PLAYER_USERS=${PLAYER_USERS# }" "ALL_BLUE_PREFIXES=$ALL_BLUE_PREFIXES" "BLUE_TEAMS=${BLUE_TEAMS:-}" \
          "VPN_TEAM_SIZES=$(for k in $(team_ids); do team_people "$k"; done | tr '\n' ' ')" \
          "TEAM_PRESSURES=$(for k in $(team_ids); do echo "$k:$(team_pressure "$k")"; done | tr '\n' ' ')"
        cat "provision/$script.sh"; } | boxin "$ip" "$user" "$(remote_bash)" 2>&1 | grep -v -i "warning\|^$" | tail -2; then :; fi

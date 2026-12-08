@@ -12,7 +12,7 @@
 #   team_pressure k      boxes per person against a full network of 8 (1.00 = the baseline load), see docs/multi-team.md
 #   team_level k         Easy | Even | Hard
 #   team_cadence k       attack interval in minutes for the team (base CALDERA_ATTACK_INTERVAL_MIN divided by pressure, clamped)
-#   team_user k          the jump box login: player (team 1), player2, ...
+#   team_users k         the team's jump box logins, one per player, named like its VPN configs: blue1 blue2 ... (team 1), t2blue1 t2blue2 ... (team 2)
 _TEAMS_SPEC="${BLUE_TEAMS:-}"; [ -z "$_TEAMS_SPEC" ] && _TEAMS_SPEC="8:full"
 IFS=',' read -r -a _TEAM_LIST <<<"${_TEAMS_SPEC// /}"
 _LIB_REPO="${REPO_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -23,7 +23,7 @@ team_network() { local s="${_TEAM_LIST[$(($1 - 1))]}"; case "$s" in *:*) echo "$
 # teams 1-10: 10.0.<9+k>; teams 11 and up: one /24 each in 10.16.0.0/12, 250 to a /16 (the same formula as blue-teams.tf and scripts/addrplan.py)
 team_prefix() { local k=$1 i; if [ "$k" -le 10 ]; then echo "10.0.$((9 + k))"; else i=$((k - 11)); echo "10.$((16 + i / 250)).$((i % 250))"; fi; }
 team_root() { if [ "$1" = 1 ]; then echo "$_LIB_REPO"; else echo "$_LIB_REPO/.teams/team-$1"; fi; }
-team_user() { if [ "$1" = 1 ]; then echo player; else echo "player$1"; fi; }
+team_users() { local k=$1 n i pre=blue out=""; [ "$k" = 1 ] || pre="t${k}blue"; n="$(team_people "$k")"; for ((i = 1; i <= n; i++)); do out="$out $pre$i"; done; echo "${out# }"; }
 team_has() { # k box
   local net; net="$(team_network "$1")"
   case "$2" in

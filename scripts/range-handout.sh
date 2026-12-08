@@ -2,6 +2,7 @@
 # Everything to hand Blue, in one folder: ./handout/ (git-ignored, holds passwords and keys).
 #   discord-message.txt        the announcement, also copied to the clipboard (macOS)
 #   acmee-credentials.txt     every login and its password, no box names
+#   blue-bastion-credentials.txt  the jump box: one login per Blue player, each with its own password (send each player only their line)
 #   acmee-brief.md, acmee-staff.md
 #   vpn-configs-blue.zip       the Blue players' WireGuard configs (blue1.conf ...); vpn-configs-all.zip adds Red and Gold
 #   blue-team-packet.pdf       the packet, laid out like the SECCDC team packet (scripts/range-packet.py)
@@ -71,6 +72,6 @@ else
   team_ids | xargs -P "${HANDOUT_JOBS:-4}" -I{} bash -c 'team_pack {}'
 fi
 echo "Handout ready in $PWD/$OUT/:" >&2; ls -1 "$OUT" | sed 's/^/  /' >&2
-echo "Discord message: copied to the clipboard (or: pbcopy < $OUT/discord-message.txt). Send each player only their own VPN config." >&2
+echo "Discord message: copied to the clipboard (or: pbcopy < $OUT/discord-message.txt). Send each player only their own VPN config and their own line of blue-bastion-credentials.txt." >&2
 [ "${NO_OPEN:-0}" = 1 ] || { command -v open >/dev/null 2>&1 && open "$OUT"; }
 exit 0

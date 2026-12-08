@@ -10,7 +10,7 @@ SEL = "BLUE_TEAMS=4:mini,4:full\nENABLE_VPN=1\nENABLE_COACH=1\nENABLE_SPECTATOR=
 
 def build(tmp_path, setup_dir, team=2):
     sel = tmp_path / "sel.env"; sel.write_text(SEL)
-    env = dict(os.environ, PACKET_SETUP_DIR=str(setup_dir), PACKET_SELECTION=str(sel), PACKET_PLAYER_PASSWORD="Sample-Passw0rd",
+    env = dict(os.environ, PACKET_SETUP_DIR=str(setup_dir), PACKET_SELECTION=str(sel),
                JUMP_IP="203.0.113.10", SCORING_IP="203.0.113.20", SCORING_PRIVATE="10.0.20.10")
     out = tmp_path / "p.html"
     r = subprocess.run([sys.executable, str(SCRIPT), "--team", str(team), "--html", "--out", str(out)], env=env, capture_output=True, text=True)
@@ -72,6 +72,7 @@ def test_blue_text_rules(tmp_path, setup_name):
     assert not re.search(r"every \d+ ?(min|sec)|attacks? per|\d+ attacks", text)      # no Red cadence or counts
     assert "less often" in text or "more often" in text
     assert "every player on your team uses the jump box" in text      # not one person's entry point
+    assert "a jump box login of their own" in text and "your login" in text   # one login per player: no shared login, no password in the packet
 
 
 def test_mini_team_numbers(tmp_path):

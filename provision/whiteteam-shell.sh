@@ -57,7 +57,7 @@ chmod 440 /etc/sudoers.d/whiteteam-mklog; visudo -cf /etc/sudoers.d/whiteteam-mk
 install -d -m 711 -o root -g root /var/log/whiteteam
 chmod 711 /var/log/whiteteam; chown root:root /var/log/whiteteam
 getent passwd | awk -F: '$3 >= 1000 && $7 !~ /nologin|false/ {print $1}' | while read -r u; do
-  case "$u" in ubuntu|admin|ec2-user|ssm-user|gold|player|redplayer|wt-*|nobody) continue;; esac
+  case "$u" in ubuntu|admin|ec2-user|ssm-user|gold|player|redplayer|blue[0-9]*|t[0-9]*blue[0-9]*|wt-*|nobody) continue;; esac
   f="/var/log/whiteteam/$u.log"; [ -e "$f" ] || : > "$f"; chown "$u" "$f"; chmod 600 "$f"
 done
 # Appended at the end of the main file (a Match block runs to the end of its file) and between markers so a re-run replaces it.
@@ -67,7 +67,7 @@ sed -i '/^# BEGIN WHITE TEAM coach view/,/^# END WHITE TEAM coach view/d' /etc/s
 cat >> /etc/ssh/sshd_config <<'CONF'
 
 # BEGIN WHITE TEAM coach view (docs/coach-view.md): ordinary logins run in a labeled tmux session
-Match User *,!root,!ubuntu,!admin,!ec2-user,!ssm-user,!gold,!player,!redplayer,!wt-coach
+Match User *,!root,!ubuntu,!admin,!ec2-user,!ssm-user,!gold,!player,!redplayer,!blue*,!t*blue*,!wt-coach
     ForceCommand /opt/whiteteam/shell
 # END WHITE TEAM coach view
 CONF
@@ -101,7 +101,7 @@ case "$cmd" in
   attach)
     [[ "$u" =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] && [ "$u" != root ] && [ "$u" != wt-coach ] || { echo "no such session"; exit 1; }
     # never organizer or staff accounts (gold, the cloud default logins, the jump box logins), whatever session they might have
-    case "$u" in gold|ubuntu|admin|ec2-user|ssm-user|player|redplayer|wt-*) echo "no such session"; exit 1;; esac
+    case "$u" in gold|ubuntu|admin|ec2-user|ssm-user|player|redplayer|blue[0-9]*|t[0-9]*blue[0-9]*|wt-*) echo "no such session"; exit 1;; esac
     [ "$mode" = rw ] || mode=ro
     S="$(latest)"; [ -n "$S" ] || { echo "$u has no shared terminal session open"; exit 1; }
     logger -t whiteteam "coach attached to $u ($mode) as $(logname 2>/dev/null || echo wt-coach)"

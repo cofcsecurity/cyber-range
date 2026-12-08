@@ -27,7 +27,7 @@ The build prints these addresses at the end (and copies them to the clipboard);
 
 | What | Who uses it | How to open it |
 |---|---|---|
-| Jump box | players without the VPN | `ssh player@<jump box IP>` (Blue) or `ssh redplayer@<jump box IP>` (Red); passwords from `scripts/range-discord.sh` |
+| Jump box | players without the VPN | `ssh blue<i>@<jump box IP>` (Blue, one login per player: `t<k>blue<i>` on team k) or `ssh redplayer@<jump box IP>` (Red); passwords from `scripts/range-discord.sh` |
 | VPN | players and Gold | WireGuard config from `vpn-configs/` (`blueN`, `redN`, `goldN`), one per person; setup for every system in [docs/vpn.md](docs/vpn.md) |
 | Scoreboard | everyone | `https://<scoring box IP>` in a browser (self-signed certificate) |
 | Help desk | Blue and Gold | `http://10.0.20.10:8080` over the VPN, or `ssh -L 8080:10.0.20.10:8080 player@<jump box IP>` then `http://localhost:8080` |
