@@ -6,10 +6,18 @@
 #
 #   scripts/provision-range.sh            all boxes
 #   scripts/provision-range.sh web mail   just those
+#   scripts/provision-range.sh --batch 8  at most 8 boxes at once (default 5; every ssh goes through the one bastion,
+#                                         so this is also the cap on its new connections); --stagger S starts
+#                                         each box S seconds after the last (default 1 above 5 at once, else 0)
 #
 # Windows boxes (ad, fs, ws1, ws2) are not handled here: their EC2 user data
 # sets them up (provision/windows-box.ps1.tftpl).
 set -uo pipefail
+while [ "${1:-}" = --batch ] || [ "${1:-}" = --stagger ]; do
+  case "${2:-}" in ''|*[!0-9]*) echo "usage: $1 needs a whole number" >&2; exit 2;; esac
+  [ "$1" = --batch ] && { [ "$2" -ge 1 ] || { echo "--batch needs at least 1" >&2; exit 2; }; PROVISION_JOBS="$2"; } || PROVISION_STAGGER="$2"
+  shift 2
+done
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 export AWS_PAGER=""
@@ -186,7 +194,7 @@ stage_of() {
   local n="${1%.t[0-9]*}"; set -- "$n"
   case "$1" in dns) echo 1;; mysql|mail|samba|mongo|caldera) echo 2;; web) echo 3;; agents-*|so-*) echo 4;; vpn) echo 6;; brk-*) echo 7;; *) echo 5;; esac   # vpn and users-bastion share the bastion's package lock
 }
-JOBS="${PROVISION_JOBS:-5}"; OUT="$(mktemp -d)"; trap 'rm -f "$KH"; rm -rf "$OUT"' EXIT
+JOBS="${PROVISION_JOBS:-5}"; STAGGER="${PROVISION_STAGGER:-$([ "$JOBS" -gt 5 ] && echo 1 || echo 0)}"; OUT="$(mktemp -d)"; trap 'rm -f "$KH"; rm -rf "$OUT"' EXIT
 # Progress marks for scripts/range-status.sh, only when range-up.sh asks (RANGE_PROGRESS_MARKS=1):
 # "#progress step=<n>/<total> label=..." before each stage and each scenario hook.
 STEP=0; STEPS=0
@@ -226,11 +234,18 @@ run_stage() {
   while [ $i -lt ${#names[@]} ]; do
     n="${names[$i]}"; r="${rows[$i]}"; lim="$(limit_of "$n")"; read -r _ hip _ <<<"$r"
     # one row per host at a time: two rows on one box share /tmp/provision, /tmp/range.env, sshd_config and the jail file
+    # wait for a free slot and a free host; the live lists are pruned each poll, so the cost is JOBS per row, not rows
     while :; do
-      busy=0; for j in "${!pids[@]}"; do [ "${hosts[$j]}" = "$hip" ] && kill -0 "${pids[$j]}" 2>/dev/null && busy=1; done
-      [ "$busy" = 0 ] && [ "$(running ${pids[@]+"${pids[@]}"})" -lt "$JOBS" ] && break
+      lp=(); lh=(); busy=0
+      for j in "${!pids[@]}"; do
+        kill -0 "${pids[$j]}" 2>/dev/null || continue
+        lp+=("${pids[$j]}"); lh+=("${hosts[$j]}"); [ "${hosts[$j]}" = "$hip" ] && busy=1
+      done
+      pids=(${lp[@]+"${lp[@]}"}); hosts=(${lh[@]+"${lh[@]}"})
+      [ "$busy" = 0 ] && [ "${#pids[@]}" -lt "$JOBS" ] && break
       sleep 1
     done
+    [ "$STAGGER" -gt 0 ] && [ "$i" -gt 0 ] && sleep "$STAGGER"
     ( PROV_TAG="prov-$n-$$-$RANDOM" PROV_LIM="$lim"; export PROV_TAG PROV_LIM; echo "$PROV_TAG" > "$OUT/$n.tag"; prov_row "$r" > "$OUT/$n.log" 2>&1; echo $? > "$OUT/$n.rc" ) &
     p=$!; pids+=("$p"); hosts+=("$hip")
     ( sleep "$lim"; if kill -0 "$p" 2>/dev/null; then echo "$lim" > "$OUT/$n.timeout"; stop_remote "$r" "$n"; kill_tree "$p"; fi ) &
