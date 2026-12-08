@@ -36,6 +36,7 @@ for n in "$@"; do
   rm -rf .teams
   t0=$(python3 -c 'import time;print(time.time())'); python3 scripts/range-teams.py "$spec" >/dev/null; t1=$(python3 -c 'import time;print(time.time())')
   TF_VAR_blue_teams="$spec" terraform plan -refresh=false -input=false -no-color -parallelism="${PAR:-10}" > plan.txt 2>&1 || true
+  [ -z "${KEEP:-}" ] || cp plan.txt "$KEEP"   # KEEP=file: keep the last plan's text
   t2=$(python3 -c 'import time;print(time.time())')
   res="$(grep -m1 '^Plan:' plan.txt || true)"; [ -n "$res" ] || res="no plan: $(grep -m1 -A1 -i 'error' plan.txt | tr '\n' ' ' | cut -c1-120)"
   printf '%-8s %-10s %-10s %-12s %s\n' "$n" "$(echo "$res" | sed -n 's/^Plan: \([0-9]*\) to add.*/\1/p')" "$(python3 -c "print(round($t2-$t1,1))")" "$(python3 -c "print(round($t1-$t0,1))")" "$res"

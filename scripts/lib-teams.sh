@@ -5,7 +5,7 @@
 #   team_ids             1 2 ...
 #   team_people k        players on team k
 #   team_network k       full | standard | mini
-#   team_prefix k        10.0.10 for team 1, 10.0.<9+k> after
+#   team_prefix k        10.0.<9+k> for teams 1-10 (team 1 is 10.0.10), then 10.16.0 .. in the blue supernet 10.16.0.0/12
 #   team_root k          the directory that holds the team's users.csv, range.env and scenarios (the repo for team 1)
 #   team_has k box       0 if the team's network has the box (dns web mysql samba mail mongo dc fs ws1 ws2), else 1
 #   team_boxes k         how many boxes the team's network has (Windows counted unless ENABLE_WINDOWS=0)
@@ -20,7 +20,8 @@ team_count() { echo "${#_TEAM_LIST[@]}"; }
 team_ids() { seq 1 "${#_TEAM_LIST[@]}"; }
 team_people() { local s="${_TEAM_LIST[$(($1 - 1))]}"; local p="${s%%:*}"; echo "${p:-8}"; }
 team_network() { local s="${_TEAM_LIST[$(($1 - 1))]}"; case "$s" in *:*) echo "${s#*:}";; *) echo full;; esac; }
-team_prefix() { if [ "$1" = 1 ]; then echo 10.0.10; else echo "10.0.$((9 + $1))"; fi; }
+# teams 1-10: 10.0.<9+k>; teams 11 and up: one /24 each in 10.16.0.0/12, 250 to a /16 (the same formula as blue-teams.tf and scripts/addrplan.py)
+team_prefix() { local k=$1 i; if [ "$k" -le 10 ]; then echo "10.0.$((9 + k))"; else i=$((k - 11)); echo "10.$((16 + i / 250)).$((i % 250))"; fi; }
 team_root() { if [ "$1" = 1 ]; then echo "$_LIB_REPO"; else echo "$_LIB_REPO/.teams/team-$1"; fi; }
 team_user() { if [ "$1" = 1 ]; then echo player; else echo "player$1"; fi; }
 team_has() { # k box

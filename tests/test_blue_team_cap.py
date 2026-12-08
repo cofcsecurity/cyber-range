@@ -58,14 +58,14 @@ def test_raised_cap_passes(tree):
 
 @needs_tf
 def test_cap_above_the_address_ceiling_is_rejected(tree):
-    set_cap(tree, cap=11)
+    set_cap(tree, cap=1300)               # the shipped ceiling is 1260 (10 + 5 secondary /16 blocks of 250)
     rc, out = plan(tree, 2)
-    assert rc != 0 and "address plan" in out and "10.0.20.0/24" in out
+    assert rc != 0 and "address plan" in out and "1260" in out
 
 
 def test_one_source_of_truth():
     env = (ROOT / "blue-teams-max.env").read_text()
-    assert "MAX_BLUE_TEAMS=6" in env and "BLUE_TEAMS_ADDRESS_CEILING=10" in env
+    assert "MAX_BLUE_TEAMS=6" in env and "BLUE_TEAMS_ADDRESS_CEILING=1260" in env
     tf = (ROOT / "blue-teams.tf").read_text()
     assert "<= 6" not in tf and "blue-teams-max.env" in tf
     assert "Up to 6" not in (ROOT / "scripts" / "range-settings.tsv").read_text()

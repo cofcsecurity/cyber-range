@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 # TEAM_ID=k: the message for Blue team k (its jump box login, its subnet); team 1 is the range as it always was
 TEAM_ID="${TEAM_ID:-1}"; TROOT="."; PLAYER=player; PFX=10.0.10
-[ "$TEAM_ID" != 1 ] && { TROOT=".teams/team-$TEAM_ID"; PLAYER="player$TEAM_ID"; PFX="10.0.$((9 + TEAM_ID))"; }
+[ "$TEAM_ID" != 1 ] && { TROOT=".teams/team-$TEAM_ID"; PLAYER="player$TEAM_ID"; PFX="$(. scripts/lib-teams.sh; team_prefix "$TEAM_ID")"; }
 CSV="$TROOT/setups/${RANGE_SETUP:-acme}/users.csv"
 JUMP="${JUMP_IP:-$(terraform output -raw bastion_public_ip)}"
 SCORING_PUB="$(terraform output -raw scoring_public_ip 2>/dev/null || echo '<scoring IP>')"
