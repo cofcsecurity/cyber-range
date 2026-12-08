@@ -10,6 +10,7 @@ WG_DIR="${WG_DIR:-/etc/wireguard}"; WG="${WG_BIN:-wg}"
 TEAM="${TEAM:?TEAM}"; COUNT="${COUNT:?COUNT}"; DNS="${DNS:?DNS}"
 die() { echo "range-vpn-add: $*" >&2; exit 1; }
 case "$TEAM$COUNT" in *[!0-9]*) die "team and count must be numbers";; esac
+TEAM=$((10#$TEAM)); COUNT=$((10#$COUNT))      # 01 is team 1
 [ "$TEAM" -ge 1 ] && [ "$COUNT" -ge 1 ] || die "team and count must be at least 1"
 [ "$COUNT" -le 60 ] || die "at most 60 at a time"
 cd "$WG_DIR" 2>/dev/null || die "no $WG_DIR: the VPN is not set up on this range (ENABLE_VPN=0?)"
@@ -45,7 +46,7 @@ AllowedIPs = 10.0.0.0/16
 PersistentKeepalive = 25
 CONF
   # live first, then the file: if the live add fails nothing is left half-written in wg0.conf
-  "$WG" set wg0 peer "$(cat "clients/$name.pub")" preshared-key "clients/$name.psk" allowed-ips "$addr/32" || die "wg set failed for $name; stopped"
+  "$WG" set wg0 peer "$(cat "clients/$name.pub")" preshared-key "clients/$name.psk" allowed-ips "$addr/32" || { rm -f "clients/$name".{key,pub,psk,conf}; die "wg set failed for $name; stopped (peers already added stay)"; }
   { echo; echo "[Peer]  # $name"; echo "PublicKey = $(cat "clients/$name.pub")"; echo "PresharedKey = $(cat "clients/$name.psk")"; echo "AllowedIPs = $addr/32"; } >> wg0.conf
   echo "@@CONF $name"; cat "clients/$name.conf"; echo "@@END"
   used="$used $addr "

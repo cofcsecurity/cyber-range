@@ -106,7 +106,7 @@ set_valid() { local k=$1 v=$2 spec; spec="$(set_field "$k" 4)"
     url) [ -z "$v" ] && return 0; printf '%s' "$v" | grep -Eq '^https?://[A-Za-z0-9._~:/?&=%@+,#-]+$';;
     file) [ -z "$v" ] && return 0; [ -f "$REPO/setups/${RANGE_SETUP:-acme}/runsheets/$v.tsv" ] && return 0; return 1;;
     teams) [ -z "$v" ] && return 0
-           printf '%s' "$v" | grep -Eq '^([1-9][0-9]?:(full|standard|mini))(,[1-9][0-9]*:(full|standard|mini))*$' || return 1
+           printf '%s' "$v" | grep -Eq '^(([1-9]|[1-5][0-9]|60):(full|standard|mini))(,([1-9]|[1-5][0-9]|60):(full|standard|mini))*$' || return 1
            [ "$(( $(printf '%s' "$v" | tr -cd ',' | wc -c) + 1 ))" -le "$(max_blue_teams)" ];;
     int) case "$v" in ''|*[!0-9]*) return 1;; *) return 0;; esac;;
     int:*) case "$v" in ''|*[!0-9]*) return 1;; esac

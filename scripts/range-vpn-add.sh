@@ -18,7 +18,9 @@ while [ $# -gt 0 ]; do
     -h|--help) sed -n 2,12p "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) echo "unknown option: $1 (see --help)" >&2; exit 2;; esac; shift
 done
 case "$TEAM" in ''|*[!0-9]*) echo "--team N is required (the Blue team number, 1 to $(team_count))" >&2; exit 2;; esac
-case "$COUNT" in ''|*[!0-9]*|0) echo "--count must be a number of at least 1" >&2; exit 2;; esac
+case "$COUNT" in ''|*[!0-9]*) echo "--count must be a number of at least 1" >&2; exit 2;; esac
+# 01 is team 1 (not octal, not "team 01" with its own pool and config names)
+TEAM=$((10#$TEAM)); COUNT=$((10#$COUNT)); [ "$COUNT" -ge 1 ] || { echo "--count must be a number of at least 1" >&2; exit 2; }
 [ "$TEAM" -ge 1 ] && [ "$TEAM" -le "$(team_count)" ] || { echo "there is no Blue team $TEAM (this range has $(team_count))" >&2; exit 2; }
 [ "${ENABLE_VPN:-1}" = 0 ] && { echo "the VPN is off on this range (ENABLE_VPN=0): there is nothing to add peers to" >&2; exit 1; }
 KEY="${SSH_KEY:-$HOME/Documents/range.pem}"; [ -f "$KEY" ] || { echo "SSH key not found: $KEY (set SSH_KEY)" >&2; exit 1; }
@@ -26,7 +28,9 @@ BASTION="${BASTION_HOST:-$(terraform output -raw bastion_public_ip)}"
 DNS="$(team_prefix "$TEAM").5"
 RAW="$(mktemp)"; trap 'rm -f "$RAW"' EXIT
 ssh -i "$KEY" -o IdentitiesOnly=yes -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR "ubuntu@$BASTION" \
-  "sudo env TEAM=$TEAM COUNT=$COUNT DNS=$DNS bash -s" < scripts/vpn-add-remote.sh > "$RAW" || { echo "nothing was added (see the message above)" >&2; exit 1; }
+  "sudo env TEAM=$TEAM COUNT=$COUNT DNS=$DNS bash -s" < scripts/vpn-add-remote.sh > "$RAW" && FAILED=0 || FAILED=1
+# Peers the bastion added before a failure are LIVE there, so their configs are saved from what came back before the error is reported.
+if [ "$FAILED" = 1 ] && ! grep -q '^@@END' "$RAW"; then echo "nothing was added (see the message above)" >&2; exit 1; fi
 D="handout/vpn-late/team-$TEAM"; mkdir -p "$D" vpn-configs; chmod 700 handout "$D" vpn-configs 2>/dev/null || true
 python3 - "$RAW" "$D" "$QR" <<'PY'
 import os, sys
@@ -52,3 +56,4 @@ for line in open(raw).read().splitlines():
 print("\nAdded %d config(s): %s" % (len(made), ", ".join(made)))
 print("Send each to ONE player of the team by direct message (the .conf, or the .png to scan with the WireGuard phone app).")
 PY
+[ "$FAILED" = 0 ] || { echo "PARTIAL: the bastion stopped before all $COUNT were added (see the message above). The configs listed above ARE live and saved; run the command again for the rest." >&2; exit 1; }
