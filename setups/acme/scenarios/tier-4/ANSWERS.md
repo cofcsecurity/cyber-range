@@ -76,7 +76,7 @@ mailadmin account is disabled; password changed. Mail services (Postfix, Dovecot
 
 ### Kill switch
 
-`/etc/range-implants/STOP` (written by `scripts/scenario-stop.sh`, cleared with `--resume`).
+This box's own flag file (`flag` in `scripts/implant-names.py --scenario tier-4`; written by `scripts/scenario-stop.sh`, cleared with `--resume`).
 
 ## Demo notes
 

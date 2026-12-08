@@ -174,3 +174,21 @@ def test_organizer_key_lists_the_names_for_the_seed(seedenv):
     n = IN.names(open(seedenv["IMPLANT_SEED_FILE"]).read().strip(), "1", "web", "tier-2")
     assert r.returncode == 0 and n["shared_guard"] in r.stdout and n["flag"] in r.stdout and n["sudoers"] in r.stdout
     assert ".range-implant-seed" in (ROOT / ".gitignore").read_text()
+
+
+CONVERTED = ["tier-2", "tier-4"]   # scenarios whose files no longer carry the fixed guard paths (extended as each tier is converted)
+
+
+@pytest.mark.parametrize("sc", CONVERTED)
+def test_converted_scenarios_have_no_fixed_guard_paths(sc):
+    d = ROOT / "setups/acme/scenarios" / sc
+    for f in d.rglob("*"):
+        if f.is_file() and f.suffix in (".sh", ".yml", ".md", ".ps1", ".conf", ".py") and "sim" not in f.parts[len(d.parts):]:
+            t = f.read_text()
+            assert "range-implants" not in t and "range-scenario" not in t, f
+
+
+@pytest.mark.parametrize("sc", CONVERTED)
+def test_converted_scenario_scripts_use_the_lib(sc):
+    t = (ROOT / "setups/acme/scenarios" / sc / "apply.sh").read_text()
+    assert "implant-lib.sh" in t and "impl_stage_guard" in t and "sim/guard.py" not in t
