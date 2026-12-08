@@ -122,7 +122,7 @@ fi
 # there with sudo). Degrades gracefully when the API is unreachable.
 if [ "$MODE" = stop ]; then
   AGENT_HOSTS="$(ssh "${OPTS[@]}" -o "ProxyCommand=$PROXY" ubuntu@10.0.30.20 'sudo python3 - <<'"'"'PY'"'"'
-import json, urllib.request, urllib.parse
+import json, urllib.error, urllib.request, urllib.parse
 env = {}
 for line in open("/etc/caldera-attack.env"):
     line = line.strip()
@@ -132,12 +132,16 @@ URL = env.get("CALDERA_URL", "http://127.0.0.1:8888").rstrip("/")
 KEY = env.get("CALDERA_API_KEY", "")
 def call(method, path):
     req = urllib.request.Request(URL + "/api/v2/" + path, method=method, headers={"KEY": KEY})
-    return json.load(urllib.request.urlopen(req, timeout=15))
+    body = urllib.request.urlopen(req, timeout=15).read()
+    return json.loads(body) if body.strip() else None   # a successful DELETE has an empty body (204)
 hosts = []
 for a in call("GET", "agents"):
     hosts.append(a.get("host") or a.get("paw", "?"))
     try:
         call("DELETE", "agents/" + urllib.parse.quote(a["paw"], safe=""))
+    except urllib.error.HTTPError as e:
+        if e.code != 404:   # 404 = the agent is already gone: nothing to report
+            print("  agent %s: delete failed (HTTP %s)" % (a.get("paw"), e.code))
     except Exception as e:
         print("  agent %s: delete failed (%s)" % (a.get("paw"), e))
 print(json.dumps(hosts))

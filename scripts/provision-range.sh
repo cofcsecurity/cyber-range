@@ -182,7 +182,7 @@ prov_row() {
   # Default to 10 if not set (backward compatible: same behavior as before)
   NUM_CLIENTS="${NUM_CLIENTS:-10}"
   # Red's VPN configs: at least one per Kali box (default 3 as always); every one past 3 is added to the total so Blue's share stays the same
-  RED_VPN="${VPN_RED_CLIENTS:-$(( ${KALI_N:-1} > 3 ? ${KALI_N:-1} : 3 ))}"; [ "$RED_VPN" -gt 3 ] && NUM_CLIENTS=$(( NUM_CLIENTS + RED_VPN - 3 ))
+  . "$_LIB_REPO/scripts/lib-vpn.sh"; RED_VPN="$(red_vpn_count "${KALI_N:-1}" "${VPN_RED_CLIENTS:-}")"; [ "$RED_VPN" -gt 3 ] && NUM_CLIENTS=$(( NUM_CLIENTS + RED_VPN - 3 ))
   # settings go in on stdin, not the command line, so they stay out of the box's sudo log
   if { printf 'export %q\n' "NUM_CLIENTS=$NUM_CLIENTS" "VPN_RED_CLIENTS=$RED_VPN" "VPN_GOLD_CLIENTS=${VPN_GOLD_CLIENTS:-1}" "VPN_SPARES=${VPN_SPARES:-0}" "VPN_COACH_CLIENTS=$([ "${ENABLE_COACH:-0}" = 1 ] && echo "${VPN_COACH_CLIENTS:-$(team_ids | wc -l | tr -d " ")}" || echo 0)" "ENDPOINT=$BASTION" "ENABLE_VPN=${ENABLE_VPN:-1}" \
          "ENABLE_ATTACKS=${ENABLE_ATTACKS:-1}" "GRACE_MIN=${GRACE_MIN:-}" "PRACTICE_MIN=${PRACTICE_MIN:-0}" "TEMPO_PCT=${TEMPO_PCT:-100}" "RUNSHEET=${RUNSHEET:-}" "USERS_BOX=$USERS_BOX" "USERS_B64=$USERS_B64" \

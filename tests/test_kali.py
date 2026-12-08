@@ -112,7 +112,7 @@ def test_jump_box_and_range_ssh_know_every_kali():
 
 def test_vpn_red_configs_follow_the_kali_count():
     p = (ROOT / "scripts/provision-range.sh").read_text()
-    assert 'RED_VPN="${VPN_RED_CLIENTS:-$(( ${KALI_N:-1} > 3 ? ${KALI_N:-1} : 3 ))}"' in p and '"VPN_RED_CLIENTS=$RED_VPN"' in p
+    assert 'red_vpn_count "${KALI_N:-1}" "${VPN_RED_CLIENTS:-}"' in p and '"VPN_RED_CLIENTS=$RED_VPN"' in p
     r = sh('for KALI_N in 1 3 6; do echo $(( KALI_N > 3 ? KALI_N : 3 )); done')
     assert r.stdout.split() == ["3", "3", "6"]
     v = (ROOT / "provision/vpn.sh").read_text()
