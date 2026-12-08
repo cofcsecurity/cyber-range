@@ -540,7 +540,13 @@ if [ "$RESET_DB" = 1 ]; then
   sudo docker rm -f $(sudo docker ps -aq -f name=bootstrap) >/dev/null 2>&1 || true
   sudo docker exec scoring-mysql-1 sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "DROP DATABASE scoring_engine; CREATE DATABASE scoring_engine; GRANT ALL ON scoring_engine.* TO '"'"'se_user'"'"'@'"'"'%'"'"';"'
 fi
-$DC up -d 2>&1 | tail -3
+# worker count and round time for this many teams (scoring/scoring_load.py: checks per round / what one worker does)
+if [ -f scoring_load.py ]; then
+  eval "$(python3 scoring_load.py competition.yaml)"
+  echo "[scoring] $CHECKS checks per round -> $WORKER_REPLICAS worker(s); round time $ROUND_SEC s"
+  printf 'CHECKS=%s\nWORKER_REPLICAS=%s\nROUND_SEC=%s\n' "$CHECKS" "$WORKER_REPLICAS" "$ROUND_SEC" > scale.env
+fi
+$DC up -d --scale worker="${WORKER_REPLICAS:-1}" 2>&1 | tail -3
 # Re-extract over /opt/scoring keeps the old inode for the single-file
 # inject bind mounts (injects/*.py, templates.json), so always restart web
 # to load the current files; engine only needs restarting on --reset-db.
