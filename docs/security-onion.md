@@ -164,7 +164,7 @@ rehearsal if the competition needs it; it adds a box, cost and MTU tuning.
   agents use the hostname SO was configured with, so either that name resolves
   from the range (add it to `provision/dns.sh`) or reconfigure the grid's Fleet
   URL to the IP.
-- **Caldera noise**: scheduled attacks (every 20 min) will light up SO. Good for
+- **Caldera noise**: scheduled attacks will light up SO. Good for
   a dry run; pause with `scripts/caldera-attack.sh pause` while you validate the
   pipeline, so you can tell test logs from attack logs.
 

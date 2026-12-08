@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="ACMEE logo: an anvil on an orange disc">
+  <circle cx="60" cy="60" r="56" fill="#d8541c" stroke="#1d1d1b" stroke-width="4"/>
+  <path d="M22 46H80Q97 46 99 55H86Q83 64 70 64H64L69 76H81V87H39V76H51L56 64H48Q30 64 22 46Z" fill="#1d1d1b"/>
+  <path d="M47 33l4 8M60 28v10M73 33l-4 8" stroke="#f2b60f" stroke-width="4" stroke-linecap="round"/>
+</svg>
