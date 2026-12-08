@@ -8,10 +8,11 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 TEAM_ID="${TEAM_ID:-1}"; TROOT="."; PLAYER=player; PFX=10.0.10
 [ "$TEAM_ID" != 1 ] && { TROOT=".teams/team-$TEAM_ID"; PLAYER="player$TEAM_ID"; PFX="$(. scripts/lib-teams.sh; team_prefix "$TEAM_ID")"; }
 CSV="$TROOT/setups/${RANGE_SETUP:-acme}/users.csv"
+# range-handout.sh asks Terraform once and passes the answers in the environment (one `terraform output` per team would be minutes at 300 teams)
 JUMP="${JUMP_IP:-$(terraform output -raw bastion_public_ip)}"
-SCORING_PUB="$(terraform output -raw scoring_public_ip 2>/dev/null || echo '<scoring IP>')"
-SCORING_PRIV="$(terraform output -raw scoring_private_ip 2>/dev/null || echo 10.0.20.10)"
-SPECT="$(terraform output -raw spectator_url 2>/dev/null || true)"
+SCORING_PUB="${SCORING_IP:-$(terraform output -raw scoring_public_ip 2>/dev/null || echo '<scoring IP>')}"
+SCORING_PRIV="${SCORING_PRIVATE:-$(terraform output -raw scoring_private_ip 2>/dev/null || echo 10.0.20.10)}"
+SPECT="${SPECTATOR_URL-$(terraform output -raw spectator_url 2>/dev/null || true)}"
 [ -f .range-selection.env ] && { set -a; . ./.range-selection.env; set +a; }
 # optional sections: <!-- vpn --> ... <!-- /vpn --> and <!-- spectator --> ... <!-- /spectator -->
 . scripts/lib-teams.sh
@@ -31,6 +32,6 @@ MSG="$(sed -n '/^## Message/,$p' docs/organizers/discord-message.md | tail -n +3
   | sed -e "s|{{JUMP_IP}}|$JUMP|g" -e "s|{{SPECTATOR_URL}}|$SPECT|g" -e "s|{{SPECTATOR_AND}}|$AND|g" -e "s|{{PLAYER_USER}}|$PLAYER|g" -e "s|{{PLAYER_PASSWORD}}|$(row bastion "$PLAYER")|g" -e "s|10\.0\.10\.|$PFX.|g" \
         -e "s|{{WS_WORD}}|$WS_WORD|g" -e "s|{{WS_S}}|$WS_S|g" -e "s|{{RDP_VPN}}|$RDP_VPN|g" -e "s|{{SCORING_IP}}|$SCORING_PUB|g" -e "s|{{SCORING_PRIVATE}}|$SCORING_PRIV|g")"
 printf '%s\n' "$MSG"
-command -v pbcopy >/dev/null && printf '%s\n' "$MSG" | pbcopy && echo "(copied to the clipboard)" >&2
+[ -z "${NO_CLIP:-}" ] && command -v pbcopy >/dev/null && printf '%s\n' "$MSG" | pbcopy && echo "(copied to the clipboard)" >&2
 TEAM_ID="$TEAM_ID" scripts/range-creds.sh "${CREDS_OUT:-player-credentials.txt}"
 echo "Attach: player-credentials.txt, docs/acmee-brief.md, docs/acmee-staff.md" >&2

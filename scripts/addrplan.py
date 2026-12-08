@@ -28,6 +28,15 @@ def cidr(k): return prefix(k) + ".0/24"
 def network(k): return ipaddress.ip_network(cidr(k))
 
 
+VPN_BASE = int(ipaddress.ip_address("10.208.0.0"))
+
+
+def vpn_pool(k):
+    """Team k's VPN /26: team 1 keeps 10.200.0.0/26; team k >= 2 is the (k-2)th /26 of 10.208.0.0/12 (64 addresses each, 16384 teams)."""
+    if k == 1: return ipaddress.ip_network("10.200.0.0/26")
+    return ipaddress.ip_network((ipaddress.ip_address(VPN_BASE + (k - 2) * 64), 26))
+
+
 def range_cidrs(n):
     """What counts as 'the range' for n teams: the VPC's /16 and, past 10 teams, the blue supernet."""
     return ["10.0.0.0/16"] + ([str(SUPERNET)] if n > LEGACY else [])

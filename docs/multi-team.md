@@ -28,7 +28,7 @@ Networks: **full** (dns web mysql samba mail mongo dc fs ws1 ws2, 10 boxes), **s
 - Its own subnet: team 1 keeps `10.0.10.0/24`, team *k* is `10.0.(9+k).0/24`. Last octets are the same on every team
   (.5 dns, .10 web, .15 ws1, .20 mysql, .25 ws2, .30 samba, .40 mail, .50 fs, .60 dc, .80 mongo).
 - Isolation: network ACL deny rules block team-to-team traffic. Red and the bastion reach every team; white (scoring) too.
-- Its own VPN pool (`10.200.<k>.x`, team 1 keeps `10.200.0.x`) and configs. A team's tunnel reaches only its own subnet
+- Its own VPN pool (a /26 of its own: team 1 keeps `10.200.0.x`, team k >= 2 is the (k-2)th /26 of `10.208.0.0/12`, so team 2 is `10.208.0.x` and team 3 `10.208.0.64/26`) and configs. A team's tunnel reaches only its own subnet
   plus the scoreboard.
 - Its own jump box login: `player` (team 1), `player2`, ... limited to that team's subnet.
 - Its own credentials: every account and service password is generated per team. No login or password works on more
